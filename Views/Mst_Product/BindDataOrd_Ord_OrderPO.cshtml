@@ -1,0 +1,411 @@
+@using MiniPIM.Models
+@using MiniPIM.Services
+@model List<OrderPo>
+@{
+    ViewData["Title"] = "Danh sách đơn đặt hàng PO (Ord_Ord_OrderPO)";
+    var areas = ViewBag.Areas as List<MstAreaNode> ?? [];
+    var dealers = ViewBag.Dealers as List<Customer> ?? [];
+    var products = ViewBag.Products as List<Product> ?? [];
+    int pageCur = ViewBag.PageCur ?? 0;
+    int recordCount = ViewBag.RecordCount ?? 20;
+    int totalItems = ViewBag.TotalItems ?? Model.Count;
+    int totalPages = ViewBag.TotalPages ?? 1;
+    var recordStart = totalItems > 0 ? pageCur * recordCount + 1 : 0;
+    var recordEnd = Math.Min((pageCur + 1) * recordCount, totalItems);
+    var showText = totalItems > 0 ? $"{recordStart}-{recordEnd} trong số {totalItems}" : "0 bản ghi";
+
+    decimal ttotalValOrdActual = 0;
+    decimal ttotalValDiscountActual = 0;
+    decimal ttotalPriceAfterDiscount = 0;
+    decimal ttotalValPaid = 0;
+    decimal ttotalValRemain = 0;
+    foreach (var it in Model)
+    {
+        var (afterD, rem) = ProductCenterBiz.ComputeOrderPoAmounts(it.TotalValOrdActual, it.TotalValDiscountActual, it.TotalValPaid);
+        ttotalValOrdActual += Math.Round(it.TotalValOrdActual, 0, MidpointRounding.AwayFromZero);
+        ttotalValDiscountActual += Math.Round(it.TotalValDiscountActual, 0, MidpointRounding.AwayFromZero);
+        ttotalPriceAfterDiscount += Math.Round(afterD, 0, MidpointRounding.AwayFromZero);
+        ttotalValPaid += Math.Round(it.TotalValPaid, 0, MidpointRounding.AwayFromZero);
+        ttotalValRemain += Math.Round(rem, 0, MidpointRounding.AwayFromZero);
+    }
+
+    string PageUrl(int targetPage)
+    {
+        var qs = new List<string> { $"page={targetPage}", $"recordCount={recordCount}" };
+        void Add(string k, string? v) { if (!string.IsNullOrWhiteSpace(v)) qs.Add($"{k}={Uri.EscapeDataString(v)}"); }
+        Add("q", (string?)ViewBag.Q);
+        Add("areaCode", (string?)ViewBag.AreaCode);
+        Add("ordStatus", (string?)ViewBag.OrdStatus);
+        return "?" + string.Join("&", qs);
+    }
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h1 class="h4 fw-bold mb-1">Danh sách đơn đặt hàng PO <small class="text-muted fw-normal fs-6">(port 1:1 BindDataOrd_Ord_OrderPO.cshtml — Ord_Ord_OrderPO)</small></h1>
+        <div class="text-muted small">Nguồn: <code>ProductCenter.Web/Views/Mst_Product/BindDataOrd_Ord_OrderPO.cshtml</code> · Bảng: <code>Ord_Ord_OrderPO</code> (15 cột + dòng tổng hợp &amp; duyệt trạng thái)</div>
+    </div>
+    <span class="badge bg-light text-dark border">@showText</span>
+</div>
+
+<div id="alertBox"></div>
+
+<!-- Bộ lọc tìm kiếm Ord_Ord_OrderPO -->
+<form method="get" action="/Mst_Product/BindDataOrd_Ord_OrderPO" class="card p-3 mb-3">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label small fw-semibold mb-1">Số đơn / Đại lý / Vùng / Hàng hóa</label>
+            <input type="text" name="q" class="form-control form-control-sm" value="@ViewBag.Q" placeholder="Tìm số PO, tên đại lý..." />
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small fw-semibold mb-1">Vùng thị trường (AreaCode)</label>
+            <select name="areaCode" class="form-select form-select-sm">
+                <option value="">-- Tất cả vùng --</option>
+                @foreach (var a in areas)
+                {
+                    <option value="@a.Area.AreaCode" selected="@(a.Area.AreaCode == (string?)ViewBag.AreaCode)">@a.HlevelTitle</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small fw-semibold mb-1">Trạng thái đơn hàng (OrdStatus)</label>
+            <select name="ordStatus" class="form-select form-select-sm">
+                <option value="">-- Tất cả --</option>
+                <option value="PENDING" selected="@((string?)ViewBag.OrdStatus == "PENDING")">Chờ duyệt (PENDING)</option>
+                <option value="APPROVE" selected="@((string?)ViewBag.OrdStatus == "APPROVE")">Đã duyệt (APPROVE)</option>
+                <option value="DELIVERY" selected="@((string?)ViewBag.OrdStatus == "DELIVERY")">Đang giao hàng (DELIVERY)</option>
+                <option value="FINISH" selected="@((string?)ViewBag.OrdStatus == "FINISH")">Hoàn thành (FINISH)</option>
+                <option value="CANCEL" selected="@((string?)ViewBag.OrdStatus == "CANCEL")">Đã hủy (CANCEL)</option>
+            </select>
+        </div>
+        <div class="col-md-2 d-flex gap-1">
+            <button type="submit" class="btn btn-primary btn-sm flex-fill"><i class="bi bi-search"></i> Tìm</button>
+            <a href="/Mst_Product/BindDataOrd_Ord_OrderPO" class="btn btn-outline-secondary btn-sm">Xóa lọc</a>
+        </div>
+    </div>
+</form>
+
+<!-- Toolbar & Lưới có dòng tổng cộng (BindDataOrd_Ord_OrderPO.cshtml:35-197) -->
+<div class="card p-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <button type="button" class="btn btn-primary btn-sm" onclick="openOrderPoModal()"><i class="bi bi-plus-circle"></i> Tạo đơn PO</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="ExcelExport()"><i class="bi bi-file-earmark-spreadsheet"></i> Xuất CSV</button>
+            <input type="text" class="form-control form-control-sm quicksearch txtSearchObj" style="width:220px" placeholder="Lọc nhanh trên bảng..." oninput="quickSearchPo(this.value)" />
+            <span class="small text-muted">Hiển thị: <strong id="totalRowTable">@Model.Count</strong> dòng</span>
+        </div>
+        <div class="small text-muted">
+            Trang @(pageCur + 1)/@(Math.Max(1, totalPages))
+            @if (pageCur > 0)
+            {
+                <a class="btn btn-outline-secondary btn-sm ms-1" href="@PageUrl(pageCur - 1)">«</a>
+            }
+            @if (pageCur + 1 < totalPages)
+            {
+                <a class="btn btn-outline-secondary btn-sm ms-1" href="@PageUrl(pageCur + 1)">»</a>
+            }
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table id="dynamic-table" class="table table-sm table-hover table-striped table-bordered table-order align-middle mb-0">
+            <thead class="thead">
+                <tr class="row-total table-warning fw-bold">
+                    <th class="text-center" style="width:110px">TỔNG</th>
+                    <th></th>
+                    <th></th>
+                    <th></th>
+                    <th class="text-end numberic sttotalValOrdActual">@ttotalValOrdActual.ToString("N0")</th>
+                    <th class="text-end numberic sttotalValDiscountActual">@ttotalValDiscountActual.ToString("N0")</th>
+                    <th class="text-end numberic sttotalPriceAfterDiscount">@ttotalPriceAfterDiscount.ToString("N0")</th>
+                    <th class="text-end numberic sttotalValPaid">@ttotalValPaid.ToString("N0")</th>
+                    <th class="text-end numberic sttotalValRemain">@ttotalValRemain.ToString("N0")</th>
+                    <th></th>
+                </tr>
+                <tr class="table-light">
+                    <th class="text-center">Thao tác</th>
+                    <th>Vùng TT</th>
+                    <th>Đại lý</th>
+                    <th>Số đơn hàng</th>
+                    <th class="text-end">Tổng tiền</th>
+                    <th class="text-end">Tiền CK</th>
+                    <th class="text-end">TT sau CK</th>
+                    <th class="text-end">TT đã trả</th>
+                    <th class="text-end">TT còn lại</th>
+                    <th class="text-center">Trạng thái</th>
+                </tr>
+            </thead>
+            <tbody id="tbodyListOrd" class="table-tbody">
+                @foreach (var item in Model)
+                {
+                    var (afterDiscount, remain) = ProductCenterBiz.ComputeOrderPoAmounts(item.TotalValOrdActual, item.TotalValDiscountActual, item.TotalValPaid);
+                    <tr>
+                        <td class="text-center text-nowrap">
+                            <button type="button" class="btn btn-sm btn-outline-primary py-0" onclick="viewOrderPo(@item.Id)" title="Chi tiết"><i class="bi bi-eye"></i></button>
+                            @if (item.OrdStatus != "APPROVE" && item.OrdStatus != "CANCEL" && item.OrdStatus != "FINISH")
+                            {
+                                <button type="button" class="btn btn-sm btn-outline-success py-0" onclick="approveOrderPo(@item.Id, '@item.OrderPoNo')" title="Duyệt đơn"><i class="bi bi-check2-circle"></i></button>
+                            }
+                            @if (item.OrdStatus is "PENDING" or "CANCEL")
+                            {
+                                <button type="button" class="btn btn-sm btn-outline-danger py-0" onclick="deleteOrderPo(@item.Id, '@item.OrderPoNo')" title="Xóa đơn"><i class="bi bi-trash"></i></button>
+                            }
+                        </td>
+                        <td>@item.AreaName</td>
+                        <td><span title="@item.DealerSubName">@ProductCenterBiz.Truncate(item.DealerSubName, 24)</span></td>
+                        <td class="fw-semibold"><code>@item.OrderPoNo</code></td>
+                        <td class="text-end numberic">@item.TotalValOrdActual.ToString("N0")</td>
+                        <td class="text-end numberic">@item.TotalValDiscountActual.ToString("N0")</td>
+                        <td class="text-end numberic fw-semibold">@afterDiscount.ToString("N0")</td>
+                        <td class="text-end numberic">@item.TotalValPaid.ToString("N0")</td>
+                        <td class="text-end numberic @(remain > 0 ? "text-danger fw-semibold" : "text-success")">@remain.ToString("N0")</td>
+                        <td class="text-center">
+                            @switch (item.OrdStatus)
+                            {
+                                case "PENDING":
+                                    <span class="badge bg-warning-subtle text-warning-emphasis border">Chờ duyệt</span>
+                                    break;
+                                case "APPROVE":
+                                    <span class="badge bg-success-subtle text-success border">Đã duyệt</span>
+                                    break;
+                                case "DELIVERY":
+                                    <span class="badge bg-info-subtle text-info-emphasis border">Đang giao hàng</span>
+                                    break;
+                                case "FINISH":
+                                    <span class="badge bg-primary-subtle text-primary border">Hoàn thành</span>
+                                    break;
+                                case "CANCEL":
+                                    <span class="badge bg-danger-subtle text-danger border">Đã hủy</span>
+                                    break;
+                                default:
+                                    <span class="badge bg-secondary">@item.OrdStatus</span>
+                                    break;
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <input type="hidden" name="ttotalValOrdActual" value="@ttotalValOrdActual" />
+    <input type="hidden" name="ttotalValDiscountActual" value="@ttotalValDiscountActual" />
+    <input type="hidden" name="ttotalPriceAfterDiscount" value="@ttotalPriceAfterDiscount" />
+    <input type="hidden" name="ttotalValPaid" value="@ttotalValPaid" />
+    <input type="hidden" name="ttotalValRemain" value="@ttotalValRemain" />
+</div>
+
+<!-- Modal Tạo / Xem Chi tiết Đơn PO -->
+<div class="modal fade" id="modalOrderPo" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold" id="modalOrderPoTitle">Tạo đơn đặt hàng PO</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="poId" value="0" />
+                <div class="row g-2">
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Số đơn hàng (OrderPONo) *</label>
+                        <input type="text" id="poNo" class="form-control form-control-sm" placeholder="VD: PO-2026-0099" required />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Ngày lập (OrderDate)</label>
+                        <input type="date" id="poDate" class="form-control form-control-sm" value="@DateTime.UtcNow.ToString("yyyy-MM-dd")" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Trạng thái (OrdStatus)</label>
+                        <select id="poStatus" class="form-select form-select-sm">
+                            <option value="PENDING">PENDING — Chờ duyệt</option>
+                            <option value="APPROVE">APPROVE — Đã duyệt</option>
+                            <option value="DELIVERY">DELIVERY — Đang giao hàng</option>
+                            <option value="FINISH">FINISH — Hoàn thành</option>
+                            <option value="CANCEL">CANCEL — Đã hủy</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Vùng thị trường (AreaCode / AreaName)</label>
+                        <select id="poAreaCode" class="form-select form-select-sm">
+                            <option value="">-- Chọn vùng --</option>
+                            @foreach (var a in areas)
+                            {
+                                <option value="@a.Area.AreaCode" data-name="@a.Area.AreaName">@a.HlevelTitle</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Đại lý (DealerSubName)</label>
+                        <input type="text" id="poDealerSubName" class="form-control form-control-sm" list="dlDealers" placeholder="Chọn hoặc nhập tên đại lý..." />
+                        <datalist id="dlDealers">
+                            @foreach (var d in dealers)
+                            {
+                                <option value="@d.CustomerName">@d.CustomerCode</option>
+                            }
+                        </datalist>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Mã đại lý / KH (DealerCode)</label>
+                        <input type="text" id="poDealerCode" class="form-control form-control-sm" placeholder="VD: KH-DL-001" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Hàng hóa (ProductCode / ProductName)</label>
+                        <select id="poProductCode" class="form-select form-select-sm">
+                            <option value="">-- Chọn sản phẩm --</option>
+                            @foreach (var p in products)
+                            {
+                                <option value="@p.Code" data-name="@p.Name">@(p.ProductCodeUser ?? p.Code) — @p.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Tổng tiền (TotalValOrdActual)</label>
+                        <input type="number" step="1" id="poTotalOrd" class="form-control form-control-sm text-end" value="0" oninput="previewPoCalc()" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Tiền CK (TotalValDiscountActual)</label>
+                        <input type="number" step="1" id="poTotalDiscount" class="form-control form-control-sm text-end" value="0" oninput="previewPoCalc()" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">TT đã trả (TotalValPaid)</label>
+                        <input type="number" step="1" id="poTotalPaid" class="form-control form-control-sm text-end" value="0" oninput="previewPoCalc()" />
+                    </div>
+                    <div class="col-md-6">
+                        <div class="bg-light p-2 rounded small">TT sau CK (công thức): <strong id="poCalcAfter">0</strong></div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="bg-light p-2 rounded small">TT còn lại (công thức): <strong id="poCalcRemain" class="text-danger">0</strong></div>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold">Ghi chú (Remark)</label>
+                        <textarea id="poRemark" class="form-control form-control-sm" rows="2"></textarea>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
+                <button type="button" class="btn btn-primary btn-sm" onclick="saveOrderPo()"><i class="bi bi-save"></i> Lưu đơn PO</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+function showAlert(msg, type = 'danger') {
+    document.getElementById('alertBox').innerHTML =
+        `<div class="alert alert-${type} alert-dismissible fade show">${msg}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>`;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function quickSearchPo(val) {
+    const k = (val || '').toUpperCase();
+    let visible = 0;
+    document.querySelectorAll('#tbodyListOrd tr').forEach(tr => {
+        const ok = tr.textContent.toUpperCase().includes(k);
+        tr.style.display = ok ? 'table-row' : 'none';
+        if (ok) visible++;
+    });
+    document.getElementById('totalRowTable').textContent = visible;
+}
+function previewPoCalc() {
+    const ord = parseFloat(document.getElementById('poTotalOrd').value) || 0;
+    const disc = parseFloat(document.getElementById('poTotalDiscount').value) || 0;
+    const paid = parseFloat(document.getElementById('poTotalPaid').value) || 0;
+    const after = ord - disc;
+    const rem = Math.round(after - paid);
+    document.getElementById('poCalcAfter').textContent = after.toLocaleString('vi-VN');
+    document.getElementById('poCalcRemain').textContent = rem.toLocaleString('vi-VN');
+}
+function openOrderPoModal() {
+    document.getElementById('modalOrderPoTitle').textContent = 'Tạo đơn đặt hàng PO';
+    document.getElementById('poId').value = '0';
+    document.getElementById('poNo').value = '';
+    document.getElementById('poStatus').value = 'PENDING';
+    document.getElementById('poAreaCode').value = '';
+    document.getElementById('poDealerCode').value = '';
+    document.getElementById('poDealerSubName').value = '';
+    document.getElementById('poProductCode').value = '';
+    document.getElementById('poTotalOrd').value = '0';
+    document.getElementById('poTotalDiscount').value = '0';
+    document.getElementById('poTotalPaid').value = '0';
+    document.getElementById('poRemark').value = '';
+    previewPoCalc();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalOrderPo')).show();
+}
+async function viewOrderPo(id) {
+    const res = await fetch('/api/v1/order-pos/' + id);
+    if (!res.ok) return showAlert('Không tìm thấy đơn hàng PO!');
+    const o = await res.json();
+    document.getElementById('modalOrderPoTitle').textContent = 'Chi tiết / Cập nhật đơn PO — ' + o.orderPoNo;
+    document.getElementById('poId').value = o.id;
+    document.getElementById('poNo').value = o.orderPoNo || '';
+    document.getElementById('poDate').value = o.orderDate || '';
+    document.getElementById('poStatus').value = o.ordStatus || 'PENDING';
+    document.getElementById('poAreaCode').value = o.areaCode || '';
+    document.getElementById('poDealerCode').value = o.dealerCode || '';
+    document.getElementById('poDealerSubName').value = o.dealerSubName || '';
+    document.getElementById('poProductCode').value = o.productCode || '';
+    document.getElementById('poTotalOrd').value = o.totalValOrdActual || 0;
+    document.getElementById('poTotalDiscount').value = o.totalValDiscountActual || 0;
+    document.getElementById('poTotalPaid').value = o.totalValPaid || 0;
+    document.getElementById('poRemark').value = o.remark || '';
+    previewPoCalc();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalOrderPo')).show();
+}
+async function saveOrderPo() {
+    const id = parseInt(document.getElementById('poId').value, 10) || 0;
+    const areaSel = document.getElementById('poAreaCode');
+    const prodSel = document.getElementById('poProductCode');
+    const payload = {
+        id,
+        orderPoNo: document.getElementById('poNo').value.trim(),
+        orderDate: document.getElementById('poDate').value || null,
+        ordStatus: document.getElementById('poStatus').value,
+        areaCode: areaSel.value || null,
+        areaName: areaSel.selectedOptions[0]?.dataset?.name || null,
+        dealerCode: document.getElementById('poDealerCode').value.trim() || null,
+        dealerSubName: document.getElementById('poDealerSubName').value.trim() || null,
+        productCode: prodSel.value || null,
+        productName: prodSel.selectedOptions[0]?.dataset?.name || null,
+        totalValOrdActual: parseFloat(document.getElementById('poTotalOrd').value) || 0,
+        totalValDiscountActual: parseFloat(document.getElementById('poTotalDiscount').value) || 0,
+        totalValPaid: parseFloat(document.getElementById('poTotalPaid').value) || 0,
+        remark: document.getElementById('poRemark').value.trim() || null
+    };
+    const res = await fetch(id > 0 ? '/api/v1/order-pos/' + id : '/api/v1/order-pos', {
+        method: id > 0 ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    });
+    const d = await res.json();
+    if (!res.ok) return showAlert(`${d.error || 'Lỗi lưu đơn PO'} ${d.errorCode ? '(' + d.errorCode + ')' : ''}`);
+    location.reload();
+}
+async function approveOrderPo(id, poNo) {
+    if (!confirm(`Duyệt đơn hàng ${poNo}?`)) return;
+    const res = await fetch(`/api/v1/order-pos/${id}/approve`, { method: 'POST' });
+    const d = await res.json();
+    if (!res.ok) return showAlert(`${d.error || 'Lỗi duyệt đơn'} ${d.errorCode ? '(' + d.errorCode + ')' : ''}`);
+    location.reload();
+}
+async function deleteOrderPo(id, poNo) {
+    if (!confirm(`Xóa đơn hàng ${poNo}?`)) return;
+    const res = await fetch(`/api/v1/order-pos/${id}`, { method: 'DELETE' });
+    const d = await res.json();
+    if (!res.ok) return showAlert(`${d.error || 'Lỗi xóa đơn'} ${d.errorCode ? '(' + d.errorCode + ')' : ''}`);
+    location.reload();
+}
+function ExcelExport() {
+    const rows = [['VungTT','DaiLy','SoDonHang','TongTien','TienCK','TTSauCK','TTDaTra','TTConLai','TrangThai']];
+    document.querySelectorAll('#tbodyListOrd tr').forEach(tr => {
+        if (tr.style.display === 'none') return;
+        const tds = [...tr.querySelectorAll('td')].slice(1).map(td => '"' + td.textContent.trim().replace(/"/g, '""') + '"');
+        rows.push(tds);
+    });
+    const blob = new Blob(["\uFEFF" + rows.map(r => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'Ord_Ord_OrderPO.csv';
+    a.click();
+}
+</script>
+}

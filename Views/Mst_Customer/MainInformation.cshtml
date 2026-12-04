@@ -11,7 +11,13 @@
     var wards = ViewBag.Wards as (string Code, string DistrictCode, string Name)[] ?? [];
     var areas = ViewBag.Areas as (string Code, string Name)[] ?? [];
     var govIdTypes = ViewBag.GovIdTypes as (string Code, string Name)[] ?? [];
+    var dynFields = ViewBag.DynamicFields as List<MiniPIM.Models.CustomerDynamicField> ?? [];
     var selectedGrps = (Model.CustomerGrpCode ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    var custDynDict = new Dictionary<string, string>();
+    if (!string.IsNullOrWhiteSpace(Model.ListOfCustDynamicFieldValue))
+    {
+        try { custDynDict = JsonSerializer.Deserialize<Dictionary<string, string>>(Model.ListOfCustDynamicFieldValue) ?? []; } catch { }
+    }
 }
 
 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -60,7 +66,7 @@
                                 @foreach (var ct in customerTypes)
                                 {
                                     <div class="form-check form-check-inline">
-                                        <input class="form-check-input" type="radio" name="ckb-customertype" id="ct_@ct.Code" value="@ct.Code" checked="@(ct.Code == Model.CustomerType)" />
+                                        <input class="form-check-input" type="radio" name="ckb-customertype" id="ct_@ct.Code" value="@ct.Code" checked="@(ct.Code == Model.CustomerType)" onchange="toggleOrgInfo()" />
                                         <label class="form-check-label small" for="ct_@ct.Code">@ct.Name</label>
                                     </div>
                                 }
@@ -211,23 +217,25 @@
                     <div class="col-md-4"><label class="form-label small fw-semibold">Ngày sinh / Thành lập (CustomerDateOfBirth)</label><input type="date" id="CustomerDateOfBirth" class="form-control form-control-sm" value="@Model.CustomerDateOfBirth" /></div>
                     <div class="col-md-4"><label class="form-label small fw-semibold">Sở hữu / Phụ trách (UserCodeOwner)</label><input type="text" id="UserCodeOwner" class="form-control form-control-sm" value="@Model.UserCodeOwner" /></div>
 
-                    <div class="col-md-4"><label class="form-label small fw-semibold">Người đại diện (RepresentName)</label><input type="text" id="RepresentName" class="form-control form-control-sm" value="@Model.RepresentName" /></div>
-                    <div class="col-md-4"><label class="form-label small fw-semibold">Chức vụ (RepresentPosition)</label><input type="text" id="RepresentPosition" class="form-control form-control-sm" value="@Model.RepresentPosition" /></div>
-                    <div class="col-md-4"><label class="form-label small fw-semibold">Email khách hàng (CustomerEmail)</label><input type="email" id="CustomerEmail" class="form-control form-control-sm" value="@Model.CustomerEmail" /></div>
+                    <div id="thongtintochuc" class="row g-2 m-0 p-0 @(Model.CustomerType == "TOCHUC" ? "" : "d-none")">
+                        <div class="col-md-4"><label class="form-label small fw-semibold">Người đại diện (RepresentName)</label><input type="text" id="RepresentName" class="form-control form-control-sm" value="@Model.RepresentName" /></div>
+                        <div class="col-md-4"><label class="form-label small fw-semibold">Chức vụ (RepresentPosition)</label><input type="text" id="RepresentPosition" class="form-control form-control-sm" value="@Model.RepresentPosition" /></div>
+                        <div class="col-md-4"><label class="form-label small fw-semibold">Email khách hàng (CustomerEmail)</label><input type="email" id="CustomerEmail" class="form-control form-control-sm" value="@Model.CustomerEmail" /></div>
 
-                    <div class="col-md-3">
-                        <label class="form-label small fw-semibold">Loại giấy tờ (GovIDType)</label>
-                        <select id="GovIDType" class="form-select form-select-sm">
-                            <option value="">-- Chọn loại --</option>
-                            @foreach (var g in govIdTypes)
-                            {
-                                <option value="@g.Code" data-name="@g.Name" selected="@(g.Code == Model.GovIdType)">@g.Name</option>
-                            }
-                        </select>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold">Loại giấy tờ (GovIDType)</label>
+                            <select id="GovIDType" class="form-select form-select-sm">
+                                <option value="">-- Chọn loại --</option>
+                                @foreach (var g in govIdTypes)
+                                {
+                                    <option value="@g.Code" data-name="@g.Name" selected="@(g.Code == Model.GovIdType)">@g.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-3"><label class="form-label small fw-semibold">Số giấy tờ (GovIDCardNo)</label><input type="text" id="GovIDCardNo" class="form-control form-control-sm" value="@Model.GovIdCardNo" /></div>
+                        <div class="col-md-3"><label class="form-label small fw-semibold">Ngày cấp (GovIDCardDate)</label><input type="date" id="GovIDCardDate" class="form-control form-control-sm" value="@Model.GovIdCardDate" /></div>
+                        <div class="col-md-3"><label class="form-label small fw-semibold">Nơi cấp (GovIDCardPlace)</label><input type="text" id="GovIDCardPlace" class="form-control form-control-sm" value="@Model.GovIdCardPlace" /></div>
                     </div>
-                    <div class="col-md-3"><label class="form-label small fw-semibold">Số giấy tờ (GovIDCardNo)</label><input type="text" id="GovIDCardNo" class="form-control form-control-sm" value="@Model.GovIdCardNo" /></div>
-                    <div class="col-md-3"><label class="form-label small fw-semibold">Ngày cấp (GovIDCardDate)</label><input type="date" id="GovIDCardDate" class="form-control form-control-sm" value="@Model.GovIdCardDate" /></div>
-                    <div class="col-md-3"><label class="form-label small fw-semibold">Nơi cấp (GovIDCardPlace)</label><input type="text" id="GovIDCardPlace" class="form-control form-control-sm" value="@Model.GovIdCardPlace" /></div>
 
                     <div class="col-md-4"><label class="form-label small fw-semibold">Số tài khoản (BankAccountNo)</label><input type="text" id="BankAccountNo" class="form-control form-control-sm" value="@Model.BankAccountNo" /></div>
                     <div class="col-md-4"><label class="form-label small fw-semibold">Tên ngân hàng (BankName)</label><input type="text" id="BankName" class="form-control form-control-sm" value="@Model.BankName" /></div>
@@ -236,9 +244,9 @@
 
                 <h6 class="fw-bold text-primary mb-2">Thông tin liên hệ</h6>
                 <div class="row g-2 mb-3">
-                    <div class="col-md-3"><label class="form-label small fw-semibold">Người liên hệ (ContactName)</label><input type="text" id="ContactName" class="form-control form-control-sm" value="@Model.ContactName" /></div>
+                    <div class="col-md-3"><label class="form-label small fw-semibold">Người liên hệ (ContactName)</label><input type="text" id="ContactName" class="form-control form-control-sm" value="@Model.ContactName" onblur="syncInvoiceDefaults()" /></div>
                     <div class="col-md-3"><label class="form-label small fw-semibold">ĐT liên hệ (ContactPhone)</label><input type="text" id="ContactPhone" class="form-control form-control-sm" value="@Model.ContactPhone" /></div>
-                    <div class="col-md-3"><label class="form-label small fw-semibold">Email liên hệ (ContactEmail)</label><input type="email" id="ContactEmail" class="form-control form-control-sm" value="@Model.ContactEmail" /></div>
+                    <div class="col-md-3"><label class="form-label small fw-semibold">Email liên hệ (ContactEmail)</label><input type="email" id="ContactEmail" class="form-control form-control-sm" value="@Model.ContactEmail" onblur="syncInvoiceDefaults()" /></div>
                     <div class="col-md-3"><label class="form-label small fw-semibold">Fax</label><input type="text" id="Fax" class="form-control form-control-sm" value="@Model.Fax" /></div>
                     <div class="col-md-4"><label class="form-label small fw-semibold">Facebook</label><input type="text" id="Facebook" class="form-control form-control-sm" value="@Model.Facebook" /></div>
                     <div class="col-md-4"><label class="form-label small fw-semibold">Mã GLN</label><input type="text" id="GLN" class="form-control form-control-sm" value="@Model.Gln" /></div>
@@ -246,13 +254,45 @@
                 </div>
 
                 <h6 class="fw-bold text-primary mb-2">Thông tin xuất hóa đơn &amp; hợp đồng</h6>
-                <div class="row g-2">
+                <div class="row g-2 mb-3">
                     <div class="col-md-4"><label class="form-label small fw-semibold">Người mua hàng (InvoiceCustomerName)</label><input type="text" id="InvoiceCustomerName" class="form-control form-control-sm" value="@Model.InvoiceCustomerName" /></div>
                     <div class="col-md-4"><label class="form-label small fw-semibold">Tên tổ chức (InvoiceOrgName)</label><input type="text" id="InvoiceOrgName" class="form-control form-control-sm" value="@Model.InvoiceOrgName" /></div>
                     <div class="col-md-4"><label class="form-label small fw-semibold">MST hóa đơn (MST)</label><input type="text" id="MST" class="form-control form-control-sm" value="@(Model.Mst ?? Model.TaxCode)" /></div>
                     <div class="col-md-6"><label class="form-label small fw-semibold">Địa chỉ nhận HĐ (InvoiceCustomerAddress)</label><input type="text" id="InvoiceCustomerAddress" class="form-control form-control-sm" value="@Model.InvoiceCustomerAddress" /></div>
                     <div class="col-md-6"><label class="form-label small fw-semibold">Email nhận HĐ (InvoiceEmailSend)</label><input type="email" id="InvoiceEmailSend" class="form-control form-control-sm" value="@Model.InvoiceEmailSend" /></div>
                 </div>
+
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h6 class="fw-bold text-primary mb-0">Thông tin bổ sung động (ListOfCustDynamicFieldValue)</h6>
+                    <div class="d-flex gap-2">
+                        @if (Model.Id > 0)
+                        {
+                            <a href="/Mst_Customer/AdditionalInformation/@Model.Id" class="btn btn-outline-secondary btn-sm">Mở trang Thông tin bổ sung</a>
+                        }
+                        <button type="button" class="btn btn-outline-primary btn-sm" onclick="addCustDynRow()"><i class="bi bi-plus"></i> Thêm trường động</button>
+                    </div>
+                </div>
+                <table class="table table-sm table-bordered mb-0">
+                    <thead><tr><th style="width:40px"></th><th>Trường động</th><th>Giá trị</th></tr></thead>
+                    <tbody id="tbody-cust-dyn">
+                        @foreach (var kv in custDynDict)
+                        {
+                            <tr>
+                                <td><button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest('tr').remove()"><i class="bi bi-trash"></i></button></td>
+                                <td>
+                                    <select class="form-select form-select-sm cust-dyn-key">
+                                        <option value="@kv.Key" selected>@kv.Key</option>
+                                        @foreach (var df in dynFields)
+                                        {
+                                            <option value="@df.Code" selected="@(df.Code == kv.Key)">@df.Title (@df.Code)</option>
+                                        }
+                                    </select>
+                                </td>
+                                <td><input type="text" class="form-control form-control-sm cust-dyn-val" value="@kv.Value" /></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
             </div>
         </div>
     </div>
@@ -272,13 +312,40 @@ function refreshAvatar() {
     if (url) { img.src = url; img.style.display = 'inline-block'; emp.style.display = 'none'; }
     else { img.style.display = 'none'; emp.style.display = 'block'; }
 }
+const custDynFieldOptions = @Html.Raw(JsonSerializer.Serialize(dynFields.Select(f => new { code = f.Code, title = f.Title })));
+document.addEventListener('DOMContentLoaded', () => {
+    toggleOrgInfo();
+    filterDistricts();
+});
+function toggleOrgInfo() {
+    const ct = document.querySelector('input[name="ckb-customertype"]:checked')?.value || 'CANHAN';
+    const box = document.getElementById('thongtintochuc');
+    if (box) box.classList.toggle('d-none', ct !== 'TOCHUC');
+}
+function addCustDynRow(k = '', v = '') {
+    const tr = document.createElement('tr');
+    const opts = ['<option value="">-- Lựa chọn --</option>']
+        .concat(custDynFieldOptions.map(f => `<option value="${f.code}" ${f.code === k ? 'selected' : ''}>${f.title} (${f.code})</option>`))
+        .join('');
+    tr.innerHTML = `<td><button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest('tr').remove()"><i class="bi bi-trash"></i></button></td>
+        <td><select class="form-select form-select-sm cust-dyn-key">${opts}</select></td>
+        <td><input type="text" class="form-control form-control-sm cust-dyn-val" value="${v}" placeholder="Nhập giá trị (ngăn cách dấu phẩy)" /></td>`;
+    document.getElementById('tbody-cust-dyn').appendChild(tr);
+}
+// Audit #1: Chuẩn blur_Element từ Mst_Customer.js:171-193
 function syncInvoiceDefaults() {
-    const nm = document.getElementById('CustomerName').value.trim();
-    const addr = document.getElementById('CustomerAddress').value.trim();
-    const invNm = document.getElementById('InvoiceCustomerName');
+    const contactName = document.getElementById('ContactName').value.trim();
+    const custName = document.getElementById('CustomerName').value.trim();
+    const custAddr = document.getElementById('CustomerAddress').value.trim();
+    const contactEmail = document.getElementById('ContactEmail').value.trim();
+    const invCustNm = document.getElementById('InvoiceCustomerName');
+    const invOrgNm = document.getElementById('InvoiceOrgName');
     const invAddr = document.getElementById('InvoiceCustomerAddress');
-    if (!invNm.value.trim() && nm) invNm.value = nm;
-    if (!invAddr.value.trim() && addr) invAddr.value = addr;
+    const invEmail = document.getElementById('InvoiceEmailSend');
+    if (!invCustNm.value.trim() && contactName) invCustNm.value = contactName;
+    if (!invOrgNm.value.trim() && custName) invOrgNm.value = custName;
+    if (!invAddr.value.trim() && custAddr) invAddr.value = custAddr;
+    if (!invEmail.value.trim() && contactEmail) invEmail.value = contactEmail;
 }
 function filterDistricts() {
     const p = document.getElementById('ProvinceCode').value;
@@ -391,6 +458,15 @@ async function saveCustomer() {
         flagBank: document.getElementById('FlagBank').checked ? '1' : '0',
         flagInsurrance: document.getElementById('FlagInsurrance').checked ? '1' : '0',
         flagActive: document.getElementById('FlagActive').checked ? '1' : '0',
+        listOfCustDynamicFieldValue: (() => {
+            const obj = {};
+            document.querySelectorAll('#tbody-cust-dyn tr').forEach(tr => {
+                const k = tr.querySelector('.cust-dyn-key')?.value?.trim();
+                const v = tr.querySelector('.cust-dyn-val')?.value?.trim() || '';
+                if (k) obj[k] = v;
+            });
+            return Object.keys(obj).length ? JSON.stringify(obj) : '';
+        })(),
         remark: document.getElementById('Remark').value.trim() || null,
         gln: document.getElementById('GLN').value.trim() || null,
         coordinates: document.getElementById('Coordinates').value.trim() || null

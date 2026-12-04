@@ -1,0 +1,132 @@
+using MiniPIM.Models;
+
+namespace MiniPIM.Services;
+
+/// <summary>
+/// Chuẩn cây phân cấp địa bàn Mst_AreaExt (port 1:1 Mst_AreaExt.cs + Mst_AreaExtension.cs).
+/// </summary>
+public class MstAreaNode
+{
+    public MstArea Area { get; set; } = null!;
+    public int HLevel { get; set; }
+    public List<MstAreaNode> Children { get; set; } = [];
+
+    public string HlevelTitle =>
+        HLevel > 0 ? string.Concat(Enumerable.Repeat("|--", HLevel)) + Area.AreaName : Area.AreaName;
+
+    public string HlevelCode =>
+        HLevel > 0 ? string.Concat(Enumerable.Repeat("|--", HLevel)) + Area.AreaCode : Area.AreaCode;
+}
+
+/// <summary>
+/// Helper nghiệp vụ thuần (dùng chung giữa Controller &amp; Unit Test):
+/// - Dựng cây địa bàn Mst_AreaExt (ToFlatHierarchy).
+/// - Tính công thức đơn hàng PO (TotalPriceAfterDiscount &amp; TotalValRemain).
+/// - Chuẩn hóa auto-fill hóa đơn khách hàng (Mst_Customer.js:171-193).
+/// - Sinh mã từ tên (genCode).
+/// </summary>
+public static class ProductCenterBiz
+{
+    public static readonly HashSet<string> ValidOrderPoStatuses = ["PENDING", "APPROVE", "DELIVERY", "FINISH", "CANCEL"];
+
+    /// <summary>Port 1:1 Mst_AreaExtension.ToGroupBaseTree + ToFlatGroupBaseTree.</summary>
+    public static List<MstAreaNode> BuildFlatAreaTree(IEnumerable<MstArea> areas)
+    {
+        var list = areas.OrderBy(a => a.AreaLevel).ThenBy(a => a.AreaCode).ToList();
+        var byCode = list.ToDictionary(a => a.AreaCode, a => new MstAreaNode { Area = a }, StringComparer.OrdinalIgnoreCase);
+        var roots = new List<MstAreaNode>();
+
+        foreach (var a in list)
+        {
+            var node = byCode[a.AreaCode];
+            var parentCode = (a.AreaCodeParent ?? "").Trim();
+            if (string.IsNullOrEmpty(parentCode) || parentCode.Equals("ALL", StringComparison.OrdinalIgnoreCase)
+                || !byCode.TryGetValue(parentCode, out var parentNode)
+                || parentCode.Equals(a.AreaCode, StringComparison.OrdinalIgnoreCase))
+            {
+                roots.Add(node);
+            }
+            else
+            {
+                parentNode.Children.Add(node);
+            }
+        }
+
+        var flat = new List<MstAreaNode>();
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void Walk(IEnumerable<MstAreaNode> nodes, int level)
+        {
+            foreach (var n in nodes)
+            {
+                if (!visited.Add(n.Area.AreaCode)) continue;
+                n.HLevel = level;
+                flat.Add(n);
+                Walk(n.Children, level + 1);
+            }
+        }
+        Walk(roots, 0);
+        // Phòng trường hợp có chu trình dữ liệu cũ
+        foreach (var n in byCode.Values)
+            if (!visited.Contains(n.Area.AreaCode)) { n.HLevel = 0; flat.Add(n); }
+        return flat;
+    }
+
+    /// <summary>
+    /// Port 1:1 công thức BindDataOrd_Ord_OrderPO.cshtml:99,104:
+    /// TotalPriceAfterDiscount = TotalValOrdActual - TotalValDiscountActual
+    /// TotalValRemain = Math.Round(TotalPriceAfterDiscount - TotalValPaid, MidpointRounding.AwayFromZero)
+    /// </summary>
+    public static (decimal afterDiscount, decimal remain) ComputeOrderPoAmounts(decimal totalOrd, decimal totalDiscount, decimal totalPaid)
+    {
+        var afterDiscount = totalOrd - totalDiscount;
+        var remain = Math.Round(afterDiscount - totalPaid, 0, MidpointRounding.AwayFromZero);
+        return (afterDiscount, remain);
+    }
+
+    /// <summary>
+    /// Port 1:1 Mst_Customer.js:171-193 (blur_Element):
+    /// - InvoiceCustomerName ← ContactName (nếu trống)
+    /// - InvoiceOrgName ← CustomerName (nếu trống)
+    /// - InvoiceCustomerAddress ← CustomerAddress (nếu trống)
+    /// - InvoiceEmailSend ← ContactEmail (nếu trống)
+    /// </summary>
+    public static void ApplyInvoiceAutoFill(Customer c)
+    {
+        if (string.IsNullOrWhiteSpace(c.InvoiceCustomerName) && !string.IsNullOrWhiteSpace(c.ContactName))
+            c.InvoiceCustomerName = c.ContactName.Trim();
+        if (string.IsNullOrWhiteSpace(c.InvoiceOrgName) && !string.IsNullOrWhiteSpace(c.CustomerName))
+            c.InvoiceOrgName = c.CustomerName.Trim();
+        if (string.IsNullOrWhiteSpace(c.InvoiceCustomerAddress) && !string.IsNullOrWhiteSpace(c.CustomerAddress))
+            c.InvoiceCustomerAddress = c.CustomerAddress.Trim();
+        if (string.IsNullOrWhiteSpace(c.InvoiceEmailSend) && !string.IsNullOrWhiteSpace(c.ContactEmail))
+            c.InvoiceEmailSend = c.ContactEmail.Trim();
+    }
+
+    /// <summary>Sinh mã viết hoa không dấu từ tên (tương đương commonUtils.genCode ở Mst_Customer.js:450).</summary>
+    public static string GenCodeFromTitle(string title, string prefix = "DF")
+    {
+        if (string.IsNullOrWhiteSpace(title)) return $"{prefix}{DateTime.UtcNow:HHmmssfff}";
+        var norm = title.Normalize(System.Text.NormalizationForm.FormD);
+        var sb = new System.Text.StringBuilder();
+        foreach (var ch in norm)
+        {
+            var cat = System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch);
+            if (cat == System.Globalization.UnicodeCategory.NonSpacingMark) continue;
+            var mapped = ch switch { 'đ' => 'd', 'Đ' => 'D', _ => ch };
+            if (char.IsLetterOrDigit(mapped)) sb.Append(char.ToUpperInvariant(mapped));
+            else if (mapped == ' ' || mapped == '-' || mapped == '_')
+            {
+                if (sb.Length > 0 && sb[^1] != '_') sb.Append('_');
+            }
+        }
+        var res = sb.ToString().Trim('_');
+        return string.IsNullOrEmpty(res) ? $"{prefix}{DateTime.UtcNow:HHmmssfff}" : (res.Length > 32 ? res[..32] : res);
+    }
+
+    /// <summary>Cắt chuỗi hiển thị kèm dấu ... giống CUtils.CatChuoi ở BindDataOrd_Ord_OrderPO.cshtml:147.</summary>
+    public static string Truncate(string? s, int maxLen)
+    {
+        if (string.IsNullOrEmpty(s) || s.Length <= maxLen) return s ?? "";
+        return s[..maxLen] + "...";
+    }
+}

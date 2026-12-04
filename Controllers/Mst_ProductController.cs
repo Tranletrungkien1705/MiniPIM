@@ -11,6 +11,8 @@ namespace MiniPIM.Controllers;
 /// - ProductInformation.cshtml (Tạo mới hàng hóa)
 /// - ProductInformation_Update.cshtml (Cập nhật hàng hóa)
 /// - BindDataMst_Product.cshtml (Lưới danh sách hàng hóa)
+/// - LoadData.cshtml (Tải cây hàng hóa Base + L2PRD theo ProductCodeRoot)
+/// - BindDataOrd_Ord_OrderPO.cshtml (Lưới đơn đặt hàng đại lý Ord_Ord_OrderPO)
 /// </summary>
 [Route("Mst_Product")]
 public class Mst_ProductController(IProductService svc, AppDbContext db) : Controller
@@ -79,9 +81,11 @@ public class Mst_ProductController(IProductService svc, AppDbContext db) : Contr
         if (model == null)
             return RedirectToAction(nameof(ProductInformation));
 
+        // Audit #4: Tab 4 Hàng hóa cùng loại lọc theo ProductCodeRoot (ProductInformation_Update.cshtml:775-788)
+        var rootCode = string.IsNullOrWhiteSpace(model.ProductCodeRoot) ? model.Code : model.ProductCodeRoot;
         ViewBag.SameTypeItems = await db.Products
             .Include(p => p.Group)
-            .Where(p => p.Id != model.Id && p.GroupId == model.GroupId)
+            .Where(p => p.Id != model.Id && (p.ProductCodeRoot == rootCode || p.Code == rootCode))
             .OrderBy(p => p.Code)
             .Take(20)
             .ToListAsync();
@@ -99,6 +103,7 @@ public class Mst_ProductController(IProductService svc, AppDbContext db) : Contr
         string? ckbservices,
         string? ckbcombo,
         string? flagactive,
+        string? lstattribute,
         int page = 0,
         int recordCount = 20)
     {
@@ -108,6 +113,7 @@ public class Mst_ProductController(IProductService svc, AppDbContext db) : Contr
         var query = db.Products
             .Include(p => p.Group)
             .Include(p => p.Units)
+            .Include(p => p.Attributes)
             .AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(productGrpCode))
@@ -122,6 +128,17 @@ public class Mst_ProductController(IProductService svc, AppDbContext db) : Contr
 
         if (flagactive == "1") query = query.Where(p => p.Status == ProductStatus.Active);
         else if (flagactive == "0") query = query.Where(p => p.Status == ProductStatus.Inactive);
+
+        if (!string.IsNullOrWhiteSpace(lstattribute))
+        {
+            var attrs = lstattribute.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            foreach (var at in attrs)
+            {
+                var apat = $"%{at}%";
+                query = query.Where(p => p.Attributes.Any(a =>
+                    EF.Functions.Like(a.Name, apat) || (a.Value != null && EF.Functions.Like(a.Value, apat))));
+            }
+        }
 
         if (!string.IsNullOrWhiteSpace(productCodeUserName))
         {
@@ -147,7 +164,85 @@ public class Mst_ProductController(IProductService svc, AppDbContext db) : Contr
         ViewBag.CkbServices = ckbservices;
         ViewBag.CkbCombo = ckbcombo;
         ViewBag.FlagActive = flagactive;
+        ViewBag.LstAttribute = lstattribute;
 
         return View("~/Views/Mst_Product/BindDataMst_Product.cshtml", items);
+    }
+
+    /// <summary>Wave 2 — Màn 1: Cây hàng hóa Base &amp; ĐVT L2PRD (port 1:1 LoadData.cshtml — Mst_Product).</summary>
+    [HttpGet("LoadData/{prcode?}")]
+    [HttpPost("LoadData")]
+    public async Task<IActionResult> LoadData(string? prcode, string? idx = "0")
+    {
+        var all = await db.Products
+            .Include(p => p.Group)
+            .Include(p => p.Units)
+            .Include(p => p.Attributes)
+            .OrderBy(p => p.Code)
+            .ToListAsync();
+
+        var selectedCode = prcode?.Trim();
+        List<Product> baseItems;
+        if (!string.IsNullOrWhiteSpace(selectedCode))
+        {
+            var hit = all.FirstOrDefault(p => p.Code == selectedCode || p.ProductCodeUser == selectedCode);
+            var rootCode = hit?.ProductCodeRoot ?? selectedCode;
+            baseItems = all.Where(p => p.Code == rootCode || p.ProductCodeRoot == rootCode).ToList();
+        }
+        else
+        {
+            baseItems = all;
+        }
+
+        ViewBag.Idx = string.IsNullOrWhiteSpace(idx) ? "0" : idx;
+        ViewBag.SelectedPrCode = selectedCode ?? "";
+        ViewBag.AllRootProducts = all.Where(p => p.ProductLevelSys == "ROOTPRD" || p.Code == p.ProductCodeRoot).ToList();
+        return View("~/Views/Mst_Product/LoadData.cshtml", baseItems);
+    }
+
+    /// <summary>Wave 2 — Màn 4: Danh sách đơn đặt hàng PO (port 1:1 BindDataOrd_Ord_OrderPO.cshtml — Ord_Ord_OrderPO).</summary>
+    [HttpGet("BindDataOrd_Ord_OrderPO")]
+    public async Task<IActionResult> BindDataOrd_Ord_OrderPO(
+        string? q,
+        string? areaCode,
+        string? ordStatus,
+        int page = 0,
+        int recordCount = 20)
+    {
+        if (recordCount <= 0) recordCount = 20;
+        if (page < 0) page = 0;
+
+        var query = db.OrderPos.AsQueryable();
+        if (!string.IsNullOrWhiteSpace(areaCode))
+            query = query.Where(o => o.AreaCode == areaCode.Trim());
+        if (!string.IsNullOrWhiteSpace(ordStatus))
+            query = query.Where(o => o.OrdStatus == ordStatus.Trim().ToUpperInvariant());
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var pat = $"%{q.Trim()}%";
+            query = query.Where(o =>
+                EF.Functions.Like(o.OrderPoNo, pat) ||
+                (o.DealerSubName != null && EF.Functions.Like(o.DealerSubName, pat)) ||
+                (o.AreaName != null && EF.Functions.Like(o.AreaName, pat)) ||
+                (o.ProductName != null && EF.Functions.Like(o.ProductName, pat)));
+        }
+
+        var totalItems = await query.CountAsync();
+        var totalPages = (int)Math.Ceiling(totalItems / (double)recordCount);
+        var items = await query.OrderByDescending(o => o.Id).Skip(page * recordCount).Take(recordCount).ToListAsync();
+
+        var areas = ProductCenterBiz.BuildFlatAreaTree(await db.MstAreas.Where(a => a.FlagActive == "1").ToListAsync());
+        ViewBag.Areas = areas;
+        ViewBag.Dealers = await db.Customers.Where(c => c.FlagActive == "1").OrderBy(c => c.CustomerCode).ToListAsync();
+        ViewBag.Products = await db.Products.OrderBy(p => p.Code).Take(50).ToListAsync();
+        ViewBag.PageCur = page;
+        ViewBag.RecordCount = recordCount;
+        ViewBag.TotalItems = totalItems;
+        ViewBag.TotalPages = totalPages;
+        ViewBag.Q = q;
+        ViewBag.AreaCode = areaCode;
+        ViewBag.OrdStatus = ordStatus;
+
+        return View("~/Views/Mst_Product/BindDataOrd_Ord_OrderPO.cshtml", items);
     }
 }

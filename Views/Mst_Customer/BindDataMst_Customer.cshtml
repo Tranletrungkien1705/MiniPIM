@@ -12,6 +12,24 @@
     var recordEnd = Math.Min((pageCur + 1) * recordCount, totalItems);
     var showText = totalItems > 0 ? $"{recordStart}-{recordEnd} trong số {totalItems}" : "0 bản ghi";
     string GenderLabel(string? g) => (g ?? "").Trim().ToLowerInvariant() switch { "male" => "Nam", "female" => "Nữ", _ => "Khác" };
+    string PageUrl(int targetPage)
+    {
+        var qs = new List<string> { $"page={targetPage}", $"recordCount={recordCount}" };
+        void Add(string k, string? v) { if (!string.IsNullOrWhiteSpace(v)) qs.Add($"{k}={Uri.EscapeDataString(v)}"); }
+        Add("customerName", (string?)ViewBag.CustomerName);
+        Add("customerType", (string?)ViewBag.CustomerType);
+        Add("customerGrpCode", (string?)ViewBag.CustomerGrpCode);
+        Add("customerSourceCode", (string?)ViewBag.CustomerSourceCode);
+        Add("customerMobilePhone", (string?)ViewBag.CustomerMobilePhone);
+        Add("contactEmail", (string?)ViewBag.ContactEmail);
+        Add("flagDealer", (string?)ViewBag.FlagDealer);
+        Add("flagSupplier", (string?)ViewBag.FlagSupplier);
+        Add("flagShipper", (string?)ViewBag.FlagShipper);
+        Add("flagEndUser", (string?)ViewBag.FlagEndUser);
+        Add("flagBank", (string?)ViewBag.FlagBank);
+        Add("flagInsurrance", (string?)ViewBag.FlagInsurrance);
+        return "?" + string.Join("&", qs);
+    }
 }
 
 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -99,11 +117,11 @@
             Trang @(pageCur + 1)/@(Math.Max(1, totalPages))
             @if (pageCur > 0)
             {
-                <a class="btn btn-outline-secondary btn-sm ms-1" href="?page=@(pageCur - 1)&recordCount=@recordCount">«</a>
+                <a class="btn btn-outline-secondary btn-sm ms-1" href="@PageUrl(pageCur - 1)">«</a>
             }
             @if (pageCur + 1 < totalPages)
             {
-                <a class="btn btn-outline-secondary btn-sm ms-1" href="?page=@(pageCur + 1)&recordCount=@recordCount">»</a>
+                <a class="btn btn-outline-secondary btn-sm ms-1" href="@PageUrl(pageCur + 1)">»</a>
             }
         </div>
     </div>
@@ -159,7 +177,10 @@
                             <input type="hidden" name="ListCustomer[@idx].CustomerCodeSys" value="@item.CustomerCodeSys" />
                         </td>
                         <td class="text-center">@(idx++)</td>
-                        <td><a href="/Mst_Customer/MainInformation/@item.Id" class="fw-semibold text-decoration-none">@item.CustomerCode</a></td>
+                        <td>
+                            <a href="/Mst_Customer/MainInformation/@item.Id" class="fw-semibold text-decoration-none">@item.CustomerCode</a>
+                            <a href="/Mst_Customer/AdditionalInformation/@item.Id" class="btn btn-link btn-sm p-0 ms-1" title="Thông tin bổ sung (AdditionalInformation.cshtml)"><i class="bi bi-card-list"></i></a>
+                        </td>
                         <td>@item.CustomerName</td>
                         <td><span class="badge bg-light text-dark border">@(item.CustomerType == "TOCHUC" ? "Tổ chức" : "Cá nhân")</span></td>
                         <td>@item.CustomerSourceName</td>

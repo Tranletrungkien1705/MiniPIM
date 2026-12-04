@@ -1,0 +1,222 @@
+@using MiniPIM.Services
+@model List<MstAreaNode>
+@{
+    ViewData["Title"] = "Tra cứu địa bàn / khu vực khách hàng (Mst_Area)";
+    var areaCode = (string?)ViewBag.AreaCode ?? "";
+    var allAreaTree = ViewBag.AllAreaTree as List<MstAreaNode> ?? Model;
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h1 class="h4 fw-bold mb-1">Tra cứu địa bàn / khu vực khách hàng <small class="text-muted fw-normal fs-6">(port 1:1 LoadMst_Area.cshtml — Mst_Area)</small></h1>
+        <div class="text-muted small">Nguồn: <code>ProductCenter.Web/Views/LoadDataCustomer/LoadMst_Area.cshtml</code> · Bảng: <code>Mst_Area</code> (4 cột tra cứu phân cấp: <code>AreaCode</code>, <code>AreaLevel</code>, <code>HlevelTitle</code>, <code>AreaCodeParent</code> + quản trị cây)</div>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="/Mst_Customer/Modals" class="btn btn-outline-secondary btn-sm"><i class="bi bi-window-stack"></i> Modals KH</a>
+        <button type="button" class="btn btn-primary btn-sm" onclick="openAreaModal()"><i class="bi bi-plus-circle"></i> Thêm khu vực</button>
+    </div>
+</div>
+
+<div id="alertBox"></div>
+
+<!-- Bộ lọc tìm kiếm (EF.Functions.Like) & Preview Select đúng chuẩn LoadMst_Area.cshtml:7-25 -->
+<div class="row g-3 mb-3">
+    <div class="col-lg-8">
+        <form method="get" action="/LoadDataCustomer/LoadMst_Area" class="card p-3 h-100">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-5">
+                    <label class="form-label small fw-semibold mb-1">Tìm theo mã / tên / mô tả khu vực</label>
+                    <input type="text" name="q" class="form-control form-control-sm" value="@ViewBag.Q" placeholder="VD: Miền Bắc, HN..." />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold mb-1">Lọc theo khu vực cha (AreaCodeParent)</label>
+                    <select name="parentCode" class="form-select form-select-sm">
+                        <option value="">-- Tất cả --</option>
+                        @foreach (var item in allAreaTree)
+                        {
+                            <option value="@item.Area.AreaCode" selected="@(item.Area.AreaCode == (string?)ViewBag.ParentCode)">@item.HlevelTitle</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3 d-flex gap-1">
+                    <button type="submit" class="btn btn-primary btn-sm flex-fill"><i class="bi bi-search"></i> Tra cứu</button>
+                    <a href="/LoadDataCustomer/LoadMst_Area" class="btn btn-outline-secondary btn-sm">Xóa lọc</a>
+                </div>
+            </div>
+        </form>
+    </div>
+    <div class="col-lg-4">
+        <div class="card p-3 h-100">
+            <label class="form-label small fw-semibold mb-1">Dropdown chuẩn <code>LoadMst_Area.cshtml</code> (có <code>ADDDATA</code>)</label>
+            <select id="PreviewAreaSelect" class="form-select form-select-sm" onchange="onPreviewSelectChange(this)">
+                <optgroup label="">
+                    <option value="">&nbsp;</option>
+                    @foreach (var item in Model)
+                    {
+                        <option value="@item.Area.AreaCode" area-level="@item.Area.AreaLevel" desc="@item.HlevelTitle" selected="@(item.Area.AreaCode == areaCode)">@item.HlevelTitle</option>
+                    }
+                </optgroup>
+                <option value="ADDDATA">Thêm</option>
+            </select>
+            <div class="small text-muted mt-1" id="previewSelectedMeta">Chọn khu vực hoặc chọn <strong>Thêm</strong> để mở modal thêm mới.</div>
+        </div>
+    </div>
+</div>
+
+<!-- Bảng cây địa bàn Mst_AreaExt -->
+<div class="card p-3">
+    <div class="table-responsive">
+        <table class="table table-sm table-bordered table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Mã khu vực (AreaCode)</th>
+                    <th>Tên phân cấp (HlevelTitle)</th>
+                    <th>Khu vực cha (AreaCodeParent)</th>
+                    <th class="text-center">Cấp (AreaLevel)</th>
+                    <th>Đường dẫn (AreaBUPattern)</th>
+                    <th>Mô tả (AreaDesc)</th>
+                    <th class="text-center">Trạng thái</th>
+                    <th class="text-center" style="width:95px">Thao tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in Model)
+                {
+                    <tr>
+                        <td><code>@item.Area.AreaCode</code></td>
+                        <td class="fw-semibold">@item.HlevelTitle</td>
+                        <td>@(string.IsNullOrWhiteSpace(item.Area.AreaCodeParent) ? "ALL (Gốc)" : item.Area.AreaCodeParent)</td>
+                        <td class="text-center"><span class="badge bg-light text-dark border">Cấp @item.Area.AreaLevel</span></td>
+                        <td class="small text-muted"><code>@item.Area.AreaBUPattern</code></td>
+                        <td class="small">@item.Area.AreaDesc</td>
+                        <td class="text-center">
+                            @if (item.Area.FlagActive == "1")
+                            {
+                                <span class="badge bg-success-subtle text-success border">Hoạt động</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-danger-subtle text-danger border">Ngừng</span>
+                            }
+                        </td>
+                        <td class="text-center text-nowrap">
+                            <button type="button" class="btn btn-sm btn-outline-primary py-0" onclick="editArea('@item.Area.AreaCode', '@item.Area.AreaName', '@item.Area.AreaCodeParent', '@(item.Area.AreaDesc ?? "")', '@item.Area.FlagActive')" title="Sửa"><i class="bi bi-pencil"></i></button>
+                            <button type="button" class="btn btn-sm btn-outline-danger py-0" onclick="deleteArea('@item.Area.AreaCode')" title="Xóa"><i class="bi bi-trash"></i></button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Modal Thêm / Sửa khu vực -->
+<div class="modal fade" id="modalArea" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title fw-bold" id="modalAreaTitle">Thêm khu vực (Mst_Area)</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <input type="hidden" id="areaEditMode" value="create" />
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Mã khu vực (AreaCode)</label>
+                    <input type="text" id="areaCode" class="form-control form-control-sm" placeholder="VD: MB-BN (để trống sẽ tự sinh)" />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Tên khu vực (AreaName) <span class="text-danger">*</span></label>
+                    <input type="text" id="areaName" class="form-control form-control-sm" required />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Khu vực cha (AreaCodeParent)</label>
+                    <select id="areaCodeParent" class="form-select form-select-sm">
+                        <option value="">(Gốc — ALL)</option>
+                        @foreach (var item in allAreaTree)
+                        {
+                            <option value="@item.Area.AreaCode">@item.HlevelTitle (@item.Area.AreaCode)</option>
+                        }
+                    </select>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Mô tả (AreaDesc)</label>
+                    <input type="text" id="areaDesc" class="form-control form-control-sm" />
+                </div>
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="areaFlagActive" checked />
+                    <label class="form-check-label small" for="areaFlagActive">Đang hoạt động (FlagActive)</label>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
+                <button type="button" class="btn btn-primary btn-sm" onclick="saveArea()"><i class="bi bi-save"></i> Lưu khu vực</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+function showAlert(msg, type = 'danger') {
+    document.getElementById('alertBox').innerHTML =
+        `<div class="alert alert-${type} alert-dismissible fade show">${msg}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>`;
+}
+function onPreviewSelectChange(sel) {
+    if (sel.value === 'ADDDATA') {
+        sel.value = '';
+        openAreaModal();
+        return;
+    }
+    const opt = sel.selectedOptions[0];
+    document.getElementById('previewSelectedMeta').textContent = sel.value
+        ? `Đã chọn: ${sel.value} (area-level=${opt.getAttribute('area-level')}, desc=${opt.getAttribute('desc')})`
+        : 'Chưa chọn khu vực.';
+}
+function openAreaModal() {
+    document.getElementById('modalAreaTitle').textContent = 'Thêm khu vực (Mst_Area)';
+    document.getElementById('areaEditMode').value = 'create';
+    document.getElementById('areaCode').value = '';
+    document.getElementById('areaCode').disabled = false;
+    document.getElementById('areaName').value = '';
+    document.getElementById('areaCodeParent').value = '';
+    document.getElementById('areaDesc').value = '';
+    document.getElementById('areaFlagActive').checked = true;
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalArea')).show();
+}
+function editArea(code, name, parentCode, desc, flagActive) {
+    document.getElementById('modalAreaTitle').textContent = 'Sửa khu vực — ' + code;
+    document.getElementById('areaEditMode').value = 'update';
+    document.getElementById('areaCode').value = code;
+    document.getElementById('areaCode').disabled = true;
+    document.getElementById('areaName').value = name;
+    document.getElementById('areaCodeParent').value = parentCode || '';
+    document.getElementById('areaDesc').value = desc || '';
+    document.getElementById('areaFlagActive').checked = flagActive === '1';
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalArea')).show();
+}
+async function saveArea() {
+    const mode = document.getElementById('areaEditMode').value;
+    const code = document.getElementById('areaCode').value.trim();
+    const payload = {
+        areaCode: code || null,
+        areaName: document.getElementById('areaName').value.trim(),
+        areaCodeParent: document.getElementById('areaCodeParent').value || '',
+        areaDesc: document.getElementById('areaDesc').value.trim() || null,
+        flagActive: document.getElementById('areaFlagActive').checked ? '1' : '0'
+    };
+    const url = mode === 'update' ? '/api/v1/areas/' + encodeURIComponent(code) : '/api/v1/areas';
+    const res = await fetch(url, {
+        method: mode === 'update' ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    });
+    const d = await res.json();
+    if (!res.ok) return showAlert(`${d.error || 'Lỗi lưu khu vực'} ${d.errorCode ? '(' + d.errorCode + ')' : ''}`);
+    location.reload();
+}
+async function deleteArea(code) {
+    if (!confirm(`Xóa khu vực ${code}?`)) return;
+    const res = await fetch('/api/v1/areas/' + encodeURIComponent(code), { method: 'DELETE' });
+    const d = await res.json();
+    if (!res.ok) return showAlert(`${d.error || 'Lỗi xóa khu vực'} ${d.errorCode ? '(' + d.errorCode + ')' : ''}`);
+    location.reload();
+}
+</script>
+}

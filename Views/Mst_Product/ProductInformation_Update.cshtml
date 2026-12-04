@@ -215,9 +215,14 @@
                         @foreach (var a in Model.Attributes)
                         {
                             <tr>
-                                <td><button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest('tr').remove()"><i class="bi bi-trash"></i></button></td>
-                                <td><input type="text" class="form-control form-control-sm attr-key" value="@a.Name" /></td>
-                                <td><input type="text" class="form-control form-control-sm attr-val" value="@a.Value" /></td>
+                                <td>
+                                    @if (!isL2)
+                                    {
+                                        <button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest('tr').remove()"><i class="bi bi-trash"></i></button>
+                                    }
+                                </td>
+                                <td><input type="text" class="form-control form-control-sm attr-key" value="@a.Name" disabled="@isL2" /></td>
+                                <td><input type="text" class="form-control form-control-sm attr-val" value="@a.Value" disabled="@isL2" /></td>
                             </tr>
                         }
                     </tbody>
@@ -265,9 +270,14 @@
                         @foreach (var u in Model.Units)
                         {
                             <tr>
-                                <td><button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest('tr').remove()"><i class="bi bi-trash"></i></button></td>
-                                <td><input type="text" class="form-control form-control-sm unit-code" value="@u.UnitCode" /></td>
-                                <td><input type="number" step="0.0001" class="form-control form-control-sm text-end unit-val" value="@u.ValConvert" /></td>
+                                <td>
+                                    @if (!isL2)
+                                    {
+                                        <button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest('tr').remove()"><i class="bi bi-trash"></i></button>
+                                    }
+                                </td>
+                                <td><input type="text" class="form-control form-control-sm unit-code" value="@u.UnitCode" disabled="@isL2" /></td>
+                                <td><input type="number" step="0.0001" class="form-control form-control-sm text-end unit-val" value="@u.ValConvert" readonly disabled title="Khóa SL quy đổi (ValConvert) cho ĐVT đã tạo" /></td>
                                 <td><input type="number" step="0.01" class="form-control form-control-sm text-end unit-buy" value="@u.UpBuy" /></td>
                                 <td><input type="number" step="0.01" class="form-control form-control-sm text-end unit-sell" value="@u.UpSell" /></td>
                                 <td class="text-center"><input type="checkbox" class="form-check-input unit-sell-flag" checked="@(u.FlagSell == "1")" /></td>
@@ -308,11 +318,11 @@
                     </div>
                     <div class="col-md-6 pt-4">
                         <div class="form-check form-check-inline">
-                            <input class="form-check-input" type="checkbox" id="FlagSerial" checked="@(Model.FlagSerial == "1")" />
+                            <input class="form-check-input" type="checkbox" id="FlagSerial" checked="@(Model.FlagSerial == "1")" onchange="onSerialLotToggle('serial')" />
                             <label class="form-check-label small" for="FlagSerial">Quản lý Serial</label>
                         </div>
                         <div class="form-check form-check-inline">
-                            <input class="form-check-input" type="checkbox" id="FlagLot" checked="@(Model.FlagLot == "1")" />
+                            <input class="form-check-input" type="checkbox" id="FlagLot" checked="@(Model.FlagLot == "1")" onchange="onSerialLotToggle('lot')" />
                             <label class="form-check-label small" for="FlagLot">Quản lý LOT</label>
                         </div>
                         <div class="form-check form-check-inline">
@@ -360,10 +370,10 @@
             </div>
         </div>
 
-        <!-- Danh sách hàng hóa cùng loại (ProductInformation_Update.cshtml:775-788) -->
+        <!-- Danh sách hàng hóa cùng loại theo ProductCodeRoot (ProductInformation_Update.cshtml:775-788) -->
         <div class="tab-pane fade" id="tabSame">
             <div class="card p-3 mb-3">
-                <h6 class="fw-bold mb-2">Danh sách hàng hóa cùng nhóm</h6>
+                <h6 class="fw-bold mb-2">Danh sách hàng hóa cùng loại (ProductCodeRoot: <code>@(Model.ProductCodeRoot ?? Model.Code)</code>)</h6>
                 <table class="table table-sm table-hover mb-0">
                     <thead><tr><th>Mã hàng</th><th>Tên hàng</th><th>ĐVT</th><th class="text-end">Giá mua</th><th class="text-end">Giá bán</th><th></th></tr></thead>
                     <tbody>
@@ -387,12 +397,19 @@
 
 @section Scripts {
 <script>
+const ALLOWED_EXT = ['doc','docx','xls','xlsx','pptx','pdf','gif','jpg','jpeg','png','rar','zip','7z'];
 const initialFilesJson = @Html.Raw(string.IsNullOrWhiteSpace(Model.ProductFilePathList) ? "[]" : Model.ProductFilePathList);
 document.addEventListener('DOMContentLoaded', () => {
     if (Array.isArray(initialFilesJson)) {
-        initialFilesJson.forEach(f => addFileRow(f.name || '', f.path || ''));
+        initialFilesJson.forEach(f => addFileRow(f.name || '', f.path || '', true));
     }
 });
+function onSerialLotToggle(which) {
+    const cbSerial = document.getElementById('FlagSerial');
+    const cbLot = document.getElementById('FlagLot');
+    if (which === 'serial' && cbSerial.checked) cbLot.checked = false;
+    else if (which === 'lot' && cbLot.checked) cbSerial.checked = false;
+}
 function showAlert(msg, type = 'danger') {
     document.getElementById('alertBox').innerHTML =
         `<div class="alert alert-${type} alert-dismissible fade show">${msg}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>`;
@@ -409,10 +426,17 @@ function refreshMainImage() {
     if (first) { img.src = first; img.style.display = 'inline-block'; emp.style.display = 'none'; }
     else { img.style.display = 'none'; emp.style.display = 'block'; }
 }
-function addFileRow(name = '', path = '') {
+function addFileRow(name = '', path = '', skipValidate = false) {
     const fn = name || document.getElementById('newFileName').value.trim();
     const fp = path || document.getElementById('newFilePath').value.trim();
     if (!fn || !fp) return;
+    if (!skipValidate) {
+        const ext = fn.includes('.') ? fn.split('.').pop().toLowerCase() : '';
+        if (ext && !ALLOWED_EXT.includes(ext)) {
+            showAlert('File upload phải thuộc các định dạng: doc|docx|xls|xlsx|pptx|pdf|gif|jpg|jpeg|png|rar|zip|7z!');
+            return;
+        }
+    }
     const tr = document.createElement('tr');
     tr.innerHTML = `<td class="file-name">${fn}</td><td class="file-path text-truncate" style="max-width:260px">${fp}</td>
         <td style="width:45px"><button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest('tr').remove()"><i class="bi bi-x"></i></button></td>`;

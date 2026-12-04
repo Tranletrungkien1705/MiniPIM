@@ -61,7 +61,8 @@ public static class Seeder
                     ProductOrigin = it.origin, ProductStd = "OEM-ISO9001", ProductExpiry = "36 tháng",
                     Barcode = "893" + Math.Abs(it.code.GetHashCode()).ToString().PadLeft(10, '0')[..10],
                     Description = $"Phụ tùng chính hãng — {it.name}",
-                    CreateBy = "system", CreateDTimeUtc = DateTime.UtcNow, UpdatedAt = DateTime.Now,
+                    CodeGuid = Guid.NewGuid().ToString("N"),
+                    CreateBy = "system", LuBy = "system", CreateDTimeUtc = DateTime.UtcNow, UpdatedAt = DateTime.Now,
                     Attributes = it.attrs.Select(a => new ProductAttribute { Name = a.k, Value = a.v }).ToList()
                 };
                 if (it.code == "PT-DAU-NHOT")
@@ -75,6 +76,24 @@ public static class Seeder
                 }
                 db.Products.Add(p);
             }
+            // 1 sản phẩm cấp BASEPRD cùng nhóm gốc PT-LOC-DAU (phục vụ LoadData.cshtml & Tab Hàng hóa cùng loại theo ProductCodeRoot).
+            db.Products.Add(new Product
+            {
+                Code = "PT-LOC-DAU-OEM", ProductCodeUser = "PT-LOC-DAU-OEM",
+                ProductCodeRoot = "PT-LOC-DAU", ProductCodeBase = "PT-LOC-DAU-OEM",
+                ProductType = "PRODUCT", ProductLevelSys = "BASEPRD",
+                Name = "Lọc dầu động cơ (bản OEM hộp giấy)", ProductNameEn = "Engine Oil Filter OEM Box",
+                GroupId = GId("BDG"), BrandCode = "MOBIS", BrandName = "Hyundai Mobis",
+                Uom = "cái", ValConvert = 1, VatRateCode = "VAT10",
+                CostPrice = 78_000, SalePrice = 138_000,
+                FlagSell = "1", FlagBuy = "1", QtyMinSt = 5, QtyEffSt = 15, QtyMaxSt = 80,
+                ProductOrigin = "Hàn Quốc", ProductStd = "OEM-ISO9001", ProductExpiry = "36 tháng",
+                CodeGuid = Guid.NewGuid().ToString("N"),
+                Description = "Biến thể BASEPRD cùng dòng Lọc dầu động cơ",
+                CreateBy = "system", LuBy = "system", CreateDTimeUtc = DateTime.UtcNow, UpdatedAt = DateTime.Now,
+                Attributes = [new() { Name = "Phiên bản", Value = "OEM" }],
+                Units = [new() { UnitCode = "thùng 20 cái", ValConvert = 20, UpBuy = 1_500_000, UpSell = 2_600_000, FlagSell = "1", FlagBuy = "1", ProductLevelSys = "L2PRD" }]
+            });
             // 1 sản phẩm có BOM (bộ bảo dưỡng cấp 1 = gói combo).
             db.Products.Add(new Product
             {
@@ -209,7 +228,106 @@ public static class Seeder
                     RepresentName = "Đặng Thu Hà", RepresentPosition = "Trưởng phòng bồi thường", UserCodeOwner = "kien",
                     ContactName = "Đặng Thu Hà", ContactPhone = "0966554433", ContactEmail = "ha.dt@baoviet.vn",
                     FlagDealer = "0", FlagSupplier = "0", FlagShipper = "0", FlagEndUser = "0", FlagBank = "0", FlagInsurrance = "1",
-                    FlagActive = "1", NetworkNntFullName = "Chi nhánh Hà Nội", Remark = "Bảo hiểm vật chất xe liên kết"
+                    FlagActive = "1", NetworkNntFullName = "Chi nhánh Hà Nội", Remark = "Bảo hiểm vật chất xe liên kết",
+                    ListOfCustDynamicFieldValue = "{\"KENH_ZALO\":\"baoviet_claim_hn\"}", CreateBy = "system", LuBy = "system"
+                });
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.MstAreas.AnyAsync())
+        {
+            db.MstAreas.AddRange(
+                new MstArea { AreaCode = "MB", AreaCodeUser = "MB", AreaCodeParent = "", AreaBUCode = "MB", AreaBUPattern = "MB", AreaLevel = 1, AreaName = "Miền Bắc", AreaDesc = "Khu vực thị trường Miền Bắc", FlagActive = "1", LogLUBy = "system" },
+                new MstArea { AreaCode = "MB-HN", AreaCodeUser = "MB-HN", AreaCodeParent = "MB", AreaBUCode = "MB-HN", AreaBUPattern = "MB/MB-HN", AreaLevel = 2, AreaName = "Hà Nội & Lân cận", AreaDesc = "Vùng Hà Nội, Bắc Ninh, Hưng Yên", FlagActive = "1", LogLUBy = "system" },
+                new MstArea { AreaCode = "MB-HP", AreaCodeUser = "MB-HP", AreaCodeParent = "MB", AreaBUCode = "MB-HP", AreaBUPattern = "MB/MB-HP", AreaLevel = 2, AreaName = "Duyên hải Bắc Bộ", AreaDesc = "Hải Phòng, Quảng Ninh", FlagActive = "1", LogLUBy = "system" },
+                new MstArea { AreaCode = "MT", AreaCodeUser = "MT", AreaCodeParent = "", AreaBUCode = "MT", AreaBUPattern = "MT", AreaLevel = 1, AreaName = "Miền Trung", AreaDesc = "Khu vực thị trường Miền Trung", FlagActive = "1", LogLUBy = "system" },
+                new MstArea { AreaCode = "MT-DN", AreaCodeUser = "MT-DN", AreaCodeParent = "MT", AreaBUCode = "MT-DN", AreaBUPattern = "MT/MT-DN", AreaLevel = 2, AreaName = "Đà Nẵng - Quảng Nam", AreaDesc = "Trung tâm Miền Trung", FlagActive = "1", LogLUBy = "system" },
+                new MstArea { AreaCode = "MN", AreaCodeUser = "MN", AreaCodeParent = "", AreaBUCode = "MN", AreaBUPattern = "MN", AreaLevel = 1, AreaName = "Miền Nam", AreaDesc = "Khu vực thị trường Miền Nam", FlagActive = "1", LogLUBy = "system" },
+                new MstArea { AreaCode = "MN-HCM", AreaCodeUser = "MN-HCM", AreaCodeParent = "MN", AreaBUCode = "MN-HCM", AreaBUPattern = "MN/MN-HCM", AreaLevel = 2, AreaName = "TP. Hồ Chí Minh & Đông Nam Bộ", AreaDesc = "TP.HCM, Bình Dương, Đồng Nai", FlagActive = "1", LogLUBy = "system" },
+                new MstArea { AreaCode = "MN-CT", AreaCodeUser = "MN-CT", AreaCodeParent = "MN", AreaBUCode = "MN-CT", AreaBUPattern = "MN/MN-CT", AreaLevel = 2, AreaName = "Tây Nam Bộ", AreaDesc = "Cần Thơ và các tỉnh ĐBSCL", FlagActive = "1", LogLUBy = "system" });
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.CustomerGroups.AnyAsync())
+        {
+            db.CustomerGroups.AddRange(
+                new CustomerGroup { CustomerGrpCode = "VIP", CustomerGrpCodeParent = "ALL", CustomerGrpBUCode = "VIP", CustomerGrpBUPattern = "ALL/VIP", CustomerGrpLevel = 1, CustomerGrpName = "Khách VIP", CustomerGrpDesc = "Khách hàng doanh số cao", FlagActive = "1", LogLUBy = "system" },
+                new CustomerGroup { CustomerGrpCode = "DAILY", CustomerGrpCodeParent = "ALL", CustomerGrpBUCode = "DAILY", CustomerGrpBUPattern = "ALL/DAILY", CustomerGrpLevel = 1, CustomerGrpName = "Đại lý cấp 1", CustomerGrpDesc = "Hệ thống đại lý phân phối phụ tùng", FlagActive = "1", LogLUBy = "system" },
+                new CustomerGroup { CustomerGrpCode = "NCC", CustomerGrpCodeParent = "ALL", CustomerGrpBUCode = "NCC", CustomerGrpBUPattern = "ALL/NCC", CustomerGrpLevel = 1, CustomerGrpName = "Nhà cung cấp chính hãng", CustomerGrpDesc = "Đối tác cung ứng OEM/Mobis", FlagActive = "1", LogLUBy = "system" },
+                new CustomerGroup { CustomerGrpCode = "LE", CustomerGrpCodeParent = "ALL", CustomerGrpBUCode = "LE", CustomerGrpBUPattern = "ALL/LE", CustomerGrpLevel = 1, CustomerGrpName = "Khách hàng lẻ", CustomerGrpDesc = "Chủ xe mua trực tiếp", FlagActive = "1", LogLUBy = "system" },
+                new CustomerGroup { CustomerGrpCode = "DOITAC", CustomerGrpCodeParent = "ALL", CustomerGrpBUCode = "DOITAC", CustomerGrpBUPattern = "ALL/DOITAC", CustomerGrpLevel = 1, CustomerGrpName = "Đối tác vận chuyển", CustomerGrpDesc = "Đơn vị logistics & giao nhận", FlagActive = "1", LogLUBy = "system" },
+                new CustomerGroup { CustomerGrpCode = "BAOHIEM", CustomerGrpCodeParent = "ALL", CustomerGrpBUCode = "BAOHIEM", CustomerGrpBUPattern = "ALL/BAOHIEM", CustomerGrpLevel = 1, CustomerGrpName = "Đối tác Bảo hiểm", CustomerGrpDesc = "Công ty bảo hiểm xe cơ giới", FlagActive = "1", LogLUBy = "system" });
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.CustomerSources.AnyAsync())
+        {
+            db.CustomerSources.AddRange(
+                new CustomerSource { CustomerSourceCode = "TRUCTIEP", CustomerSourceCodeParent = "ALL", CustomerSourceBUCode = "TRUCTIEP", CustomerSourceBUPattern = "ALL/TRUCTIEP", CustomerSourceLevel = 1, CustomerSourceName = "Kinh doanh trực tiếp", CustomerSourceDesc = "Đội ngũ sale tiếp cận trực tiếp", FlagActive = "1", LogLUBy = "system" },
+                new CustomerSource { CustomerSourceCode = "DOITAC", CustomerSourceCodeParent = "ALL", CustomerSourceBUCode = "DOITAC", CustomerSourceBUPattern = "ALL/DOITAC", CustomerSourceLevel = 1, CustomerSourceName = "Đối tác chiến lược", CustomerSourceDesc = "Nguồn từ đối tác hãng/đại lý", FlagActive = "1", LogLUBy = "system" },
+                new CustomerSource { CustomerSourceCode = "WEBSITE", CustomerSourceCodeParent = "ALL", CustomerSourceBUCode = "WEBSITE", CustomerSourceBUPattern = "ALL/WEBSITE", CustomerSourceLevel = 1, CustomerSourceName = "Website / Online", CustomerSourceDesc = "Đăng ký qua cổng thương mại điện tử", FlagActive = "1", LogLUBy = "system" },
+                new CustomerSource { CustomerSourceCode = "GIOITHIEU", CustomerSourceCodeParent = "ALL", CustomerSourceBUCode = "GIOITHIEU", CustomerSourceBUPattern = "ALL/GIOITHIEU", CustomerSourceLevel = 1, CustomerSourceName = "Giới thiệu", CustomerSourceDesc = "Khách cũ giới thiệu", FlagActive = "1", LogLUBy = "system" },
+                new CustomerSource { CustomerSourceCode = "HOTLINE", CustomerSourceCodeParent = "ALL", CustomerSourceBUCode = "HOTLINE", CustomerSourceBUPattern = "ALL/HOTLINE", CustomerSourceLevel = 1, CustomerSourceName = "Tổng đài / Hotline", CustomerSourceDesc = "Liên hệ qua tổng đài CSKH", FlagActive = "1", LogLUBy = "system" });
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.CustomerDynamicFields.AnyAsync())
+        {
+            db.CustomerDynamicFields.AddRange(
+                new CustomerDynamicField { Code = "BIENSO", Title = "Biển số xe", DataType = 1, ControlType = 1, DefaultValue = "", FlagActive = "1", LogLUBy = "system" },
+                new CustomerDynamicField { Code = "DONGXE", Title = "Dòng xe sở hữu", DataType = 1, ControlType = 1, DefaultValue = "Hyundai SantaFe", FlagActive = "1", LogLUBy = "system" },
+                new CustomerDynamicField { Code = "HANMUC_CN", Title = "Hạn mức công nợ (VNĐ)", DataType = 3, ControlType = 1, DefaultValue = "50000000", FlagActive = "1", LogLUBy = "system" },
+                new CustomerDynamicField { Code = "KENH_ZALO", Title = "Kênh Zalo OA", DataType = 1, ControlType = 1, DefaultValue = "", FlagActive = "1", LogLUBy = "system" });
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.OrderPos.AnyAsync())
+        {
+            db.OrderPos.AddRange(
+                new OrderPo
+                {
+                    OrderPoNo = "PO-2026-0001", AreaCode = "MB-HN", AreaName = "Hà Nội & Lân cận",
+                    DealerCode = "KH-DL-001", DealerSubName = "Garage Ô tô Thăng Long - Nam Từ Liêm", CustomerCode = "KH-DL-001",
+                    ProductCode = "PT-LOC-DAU", ProductName = "Lọc dầu động cơ + Dầu nhớt 5W-30",
+                    TotalValOrdActual = 45_000_000, TotalValDiscountActual = 2_250_000,
+                    TotalPriceAfterDiscount = 42_750_000, TotalValPaid = 20_000_000, TotalValRemain = 22_750_000,
+                    OrdStatus = "PENDING", OrderDate = "2026-04-01", Remark = "Đơn bổ sung tồn kho tháng 4", CreateBy = "kien"
+                },
+                new OrderPo
+                {
+                    OrderPoNo = "PO-2026-0002", AreaCode = "MB-HP", AreaName = "Duyên hải Bắc Bộ",
+                    DealerCode = "DL-HP-01", DealerSubName = "Đại lý Phụ tùng Đất Cảng Hải Phòng", CustomerCode = "KH-DL-001",
+                    ProductCode = "PT-ACQUY", ProductName = "Ắc quy 12V-60Ah (lô 30 bình)",
+                    TotalValOrdActual = 58_500_000, TotalValDiscountActual = 3_500_000,
+                    TotalPriceAfterDiscount = 55_000_000, TotalValPaid = 55_000_000, TotalValRemain = 0,
+                    OrdStatus = "APPROVE", OrderDate = "2026-04-02", Remark = "Đã thanh toán 100% trước khi giao", CreateBy = "kien", ApprovedBy = "admin", ApprovedDTimeUtc = DateTime.UtcNow.AddDays(-2)
+                },
+                new OrderPo
+                {
+                    OrderPoNo = "PO-2026-0003", AreaCode = "MT-DN", AreaName = "Đà Nẵng - Quảng Nam",
+                    DealerCode = "KH-GH-001", DealerSubName = "Trung tâm Dịch vụ Ô tô Miền Trung Đà Nẵng", CustomerCode = "KH-GH-001",
+                    ProductCode = "PT-MA-PHANH-TR", ProductName = "Má phanh trước & Đĩa phanh Brembo",
+                    TotalValOrdActual = 32_000_000, TotalValDiscountActual = 1_600_000,
+                    TotalPriceAfterDiscount = 30_400_000, TotalValPaid = 15_000_000, TotalValRemain = 15_400_000,
+                    OrdStatus = "DELIVERY", OrderDate = "2026-04-03", Remark = "Đang vận chuyển tuyến Bắc - Trung", CreateBy = "admin", ApprovedBy = "admin", ApprovedDTimeUtc = DateTime.UtcNow.AddDays(-1)
+                },
+                new OrderPo
+                {
+                    OrderPoNo = "PO-2026-0004", AreaCode = "MN-HCM", AreaName = "TP. Hồ Chí Minh & Đông Nam Bộ",
+                    DealerCode = "DL-HCM-07", DealerSubName = "Showroom Phụ tùng Sài Gòn Quận 7", CustomerCode = "KH-CN-001",
+                    ProductCode = "COMBO-BD1", ProductName = "Gói bảo dưỡng cấp 1 (50 bộ)",
+                    TotalValOrdActual = 26_000_000, TotalValDiscountActual = 1_000_000,
+                    TotalPriceAfterDiscount = 25_000_000, TotalValPaid = 25_000_000, TotalValRemain = 0,
+                    OrdStatus = "FINISH", OrderDate = "2026-03-28", Remark = "Đã nghiệm thu và quyết toán", CreateBy = "kien", ApprovedBy = "admin", ApprovedDTimeUtc = DateTime.UtcNow.AddDays(-5)
+                },
+                new OrderPo
+                {
+                    OrderPoNo = "PO-2026-0005", AreaCode = "MN-CT", AreaName = "Tây Nam Bộ",
+                    DealerCode = "DL-CT-02", DealerSubName = "Garage Tây Đô Cần Thơ", CustomerCode = "KH-CN-001",
+                    ProductCode = "PT-LOP", ProductName = "Lốp Michelin 215/60R17",
+                    TotalValOrdActual = 21_200_000, TotalValDiscountActual = 0,
+                    TotalPriceAfterDiscount = 21_200_000, TotalValPaid = 0, TotalValRemain = 21_200_000,
+                    OrdStatus = "CANCEL", OrderDate = "2026-03-25", Remark = "Đại lý đổi quy cách lốp", CreateBy = "kien"
                 });
             await db.SaveChangesAsync();
         }
@@ -309,7 +427,106 @@ public static class Seeder
             )
             """,
             """CREATE UNIQUE INDEX IF NOT EXISTS "IX_Customers_OrgId_CustomerCode" ON "Customers" ("OrgId", "CustomerCode")""",
-            """CREATE INDEX IF NOT EXISTS "IX_ProductUnits_ProductId" ON "ProductUnits" ("ProductId")"""
+            """CREATE INDEX IF NOT EXISTS "IX_ProductUnits_ProductId" ON "ProductUnits" ("ProductId")""",
+            """
+            CREATE TABLE IF NOT EXISTS "MstAreas" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_MstAreas" PRIMARY KEY AUTOINCREMENT,
+                "OrgId" TEXT NOT NULL,
+                "AreaCode" TEXT NOT NULL DEFAULT '',
+                "AreaCodeUser" TEXT NULL,
+                "AreaCodeParent" TEXT NULL,
+                "AreaBUCode" TEXT NULL,
+                "AreaBUPattern" TEXT NULL,
+                "AreaLevel" INTEGER NOT NULL DEFAULT 1,
+                "AreaName" TEXT NOT NULL DEFAULT '',
+                "AreaDesc" TEXT NULL,
+                "FlagActive" TEXT NOT NULL DEFAULT '1',
+                "LogLUDTimeUtc" TEXT NOT NULL DEFAULT '2026-01-01 00:00:00',
+                "LogLUBy" TEXT NULL
+            )
+            """,
+            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_MstAreas_OrgId_AreaCode" ON "MstAreas" ("OrgId", "AreaCode")""",
+            """
+            CREATE TABLE IF NOT EXISTS "CustomerGroups" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_CustomerGroups" PRIMARY KEY AUTOINCREMENT,
+                "OrgId" TEXT NOT NULL,
+                "CustomerGrpCode" TEXT NOT NULL DEFAULT '',
+                "CustomerGrpCodeParent" TEXT NULL,
+                "CustomerGrpBUCode" TEXT NULL,
+                "CustomerGrpBUPattern" TEXT NULL,
+                "CustomerGrpLevel" INTEGER NOT NULL DEFAULT 1,
+                "CustomerGrpName" TEXT NOT NULL DEFAULT '',
+                "CustomerGrpDesc" TEXT NULL,
+                "AvatarImageName" TEXT NULL,
+                "AvatarImagePath" TEXT NULL,
+                "FlagActive" TEXT NOT NULL DEFAULT '1',
+                "LogLUDTimeUtc" TEXT NOT NULL DEFAULT '2026-01-01 00:00:00',
+                "LogLUBy" TEXT NULL
+            )
+            """,
+            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_CustomerGroups_OrgId_CustomerGrpCode" ON "CustomerGroups" ("OrgId", "CustomerGrpCode")""",
+            """
+            CREATE TABLE IF NOT EXISTS "CustomerSources" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_CustomerSources" PRIMARY KEY AUTOINCREMENT,
+                "OrgId" TEXT NOT NULL,
+                "CustomerSourceCode" TEXT NOT NULL DEFAULT '',
+                "CustomerSourceCodeParent" TEXT NULL,
+                "CustomerSourceBUCode" TEXT NULL,
+                "CustomerSourceBUPattern" TEXT NULL,
+                "CustomerSourceLevel" INTEGER NOT NULL DEFAULT 1,
+                "CustomerSourceName" TEXT NOT NULL DEFAULT '',
+                "CustomerSourceDesc" TEXT NULL,
+                "AvatarImageName" TEXT NULL,
+                "AvatarImagePath" TEXT NULL,
+                "FlagActive" TEXT NOT NULL DEFAULT '1',
+                "LogLUDTimeUtc" TEXT NOT NULL DEFAULT '2026-01-01 00:00:00',
+                "LogLUBy" TEXT NULL
+            )
+            """,
+            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_CustomerSources_OrgId_CustomerSourceCode" ON "CustomerSources" ("OrgId", "CustomerSourceCode")""",
+            """
+            CREATE TABLE IF NOT EXISTS "CustomerDynamicFields" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_CustomerDynamicFields" PRIMARY KEY AUTOINCREMENT,
+                "OrgId" TEXT NOT NULL,
+                "Code" TEXT NOT NULL DEFAULT '',
+                "Title" TEXT NOT NULL DEFAULT '',
+                "DataType" INTEGER NOT NULL DEFAULT 1,
+                "ControlType" INTEGER NOT NULL DEFAULT 1,
+                "DefaultValue" TEXT NULL,
+                "FlagActive" TEXT NOT NULL DEFAULT '1',
+                "LogLUDTimeUtc" TEXT NOT NULL DEFAULT '2026-01-01 00:00:00',
+                "LogLUBy" TEXT NULL
+            )
+            """,
+            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_CustomerDynamicFields_OrgId_Code" ON "CustomerDynamicFields" ("OrgId", "Code")""",
+            """
+            CREATE TABLE IF NOT EXISTS "OrderPos" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_OrderPos" PRIMARY KEY AUTOINCREMENT,
+                "OrgId" TEXT NOT NULL,
+                "OrderPoNo" TEXT NOT NULL DEFAULT '',
+                "AreaCode" TEXT NULL,
+                "AreaName" TEXT NULL,
+                "DealerCode" TEXT NULL,
+                "DealerSubName" TEXT NULL,
+                "CustomerCode" TEXT NULL,
+                "ProductCode" TEXT NULL,
+                "ProductName" TEXT NULL,
+                "TotalValOrdActual" TEXT NOT NULL DEFAULT '0',
+                "TotalValDiscountActual" TEXT NOT NULL DEFAULT '0',
+                "TotalPriceAfterDiscount" TEXT NOT NULL DEFAULT '0',
+                "TotalValPaid" TEXT NOT NULL DEFAULT '0',
+                "TotalValRemain" TEXT NOT NULL DEFAULT '0',
+                "OrdStatus" TEXT NOT NULL DEFAULT 'PENDING',
+                "OrderDate" TEXT NULL,
+                "Remark" TEXT NULL,
+                "CreateBy" TEXT NULL,
+                "ApprovedBy" TEXT NULL,
+                "ApprovedDTimeUtc" TEXT NULL,
+                "CreatedAt" TEXT NOT NULL DEFAULT '2026-01-01 00:00:00',
+                "UpdatedAt" TEXT NOT NULL DEFAULT '2026-01-01 00:00:00'
+            )
+            """,
+            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_OrderPos_OrgId_OrderPoNo" ON "OrderPos" ("OrgId", "OrderPoNo")"""
         };
         foreach (var s in createTables)
             await db.Database.ExecuteSqlRawAsync(s);
@@ -350,14 +567,41 @@ public static class Seeder
             ("ProductImagePathList", "TEXT NULL"),
             ("ProductFilePathList", "TEXT NULL"),
             ("ListOfPrdDynamicFieldValue", "TEXT NULL"),
+            ("DTimeUsed", "TEXT NULL"),
+            ("CustomField1", "TEXT NULL"),
+            ("CustomField2", "TEXT NULL"),
+            ("CustomField3", "TEXT NULL"),
+            ("CustomField4", "TEXT NULL"),
+            ("CustomField5", "TEXT NULL"),
+            ("CodeGuid", "TEXT NULL"),
             ("CreateBy", "TEXT NULL"),
-            ("CreateDTimeUtc", "TEXT NOT NULL DEFAULT '2026-01-01 00:00:00'")
+            ("CreateDTimeUtc", "TEXT NOT NULL DEFAULT '2026-01-01 00:00:00'"),
+            ("LuBy", "TEXT NULL")
         };
         foreach (var (col, def) in addProdCols)
         {
             if (!prodCols.Contains(col))
             {
                 var alterSql = "ALTER TABLE \"Products\" ADD COLUMN \"" + col + "\" " + def;
+                await db.Database.ExecuteSqlRawAsync(alterSql);
+            }
+        }
+
+        var custCols = await GetSqliteColumnsAsync(db, "Customers");
+        var addCustCols = new (string col, string def)[]
+        {
+            ("CustomerAvatarSpec", "TEXT NULL"),
+            ("DTimeUsed", "TEXT NULL"),
+            ("CreateBy", "TEXT NULL"),
+            ("LuBy", "TEXT NULL"),
+            ("OrgIdCtmInvoice", "TEXT NULL"),
+            ("CtmCodeSysInvoice", "TEXT NULL")
+        };
+        foreach (var (col, def) in addCustCols)
+        {
+            if (!custCols.Contains(col))
+            {
+                var alterSql = "ALTER TABLE \"Customers\" ADD COLUMN \"" + col + "\" " + def;
                 await db.Database.ExecuteSqlRawAsync(alterSql);
             }
         }
@@ -388,14 +632,24 @@ public static class Seeder
     {
         if (!db.Database.IsNpgsql()) return;
         var def = TenantContext.DefaultOrgId;
-        var tables = new[] { "Groups", "Products", "Attributes", "BomLines", "ProductUnits", "Customers" };
+        var tables = new[] { "Groups", "Products", "Attributes", "BomLines", "ProductUnits", "Customers", "MstAreas", "CustomerGroups", "CustomerSources", "CustomerDynamicFields", "OrderPos" };
         var sql = new List<string>
         {
             "CREATE TABLE IF NOT EXISTS minipim.\"Orgs\" (\"Id\" uuid PRIMARY KEY, \"Name\" text NOT NULL DEFAULT '', \"ApiKey\" text NOT NULL DEFAULT '', \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
             "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_Orgs_ApiKey\" ON minipim.\"Orgs\" (\"ApiKey\")",
             "CREATE TABLE IF NOT EXISTS minipim.\"ProductUnits\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"ProductId\" int NOT NULL REFERENCES minipim.\"Products\"(\"Id\") ON DELETE CASCADE, \"UnitCode\" text NOT NULL DEFAULT '', \"ValConvert\" numeric(18,4) NOT NULL DEFAULT 1, \"UpBuy\" numeric(18,2) NOT NULL DEFAULT 0, \"UpSell\" numeric(18,2) NOT NULL DEFAULT 0, \"FlagSell\" text NOT NULL DEFAULT '1', \"FlagBuy\" text NOT NULL DEFAULT '1', \"ProductLevelSys\" text NOT NULL DEFAULT 'L2PRD')",
-            "CREATE TABLE IF NOT EXISTS minipim.\"Customers\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"CustomerCodeSys\" text NOT NULL DEFAULT '', \"CustomerCode\" text NOT NULL DEFAULT '', \"CustomerType\" text NOT NULL DEFAULT 'CANHAN', \"CustomerGrpCode\" text NULL, \"CustomerGrpName\" text NULL, \"CustomerSourceCode\" text NULL, \"CustomerSourceName\" text NULL, \"CustomerName\" text NOT NULL DEFAULT '', \"CustomerNameEn\" text NULL, \"CustomerGender\" text NOT NULL DEFAULT 'MALE', \"NetworkNntFullName\" text NULL, \"CustomerPhoneNo\" text NULL, \"CustomerMobilePhone\" text NULL, \"CustomerEmail\" text NULL, \"CustomerAddress\" text NULL, \"ProvinceCode\" text NULL, \"ProvinceName\" text NULL, \"DistrictCode\" text NULL, \"DistrictName\" text NULL, \"WardCode\" text NULL, \"WardName\" text NULL, \"AreaCode\" text NULL, \"AreaName\" text NULL, \"CustomerAvatarName\" text NULL, \"CustomerAvatarPath\" text NULL, \"FlagCustomerAvatarPath\" text NOT NULL DEFAULT '0', \"CustomerDateOfBirth\" text NULL, \"GovIdType\" text NULL, \"GovIdTypeName\" text NULL, \"GovIdCardNo\" text NULL, \"GovIdCardDate\" text NULL, \"GovIdCardPlace\" text NULL, \"TaxCode\" text NULL, \"BankCode\" text NULL, \"BankName\" text NULL, \"BankAccountNo\" text NULL, \"RepresentName\" text NULL, \"RepresentPosition\" text NULL, \"UserCodeOwner\" text NULL, \"ContactName\" text NULL, \"ContactPhone\" text NULL, \"ContactEmail\" text NULL, \"Fax\" text NULL, \"Facebook\" text NULL, \"InvoiceCustomerName\" text NULL, \"InvoiceOrgName\" text NULL, \"InvoiceCustomerAddress\" text NULL, \"InvoiceEmailSend\" text NULL, \"Mst\" text NULL, \"FlagDealer\" text NOT NULL DEFAULT '0', \"FlagSupplier\" text NOT NULL DEFAULT '0', \"FlagShipper\" text NOT NULL DEFAULT '0', \"FlagEndUser\" text NOT NULL DEFAULT '1', \"FlagBank\" text NOT NULL DEFAULT '0', \"FlagInsurrance\" text NOT NULL DEFAULT '0', \"FlagActive\" text NOT NULL DEFAULT '1', \"ListOfCustDynamicFieldValue\" text NULL, \"Remark\" text NULL, \"Gln\" text NULL, \"Coordinates\" text NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now(), \"UpdatedAt\" timestamp NOT NULL DEFAULT now())",
+            "CREATE TABLE IF NOT EXISTS minipim.\"Customers\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"CustomerCodeSys\" text NOT NULL DEFAULT '', \"CustomerCode\" text NOT NULL DEFAULT '', \"CustomerType\" text NOT NULL DEFAULT 'CANHAN', \"CustomerGrpCode\" text NULL, \"CustomerGrpName\" text NULL, \"CustomerSourceCode\" text NULL, \"CustomerSourceName\" text NULL, \"CustomerName\" text NOT NULL DEFAULT '', \"CustomerNameEn\" text NULL, \"CustomerGender\" text NOT NULL DEFAULT 'MALE', \"NetworkNntFullName\" text NULL, \"CustomerPhoneNo\" text NULL, \"CustomerMobilePhone\" text NULL, \"CustomerEmail\" text NULL, \"CustomerAddress\" text NULL, \"ProvinceCode\" text NULL, \"ProvinceName\" text NULL, \"DistrictCode\" text NULL, \"DistrictName\" text NULL, \"WardCode\" text NULL, \"WardName\" text NULL, \"AreaCode\" text NULL, \"AreaName\" text NULL, \"CustomerAvatarName\" text NULL, \"CustomerAvatarPath\" text NULL, \"CustomerAvatarSpec\" text NULL, \"FlagCustomerAvatarPath\" text NOT NULL DEFAULT '0', \"CustomerDateOfBirth\" text NULL, \"GovIdType\" text NULL, \"GovIdTypeName\" text NULL, \"GovIdCardNo\" text NULL, \"GovIdCardDate\" text NULL, \"GovIdCardPlace\" text NULL, \"TaxCode\" text NULL, \"BankCode\" text NULL, \"BankName\" text NULL, \"BankAccountNo\" text NULL, \"RepresentName\" text NULL, \"RepresentPosition\" text NULL, \"UserCodeOwner\" text NULL, \"ContactName\" text NULL, \"ContactPhone\" text NULL, \"ContactEmail\" text NULL, \"Fax\" text NULL, \"Facebook\" text NULL, \"InvoiceCustomerName\" text NULL, \"InvoiceOrgName\" text NULL, \"InvoiceCustomerAddress\" text NULL, \"InvoiceEmailSend\" text NULL, \"Mst\" text NULL, \"FlagDealer\" text NOT NULL DEFAULT '0', \"FlagSupplier\" text NOT NULL DEFAULT '0', \"FlagShipper\" text NOT NULL DEFAULT '0', \"FlagEndUser\" text NOT NULL DEFAULT '1', \"FlagBank\" text NOT NULL DEFAULT '0', \"FlagInsurrance\" text NOT NULL DEFAULT '0', \"FlagActive\" text NOT NULL DEFAULT '1', \"ListOfCustDynamicFieldValue\" text NULL, \"Remark\" text NULL, \"Gln\" text NULL, \"Coordinates\" text NULL, \"DTimeUsed\" timestamp NULL, \"CreateBy\" text NULL, \"LuBy\" text NULL, \"OrgIdCtmInvoice\" text NULL, \"CtmCodeSysInvoice\" text NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now(), \"UpdatedAt\" timestamp NOT NULL DEFAULT now())",
             "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_Customers_OrgId_CustomerCode\" ON minipim.\"Customers\" (\"OrgId\", \"CustomerCode\")",
+            "CREATE TABLE IF NOT EXISTS minipim.\"MstAreas\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"AreaCode\" text NOT NULL DEFAULT '', \"AreaCodeUser\" text NULL, \"AreaCodeParent\" text NULL, \"AreaBUCode\" text NULL, \"AreaBUPattern\" text NULL, \"AreaLevel\" int NOT NULL DEFAULT 1, \"AreaName\" text NOT NULL DEFAULT '', \"AreaDesc\" text NULL, \"FlagActive\" text NOT NULL DEFAULT '1', \"LogLUDTimeUtc\" timestamp NOT NULL DEFAULT now(), \"LogLUBy\" text NULL)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_MstAreas_OrgId_AreaCode\" ON minipim.\"MstAreas\" (\"OrgId\", \"AreaCode\")",
+            "CREATE TABLE IF NOT EXISTS minipim.\"CustomerGroups\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"CustomerGrpCode\" text NOT NULL DEFAULT '', \"CustomerGrpCodeParent\" text NULL, \"CustomerGrpBUCode\" text NULL, \"CustomerGrpBUPattern\" text NULL, \"CustomerGrpLevel\" int NOT NULL DEFAULT 1, \"CustomerGrpName\" text NOT NULL DEFAULT '', \"CustomerGrpDesc\" text NULL, \"AvatarImageName\" text NULL, \"AvatarImagePath\" text NULL, \"FlagActive\" text NOT NULL DEFAULT '1', \"LogLUDTimeUtc\" timestamp NOT NULL DEFAULT now(), \"LogLUBy\" text NULL)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_CustomerGroups_OrgId_CustomerGrpCode\" ON minipim.\"CustomerGroups\" (\"OrgId\", \"CustomerGrpCode\")",
+            "CREATE TABLE IF NOT EXISTS minipim.\"CustomerSources\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"CustomerSourceCode\" text NOT NULL DEFAULT '', \"CustomerSourceCodeParent\" text NULL, \"CustomerSourceBUCode\" text NULL, \"CustomerSourceBUPattern\" text NULL, \"CustomerSourceLevel\" int NOT NULL DEFAULT 1, \"CustomerSourceName\" text NOT NULL DEFAULT '', \"CustomerSourceDesc\" text NULL, \"AvatarImageName\" text NULL, \"AvatarImagePath\" text NULL, \"FlagActive\" text NOT NULL DEFAULT '1', \"LogLUDTimeUtc\" timestamp NOT NULL DEFAULT now(), \"LogLUBy\" text NULL)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_CustomerSources_OrgId_CustomerSourceCode\" ON minipim.\"CustomerSources\" (\"OrgId\", \"CustomerSourceCode\")",
+            "CREATE TABLE IF NOT EXISTS minipim.\"CustomerDynamicFields\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"Code\" text NOT NULL DEFAULT '', \"Title\" text NOT NULL DEFAULT '', \"DataType\" int NOT NULL DEFAULT 1, \"ControlType\" int NOT NULL DEFAULT 1, \"DefaultValue\" text NULL, \"FlagActive\" text NOT NULL DEFAULT '1', \"LogLUDTimeUtc\" timestamp NOT NULL DEFAULT now(), \"LogLUBy\" text NULL)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_CustomerDynamicFields_OrgId_Code\" ON minipim.\"CustomerDynamicFields\" (\"OrgId\", \"Code\")",
+            "CREATE TABLE IF NOT EXISTS minipim.\"OrderPos\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"OrderPoNo\" text NOT NULL DEFAULT '', \"AreaCode\" text NULL, \"AreaName\" text NULL, \"DealerCode\" text NULL, \"DealerSubName\" text NULL, \"CustomerCode\" text NULL, \"ProductCode\" text NULL, \"ProductName\" text NULL, \"TotalValOrdActual\" numeric(18,2) NOT NULL DEFAULT 0, \"TotalValDiscountActual\" numeric(18,2) NOT NULL DEFAULT 0, \"TotalPriceAfterDiscount\" numeric(18,2) NOT NULL DEFAULT 0, \"TotalValPaid\" numeric(18,2) NOT NULL DEFAULT 0, \"TotalValRemain\" numeric(18,2) NOT NULL DEFAULT 0, \"OrdStatus\" text NOT NULL DEFAULT 'PENDING', \"OrderDate\" text NULL, \"Remark\" text NULL, \"CreateBy\" text NULL, \"ApprovedBy\" text NULL, \"ApprovedDTimeUtc\" timestamp NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now(), \"UpdatedAt\" timestamp NOT NULL DEFAULT now())",
+            "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_OrderPos_OrgId_OrderPoNo\" ON minipim.\"OrderPos\" (\"OrgId\", \"OrderPoNo\")",
             "ALTER TABLE minipim.\"Products\" ADD COLUMN IF NOT EXISTS \"ProductCodeUser\" text NULL",
             "ALTER TABLE minipim.\"Products\" ADD COLUMN IF NOT EXISTS \"ProductType\" text NOT NULL DEFAULT 'PRODUCT'",
             "ALTER TABLE minipim.\"Products\" ADD COLUMN IF NOT EXISTS \"ProductLevelSys\" text NOT NULL DEFAULT 'ROOTPRD'",
@@ -429,8 +683,22 @@ public static class Seeder
             "ALTER TABLE minipim.\"Products\" ADD COLUMN IF NOT EXISTS \"ProductImagePathList\" text NULL",
             "ALTER TABLE minipim.\"Products\" ADD COLUMN IF NOT EXISTS \"ProductFilePathList\" text NULL",
             "ALTER TABLE minipim.\"Products\" ADD COLUMN IF NOT EXISTS \"ListOfPrdDynamicFieldValue\" text NULL",
+            "ALTER TABLE minipim.\"Products\" ADD COLUMN IF NOT EXISTS \"DTimeUsed\" timestamp NULL",
+            "ALTER TABLE minipim.\"Products\" ADD COLUMN IF NOT EXISTS \"CustomField1\" text NULL",
+            "ALTER TABLE minipim.\"Products\" ADD COLUMN IF NOT EXISTS \"CustomField2\" text NULL",
+            "ALTER TABLE minipim.\"Products\" ADD COLUMN IF NOT EXISTS \"CustomField3\" text NULL",
+            "ALTER TABLE minipim.\"Products\" ADD COLUMN IF NOT EXISTS \"CustomField4\" text NULL",
+            "ALTER TABLE minipim.\"Products\" ADD COLUMN IF NOT EXISTS \"CustomField5\" text NULL",
+            "ALTER TABLE minipim.\"Products\" ADD COLUMN IF NOT EXISTS \"CodeGuid\" text NULL",
             "ALTER TABLE minipim.\"Products\" ADD COLUMN IF NOT EXISTS \"CreateBy\" text NULL",
-            "ALTER TABLE minipim.\"Products\" ADD COLUMN IF NOT EXISTS \"CreateDTimeUtc\" timestamp NOT NULL DEFAULT now()"
+            "ALTER TABLE minipim.\"Products\" ADD COLUMN IF NOT EXISTS \"CreateDTimeUtc\" timestamp NOT NULL DEFAULT now()",
+            "ALTER TABLE minipim.\"Products\" ADD COLUMN IF NOT EXISTS \"LuBy\" text NULL",
+            "ALTER TABLE minipim.\"Customers\" ADD COLUMN IF NOT EXISTS \"CustomerAvatarSpec\" text NULL",
+            "ALTER TABLE minipim.\"Customers\" ADD COLUMN IF NOT EXISTS \"DTimeUsed\" timestamp NULL",
+            "ALTER TABLE minipim.\"Customers\" ADD COLUMN IF NOT EXISTS \"CreateBy\" text NULL",
+            "ALTER TABLE minipim.\"Customers\" ADD COLUMN IF NOT EXISTS \"LuBy\" text NULL",
+            "ALTER TABLE minipim.\"Customers\" ADD COLUMN IF NOT EXISTS \"OrgIdCtmInvoice\" text NULL",
+            "ALTER TABLE minipim.\"Customers\" ADD COLUMN IF NOT EXISTS \"CtmCodeSysInvoice\" text NULL"
         };
         foreach (var t in tables) sql.Add($"ALTER TABLE minipim.\"{t}\" ADD COLUMN IF NOT EXISTS \"OrgId\" uuid NOT NULL DEFAULT '{def}'");
         foreach (var s in sql) try { await db.Database.ExecuteSqlRawAsync(s); } catch { }

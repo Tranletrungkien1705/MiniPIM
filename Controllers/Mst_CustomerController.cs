@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MiniPIM.Data;
 using MiniPIM.Models;
+using MiniPIM.Services;
 
 namespace MiniPIM.Controllers;
 
@@ -9,6 +10,8 @@ namespace MiniPIM.Controllers;
 /// Port 1:1 cụm màn hình Mst_Customer từ 2019.4.ProductCenter:
 /// - MainInformation.cshtml (Thông tin chính khách hàng — Tạo / Sửa)
 /// - BindDataMst_Customer.cshtml (Lưới danh sách khách hàng 33 cột)
+/// - AdditionalInformation.cshtml (Thông tin bổ sung, đại diện, hóa đơn &amp; trường động)
+/// - Modals.cshtml (Cụm modal thêm/sửa nhanh Nhóm KH, Nguồn KH, Khu vực, Trường động, Cảnh báo, Trùng KH)
 /// </summary>
 [Route("Mst_Customer")]
 public class Mst_CustomerController(AppDbContext db) : Controller
@@ -17,25 +20,6 @@ public class Mst_CustomerController(AppDbContext db) : Controller
     [
         ("CANHAN", "Cá nhân"),
         ("TOCHUC", "Tổ chức")
-    ];
-
-    private static readonly (string Code, string Name)[] CustomerGroups =
-    [
-        ("VIP", "Khách VIP"),
-        ("DAILY", "Đại lý cấp 1"),
-        ("NCC", "Nhà cung cấp chính hãng"),
-        ("LE", "Khách hàng lẻ"),
-        ("DOITAC", "Đối tác vận chuyển"),
-        ("BAOHIEM", "Đối tác Bảo hiểm")
-    ];
-
-    private static readonly (string Code, string Name)[] CustomerSources =
-    [
-        ("TRUCTIEP", "Kinh doanh trực tiếp"),
-        ("DOITAC", "Đối tác chiến lược"),
-        ("WEBSITE", "Website / Online"),
-        ("GIOITHIEU", "Giới thiệu"),
-        ("HOTLINE", "Tổng đài / Hotline")
     ];
 
     private static readonly (string Code, string Name)[] Provinces =
@@ -71,13 +55,6 @@ public class Mst_CustomerController(AppDbContext db) : Controller
         ("CT-NK-TK", "CT-NK", "Phường Tân An")
     ];
 
-    private static readonly (string Code, string Name)[] Areas =
-    [
-        ("MB", "Miền Bắc"),
-        ("MT", "Miền Trung"),
-        ("MN", "Miền Nam")
-    ];
-
     private static readonly (string Code, string Name)[] GovIdTypes =
     [
         ("CCCD", "Căn cước công dân"),
@@ -86,23 +63,31 @@ public class Mst_CustomerController(AppDbContext db) : Controller
         ("HC", "Hộ chiếu")
     ];
 
-    private void LoadMasterViewBag()
+    private async Task LoadMasterViewBagAsync()
     {
+        var dbGroups = await db.CustomerGroups.Where(g => g.FlagActive == "1").OrderBy(g => g.CustomerGrpCode).ToListAsync();
+        var dbSources = await db.CustomerSources.Where(s => s.FlagActive == "1").OrderBy(s => s.CustomerSourceCode).ToListAsync();
+        var dbAreas = await db.MstAreas.Where(a => a.FlagActive == "1").ToListAsync();
+        var flatAreas = ProductCenterBiz.BuildFlatAreaTree(dbAreas);
+        var dynFields = await db.CustomerDynamicFields.Where(f => f.FlagActive == "1").OrderBy(f => f.Code).ToListAsync();
+
         ViewBag.CustomerTypes = CustomerTypes;
-        ViewBag.CustomerGroups = CustomerGroups;
-        ViewBag.CustomerSources = CustomerSources;
+        ViewBag.CustomerGroups = dbGroups.Select(g => (g.CustomerGrpCode, g.CustomerGrpName)).ToArray();
+        ViewBag.CustomerSources = dbSources.Select(s => (s.CustomerSourceCode, s.CustomerSourceName)).ToArray();
+        ViewBag.Areas = flatAreas.Select(a => (a.Area.AreaCode, a.HlevelTitle)).ToArray();
+        ViewBag.AreaTree = flatAreas;
+        ViewBag.DynamicFields = dynFields;
         ViewBag.Provinces = Provinces;
         ViewBag.Districts = Districts;
         ViewBag.Wards = Wards;
-        ViewBag.Areas = Areas;
         ViewBag.GovIdTypes = GovIdTypes;
     }
 
-    /// <summary>Màn 4: Thông tin chính khách hàng (port 1:1 MainInformation.cshtml — Mst_Customer).</summary>
+    /// <summary>Wave 1 — Màn 4: Thông tin chính khách hàng (port 1:1 MainInformation.cshtml — Mst_Customer).</summary>
     [HttpGet("MainInformation/{id:int?}")]
     public async Task<IActionResult> MainInformation(int? id)
     {
-        LoadMasterViewBag();
+        await LoadMasterViewBagAsync();
         Customer model;
         if (id.HasValue && id.Value > 0)
         {
@@ -126,7 +111,7 @@ public class Mst_CustomerController(AppDbContext db) : Controller
         return View("~/Views/Mst_Customer/MainInformation.cshtml", model);
     }
 
-    /// <summary>Màn 5: Danh sách khách hàng (port 1:1 BindDataMst_Customer.cshtml — Mst_Customer).</summary>
+    /// <summary>Wave 1 — Màn 5: Danh sách khách hàng (port 1:1 BindDataMst_Customer.cshtml — Mst_Customer).</summary>
     [HttpGet("BindDataMst_Customer")]
     [HttpGet("")]
     public async Task<IActionResult> BindDataMst_Customer(
@@ -158,14 +143,15 @@ public class Mst_CustomerController(AppDbContext db) : Controller
                 EF.Functions.Like(c.CustomerCode, pat));
         }
         if (!string.IsNullOrWhiteSpace(customerType))
-            query = query.Where(c => c.CustomerType == customerType.Trim());
-        if (!string.IsNullOrWhiteSpace(customerGrpCode))
         {
-            var gpat = $"%{customerGrpCode.Trim()}%";
-            query = query.Where(c => c.CustomerGrpCode != null && EF.Functions.Like(c.CustomerGrpCode, gpat));
+            var cts = customerType.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (cts.Length > 0) query = query.Where(c => cts.Contains(c.CustomerType));
         }
         if (!string.IsNullOrWhiteSpace(customerSourceCode))
-            query = query.Where(c => c.CustomerSourceCode == customerSourceCode.Trim());
+        {
+            var srcs = customerSourceCode.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (srcs.Length > 0) query = query.Where(c => c.CustomerSourceCode != null && srcs.Contains(c.CustomerSourceCode));
+        }
         if (!string.IsNullOrWhiteSpace(customerMobilePhone))
         {
             var mpat = $"%{customerMobilePhone.Trim()}%";
@@ -183,11 +169,33 @@ public class Mst_CustomerController(AppDbContext db) : Controller
         if (flagBank == "1") query = query.Where(c => c.FlagBank == "1");
         if (flagInsurrance == "1") query = query.Where(c => c.FlagInsurrance == "1");
 
-        var totalItems = await query.CountAsync();
-        var totalPages = (int)Math.Ceiling(totalItems / (double)recordCount);
-        var items = await query.OrderBy(c => c.CustomerCode).Skip(page * recordCount).Take(recordCount).ToListAsync();
+        List<Customer> filtered;
+        if (!string.IsNullOrWhiteSpace(customerGrpCode))
+        {
+            var grps = customerGrpCode.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (grps.Length == 1)
+            {
+                var gpat = $"%{grps[0]}%";
+                filtered = await query.Where(c => c.CustomerGrpCode != null && EF.Functions.Like(c.CustomerGrpCode, gpat))
+                    .OrderBy(c => c.CustomerCode).ToListAsync();
+            }
+            else
+            {
+                var allRows = await query.OrderBy(c => c.CustomerCode).ToListAsync();
+                filtered = allRows.Where(c => !string.IsNullOrWhiteSpace(c.CustomerGrpCode) &&
+                    grps.Any(g => c.CustomerGrpCode!.Contains(g, StringComparison.OrdinalIgnoreCase))).ToList();
+            }
+        }
+        else
+        {
+            filtered = await query.OrderBy(c => c.CustomerCode).ToListAsync();
+        }
 
-        LoadMasterViewBag();
+        var totalItems = filtered.Count;
+        var totalPages = (int)Math.Ceiling(totalItems / (double)recordCount);
+        var items = filtered.Skip(page * recordCount).Take(recordCount).ToList();
+
+        await LoadMasterViewBagAsync();
         ViewBag.PageCur = page;
         ViewBag.RecordCount = recordCount;
         ViewBag.TotalItems = totalItems;
@@ -206,5 +214,38 @@ public class Mst_CustomerController(AppDbContext db) : Controller
         ViewBag.FlagInsurrance = flagInsurrance;
 
         return View("~/Views/Mst_Customer/BindDataMst_Customer.cshtml", items);
+    }
+
+    /// <summary>Wave 2 — Màn 2: Thông tin bổ sung khách hàng (port 1:1 AdditionalInformation.cshtml — Mst_Customer).</summary>
+    [HttpGet("AdditionalInformation/{id:int?}")]
+    public async Task<IActionResult> AdditionalInformation(int? id)
+    {
+        await LoadMasterViewBagAsync();
+        var allCustomers = await db.Customers.OrderBy(c => c.CustomerCode).ToListAsync();
+        ViewBag.AllCustomers = allCustomers;
+
+        Customer model;
+        if (id.HasValue && id.Value > 0)
+        {
+            var found = allCustomers.FirstOrDefault(c => c.Id == id.Value);
+            if (found == null) return NotFound();
+            model = found;
+        }
+        else
+        {
+            model = allCustomers.FirstOrDefault() ?? new Customer { CustomerType = "TOCHUC", FlagActive = "1" };
+        }
+        return View("~/Views/Mst_Customer/AdditionalInformation.cshtml", model);
+    }
+
+    /// <summary>Wave 2 — Màn 3: Trung tâm Modal danh mục &amp; kiểm tra khách hàng (port 1:1 Modals.cshtml — Mst_Customer).</summary>
+    [HttpGet("Modals")]
+    public async Task<IActionResult> Modals()
+    {
+        await LoadMasterViewBagAsync();
+        ViewBag.DbCustomerGroups = await db.CustomerGroups.OrderBy(g => g.CustomerGrpCode).ToListAsync();
+        ViewBag.DbCustomerSources = await db.CustomerSources.OrderBy(s => s.CustomerSourceCode).ToListAsync();
+        ViewBag.DbDynamicFields = await db.CustomerDynamicFields.OrderBy(f => f.Code).ToListAsync();
+        return View("~/Views/Mst_Customer/Modals.cshtml");
     }
 }

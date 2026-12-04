@@ -248,11 +248,11 @@
                     </div>
                     <div class="col-md-6 pt-4">
                         <div class="form-check form-check-inline">
-                            <input class="form-check-input" type="checkbox" id="FlagSerial" />
+                            <input class="form-check-input" type="checkbox" id="FlagSerial" onchange="onSerialLotToggle('serial')" />
                             <label class="form-check-label small" for="FlagSerial">Quản lý Serial (FlagSerial)</label>
                         </div>
                         <div class="form-check form-check-inline">
-                            <input class="form-check-input" type="checkbox" id="FlagLot" />
+                            <input class="form-check-input" type="checkbox" id="FlagLot" onchange="onSerialLotToggle('lot')" />
                             <label class="form-check-label small" for="FlagLot">Quản lý LOT (FlagLot)</label>
                         </div>
                         <div class="form-check form-check-inline">
@@ -365,6 +365,17 @@ function onProductTypeChange() {
     const pt = document.getElementById('ProductType').value;
     document.getElementById('btnAddUnit').style.display = pt === 'COMBO' ? 'none' : '';
 }
+function onSerialLotToggle(which) {
+    const cbSerial = document.getElementById('FlagSerial');
+    const cbLot = document.getElementById('FlagLot');
+    if (which === 'serial' && cbSerial.checked) {
+        cbLot.checked = false;
+    } else if (which === 'lot' && cbLot.checked) {
+        cbSerial.checked = false;
+    }
+    const btnUnit = document.getElementById('btnAddUnit');
+    if (btnUnit) btnUnit.disabled = cbSerial.checked;
+}
 async function saveProduct() {
     const codeUser = document.getElementById('ProductCodeUser').value.trim();
     const name = document.getElementById('ProductName').value.trim();
@@ -372,6 +383,8 @@ async function saveProduct() {
     if (!codeUser) return showAlert('Mã hàng không được trống!');
     if (!name) return showAlert('Tên hàng không được trống!');
     if (!grp) return showAlert('Chưa chọn nhóm hàng!');
+    if (document.getElementById('FlagSerial').checked && document.getElementById('FlagLot').checked)
+        return showAlert('Không được chọn đồng thời cả quản lý Serial và quản lý LOT!');
 
     const brandSel = document.getElementById('BrandCode');
     const brandName = brandSel.selectedOptions[0]?.dataset?.name || '';

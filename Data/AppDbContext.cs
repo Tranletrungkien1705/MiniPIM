@@ -15,6 +15,11 @@ public class AppDbContext : DbContext
     public DbSet<BomLine> BomLines => Set<BomLine>();
     public DbSet<ProductUnit> ProductUnits => Set<ProductUnit>();
     public DbSet<Customer> Customers => Set<Customer>();
+    public DbSet<MstArea> MstAreas => Set<MstArea>();
+    public DbSet<CustomerGroup> CustomerGroups => Set<CustomerGroup>();
+    public DbSet<CustomerSource> CustomerSources => Set<CustomerSource>();
+    public DbSet<CustomerDynamicField> CustomerDynamicFields => Set<CustomerDynamicField>();
+    public DbSet<OrderPo> OrderPos => Set<OrderPo>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -59,6 +64,36 @@ public class AppDbContext : DbContext
         b.Entity<Customer>(e =>
         {
             e.HasIndex(x => new { x.OrgId, x.CustomerCode }).IsUnique();
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
+        b.Entity<MstArea>(e =>
+        {
+            e.HasIndex(x => new { x.OrgId, x.AreaCode }).IsUnique();
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
+        b.Entity<CustomerGroup>(e =>
+        {
+            e.HasIndex(x => new { x.OrgId, x.CustomerGrpCode }).IsUnique();
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
+        b.Entity<CustomerSource>(e =>
+        {
+            e.HasIndex(x => new { x.OrgId, x.CustomerSourceCode }).IsUnique();
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
+        b.Entity<CustomerDynamicField>(e =>
+        {
+            e.HasIndex(x => new { x.OrgId, x.Code }).IsUnique();
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
+        b.Entity<OrderPo>(e =>
+        {
+            e.HasIndex(x => new { x.OrgId, x.OrderPoNo }).IsUnique();
+            e.Property(x => x.TotalValOrdActual).HasPrecision(18, 2);
+            e.Property(x => x.TotalValDiscountActual).HasPrecision(18, 2);
+            e.Property(x => x.TotalPriceAfterDiscount).HasPrecision(18, 2);
+            e.Property(x => x.TotalValPaid).HasPrecision(18, 2);
+            e.Property(x => x.TotalValRemain).HasPrecision(18, 2);
             e.HasQueryFilter(x => x.OrgId == _orgId);
         });
     }

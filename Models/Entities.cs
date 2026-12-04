@@ -83,8 +83,16 @@ public class Product : IOrgOwned
 
     // --- Trạng thái & dấu vết ---
     public ProductStatus Status { get; set; } = ProductStatus.Active; // FlagActive ('1' = Active, '0' = Inactive)
+    public DateTime? DTimeUsed { get; set; }                  // DTimeUsed — Thời điểm đã phát sinh sử dụng (chặn xóa Mst_Product_Delete_InvalidDTimeUsed)
+    public string? CustomField1 { get; set; }                 // CustomField1 — Trường mở rộng 1
+    public string? CustomField2 { get; set; }                 // CustomField2 — Trường mở rộng 2
+    public string? CustomField3 { get; set; }                 // CustomField3 — Trường mở rộng 3
+    public string? CustomField4 { get; set; }                 // CustomField4 — Trường mở rộng 4
+    public string? CustomField5 { get; set; }                 // CustomField5 — Trường mở rộng 5
+    public string? CodeGuid { get; set; }                     // CodeGuid — GUID định danh SP
     public string? CreateBy { get; set; }                     // CreateBy — Người tạo
     public DateTime CreateDTimeUtc { get; set; } = DateTime.UtcNow;   // CreateDTimeUTC — Thời điểm tạo UTC
+    public string? LuBy { get; set; }                         // LUBy — Người cập nhật cuối
     public DateTime UpdatedAt { get; set; } = DateTime.Now;           // LUDTimeUTC — Thời điểm cập nhật
 
     public ProductGroup? Group { get; set; }
@@ -172,6 +180,7 @@ public class Customer : IOrgOwned
     // --- Ảnh đại diện ---
     public string? CustomerAvatarName { get; set; }           // CustomerAvatarName — Tên tệp ảnh đại diện
     public string? CustomerAvatarPath { get; set; }           // CustomerAvatarPath — Đường dẫn/URL ảnh đại diện
+    public string? CustomerAvatarSpec { get; set; }           // CustomerAvatarSpec — Chuỗi base64/spec ảnh đại diện
     public string FlagCustomerAvatarPath { get; set; } = "0"; // FlagCustomerAvatarPath — Cờ dùng đường dẫn ảnh ('1'/'0')
 
     // --- Giấy tờ pháp lý, ngày sinh, ngân hàng ---
@@ -217,6 +226,123 @@ public class Customer : IOrgOwned
     public string? Remark { get; set; }                       // Remark — Ghi chú
     public string? Gln { get; set; }                          // GLN — Mã địa điểm toàn cầu
     public string? Coordinates { get; set; }                  // Coordinates — Tọa độ GPS
+    public DateTime? DTimeUsed { get; set; }                  // DTimeUsed — Thời điểm phát sinh sử dụng (chặn xóa Mst_Customer_Delete_InvalidDtimeUsedNotNull)
+    public string? CreateBy { get; set; }                     // CreateBy — Người tạo
+    public string? LuBy { get; set; }                         // LUBy — Người cập nhật cuối
+    public string? OrgIdCtmInvoice { get; set; }              // OrgIDCTMInvoice — Mã đơn vị xuất hóa đơn KH
+    public string? CtmCodeSysInvoice { get; set; }            // CTMCodeSysInvoice — Mã hệ thống KH xuất hóa đơn
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>
+/// Địa bàn / Khu vực khách hàng — port 1:1 từ Mst_Area (Const.Main.cs:1418-1432, Mst_Area.cs:9-26, Mst_AreaExt.cs).
+/// Phục vụ màn LoadMst_Area.cshtml, Modals.cshtml (#ShowPopupAddArea) và cascading chọn khu vực khách hàng.
+/// </summary>
+public class MstArea : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string AreaCode { get; set; } = "";                // AreaCode — Mã khu vực (khóa nghiệp vụ)
+    public string? AreaCodeUser { get; set; }                 // AreaCodeUser — Mã khu vực người dùng
+    public string? AreaCodeParent { get; set; }               // AreaCodeParent — Mã khu vực cha (null/""/"ALL" là gốc)
+    public string? AreaBUCode { get; set; }                   // AreaBUCode — Mã đơn vị kinh doanh
+    public string? AreaBUPattern { get; set; }                // AreaBUPattern — Chuỗi đường dẫn phân cấp
+    public int AreaLevel { get; set; } = 1;                   // AreaLevel — Cấp độ cây địa bàn (1 = gốc)
+    public string AreaName { get; set; } = "";                // AreaName — Tên khu vực (bắt buộc)
+    public string? AreaDesc { get; set; }                     // AreaDesc — Mô tả khu vực
+    public string FlagActive { get; set; } = "1";             // FlagActive — Trạng thái hoạt động ('1'/'0')
+    public DateTime LogLUDTimeUtc { get; set; } = DateTime.UtcNow; // LogLUDTimeUTC — Thời điểm cập nhật UTC
+    public string? LogLUBy { get; set; }                      // LogLUBy — Người cập nhật
+}
+
+/// <summary>
+/// Nhóm khách hàng — port 1:1 từ Mst_CustomerGroup (Const.Main.cs:1346-1360, Modals.cshtml:#ShowPopupAddCustomerGroup).
+/// </summary>
+public class CustomerGroup : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string CustomerGrpCode { get; set; } = "";         // CustomerGrpCode — Mã nhóm khách hàng
+    public string? CustomerGrpCodeParent { get; set; }        // CustomerGrpCodeParent — Mã nhóm cha ('ALL' nếu gốc)
+    public string? CustomerGrpBUCode { get; set; }            // CustomerGrpBUCode — Mã BU nhóm KH
+    public string? CustomerGrpBUPattern { get; set; }         // CustomerGrpBUPattern — Đường dẫn phân cấp nhóm KH
+    public int CustomerGrpLevel { get; set; } = 1;            // CustomerGrpLevel — Cấp nhóm KH
+    public string CustomerGrpName { get; set; } = "";         // CustomerGrpName — Tên nhóm khách hàng (bắt buộc)
+    public string? CustomerGrpDesc { get; set; }              // CustomerGrpDesc — Ghi chú nhóm khách hàng
+    public string? AvatarImageName { get; set; }              // ImageName — Tên ảnh đại diện nhóm KH
+    public string? AvatarImagePath { get; set; }              // ImagePath/ImageSpec — URL/dữ liệu ảnh nhóm KH
+    public string FlagActive { get; set; } = "1";             // FlagActive — Trạng thái hoạt động ('1'/'0')
+    public DateTime LogLUDTimeUtc { get; set; } = DateTime.UtcNow;
+    public string? LogLUBy { get; set; }
+}
+
+/// <summary>
+/// Nguồn khách hàng — port 1:1 từ Mst_CustomerSource (Const.Main.cs:1377-1391, Modals.cshtml:#ShowPopupAddCustomerSource).
+/// </summary>
+public class CustomerSource : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string CustomerSourceCode { get; set; } = "";      // CustomerSourceCode — Mã nguồn khách hàng
+    public string? CustomerSourceCodeParent { get; set; }     // CustomerSourceCodeParent — Mã nguồn cha ('ALL' nếu gốc)
+    public string? CustomerSourceBUCode { get; set; }         // CustomerSourceBUCode — Mã BU nguồn KH
+    public string? CustomerSourceBUPattern { get; set; }      // CustomerSourceBUPattern — Đường dẫn phân cấp nguồn KH
+    public int CustomerSourceLevel { get; set; } = 1;         // CustomerSourceLevel — Cấp nguồn KH
+    public string CustomerSourceName { get; set; } = "";      // CustomerSourceName — Tên nguồn khách hàng (bắt buộc)
+    public string? CustomerSourceDesc { get; set; }           // CustomerSourceDesc — Ghi chú nguồn khách hàng
+    public string? AvatarImageName { get; set; }              // ImageName — Tên ảnh đại diện nguồn KH
+    public string? AvatarImagePath { get; set; }              // ImagePath/ImageSpec — URL/dữ liệu ảnh nguồn KH
+    public string FlagActive { get; set; } = "1";             // FlagActive — Trạng thái hoạt động ('1'/'0')
+    public DateTime LogLUDTimeUtc { get; set; } = DateTime.UtcNow;
+    public string? LogLUBy { get; set; }
+}
+
+/// <summary>
+/// Định nghĩa trường động thông tin bổ sung khách hàng — port 1:1 từ Customer_DynamicField (Const.Main.cs:1312-1320, Customer_DynamicField.cs:10-65).
+/// Phục vụ AdditionalInformation.cshtml (#table-information) &amp; Modals.cshtml (#ShowPopupAddInformation / #ShowPopupUpdateInformation).
+/// </summary>
+public class CustomerDynamicField : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string Code { get; set; } = "";                    // Code — Mã trường thông tin bổ sung (unique per Org)
+    public string Title { get; set; } = "";                   // Title — Tên hiển thị trường thông tin (bắt buộc)
+    public int DataType { get; set; } = 1;                    // DataType — 1:String, 2:Int, 3:Double, 4:Bool, 5:DateTime, 6:Date
+    public int ControlType { get; set; } = 1;                 // ControlType — 0:Default, 1:TextBox, 3:Select
+    public string? DefaultValue { get; set; }                 // DefaultValue — Giá trị mặc định
+    public string FlagActive { get; set; } = "1";             // FlagActive — Trạng thái hoạt động ('1'/'0')
+    public DateTime LogLUDTimeUtc { get; set; } = DateTime.UtcNow;
+    public string? LogLUBy { get; set; }
+}
+
+/// <summary>
+/// Đơn đặt hàng đại lý / PO — port 1:1 từ Ord_Ord_OrderPO (Views/Mst_Product/BindDataOrd_Ord_OrderPO.cshtml:1-197).
+/// Lưu đủ 15 cột nghiệp vụ + 2 cột công thức TT sau CK và TT còn lại.
+/// </summary>
+public class OrderPo : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string OrderPoNo { get; set; } = "";               // OrderPONo — Số đơn hàng (duy nhất trong Org)
+    public string? AreaCode { get; set; }                     // AreaCode — Mã vùng thị trường
+    public string? AreaName { get; set; }                     // AreaName — Tên vùng thị trường
+    public string? DealerCode { get; set; }                   // DealerCode — Mã đại lý
+    public string? DealerSubName { get; set; }                // mdls_DealerSubName — Tên đại lý hiển thị
+    public string? CustomerCode { get; set; }                 // CustomerCode — Liên kết khách hàng đại lý
+    public string? ProductCode { get; set; }                  // ProductCode — Mã hàng hóa chính (nếu gắn SP)
+    public string? ProductName { get; set; }                  // ProductName — Tên hàng hóa / tóm tắt đơn
+    public decimal TotalValOrdActual { get; set; }            // TotalValOrdActual — Tổng tiền thực tế
+    public decimal TotalValDiscountActual { get; set; }       // TotalValDiscountActual — Tiền chiết khấu thực tế
+    public decimal TotalPriceAfterDiscount { get; set; }      // TotalPriceAfterDiscount = TotalValOrdActual - TotalValDiscountActual
+    public decimal TotalValPaid { get; set; }                 // TotalValPaid — Tổng tiền đã thanh toán
+    public decimal TotalValRemain { get; set; }               // TotalValRemain = Round(TotalPriceAfterDiscount - TotalValPaid)
+    public string OrdStatus { get; set; } = "PENDING";        // OrdStatus — PENDING / APPROVE / DELIVERY / FINISH / CANCEL
+    public string? OrderDate { get; set; }                    // OrderDate — Ngày lập đơn (yyyy-MM-dd)
+    public string? Remark { get; set; }                       // Remark — Ghi chú đơn hàng
+    public string? CreateBy { get; set; }                     // CreateBy — Người lập đơn
+    public string? ApprovedBy { get; set; }                   // ApprovedBy — Người duyệt đơn
+    public DateTime? ApprovedDTimeUtc { get; set; }           // ApprovedDTimeUTC — Thời điểm duyệt UTC
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }

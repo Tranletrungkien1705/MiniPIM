@@ -1,0 +1,500 @@
+@using MiniPIM.Models
+@using MiniPIM.Services
+@{
+    ViewData["Title"] = "Danh mục & Modal thêm nhanh khách hàng (Modals)";
+    var dbGroups = ViewBag.DbCustomerGroups as List<CustomerGroup> ?? [];
+    var dbSources = ViewBag.DbCustomerSources as List<CustomerSource> ?? [];
+    var areaTree = ViewBag.AreaTree as List<MstAreaNode> ?? [];
+    var dbDynFields = ViewBag.DbDynamicFields as List<CustomerDynamicField> ?? [];
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h1 class="h4 fw-bold mb-1">Trung tâm Modal &amp; Danh mục khách hàng <small class="text-muted fw-normal fs-6">(port 1:1 Modals.cshtml — Mst_Customer)</small></h1>
+        <div class="text-muted small">Nguồn: <code>ProductCenter.Web/Views/Mst_Customer/Modals.cshtml</code> · Bảng: <code>Mst_CustomerGroup</code>, <code>Mst_CustomerSource</code>, <code>Mst_Area</code>, <code>Customer_DynamicField</code> (18 cột)</div>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="/Mst_Customer/MainInformation" class="btn btn-outline-secondary btn-sm"><i class="bi bi-person-plus"></i> Tạo KH</a>
+        <a href="/LoadDataCustomer/LoadMst_Area" class="btn btn-outline-primary btn-sm"><i class="bi bi-geo-alt"></i> Tra cứu Khu vực</a>
+    </div>
+</div>
+
+<div id="alertBox"></div>
+
+<!-- Thanh mở nhanh toàn bộ 7 Modal chuẩn Modals.cshtml -->
+<div class="card p-3 mb-3">
+    <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#ShowPopupAddCustomerGroup"><i class="bi bi-people"></i> + Thêm Nhóm KH</button>
+        <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#ShowPopupAddCustomerSource"><i class="bi bi-funnel"></i> + Thêm Nguồn KH</button>
+        <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#ShowPopupAddArea"><i class="bi bi-geo-alt"></i> + Thêm Khu vực</button>
+        <button type="button" class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#ShowPopupAddInformation"><i class="bi bi-sliders"></i> + Thêm Trường động</button>
+        <button type="button" class="btn btn-outline-warning btn-sm" onclick="openCheckCustomerModal()"><i class="bi bi-shield-check"></i> Kiểm tra trùng KH (CustomerCheck)</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#ShowPopupWarning"><i class="bi bi-exclamation-triangle"></i> Cảnh báo ký tự đặc biệt</button>
+    </div>
+</div>
+
+<!-- Bảng dữ liệu thật của 4 danh mục -->
+<div class="row g-3">
+    <div class="col-lg-6">
+        <div class="card p-3 h-100">
+            <h6 class="fw-bold text-primary mb-2">Nhóm khách hàng (Mst_CustomerGroup — @dbGroups.Count)</h6>
+            <table class="table table-sm table-bordered mb-0">
+                <thead class="table-light"><tr><th>Mã</th><th>Tên nhóm</th><th>Ghi chú</th><th style="width:45px"></th></tr></thead>
+                <tbody id="tblCustomerGroups">
+                    @foreach (var g in dbGroups)
+                    {
+                        <tr>
+                            <td><code>@g.CustomerGrpCode</code></td>
+                            <td>@g.CustomerGrpName</td>
+                            <td class="small text-muted">@g.CustomerGrpDesc</td>
+                            <td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger py-0" onclick="deleteGroup('@g.CustomerGrpCode')"><i class="bi bi-trash"></i></button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card p-3 h-100">
+            <h6 class="fw-bold text-primary mb-2">Nguồn khách hàng (Mst_CustomerSource — @dbSources.Count)</h6>
+            <table class="table table-sm table-bordered mb-0">
+                <thead class="table-light"><tr><th>Mã</th><th>Tên nguồn</th><th>Ghi chú</th><th style="width:45px"></th></tr></thead>
+                <tbody id="tblCustomerSources">
+                    @foreach (var s in dbSources)
+                    {
+                        <tr>
+                            <td><code>@s.CustomerSourceCode</code></td>
+                            <td>@s.CustomerSourceName</td>
+                            <td class="small text-muted">@s.CustomerSourceDesc</td>
+                            <td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger py-0" onclick="deleteSource('@s.CustomerSourceCode')"><i class="bi bi-trash"></i></button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card p-3 h-100">
+            <h6 class="fw-bold text-primary mb-2">Khu vực / Địa bàn (Mst_Area — @areaTree.Count)</h6>
+            <table class="table table-sm table-bordered mb-0">
+                <thead class="table-light"><tr><th>Mã</th><th>Tên phân cấp (HlevelTitle)</th><th>Cấp</th><th style="width:45px"></th></tr></thead>
+                <tbody>
+                    @foreach (var a in areaTree)
+                    {
+                        <tr>
+                            <td><code>@a.Area.AreaCode</code></td>
+                            <td>@a.HlevelTitle</td>
+                            <td class="text-center">@a.Area.AreaLevel</td>
+                            <td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger py-0" onclick="deleteArea('@a.Area.AreaCode')"><i class="bi bi-trash"></i></button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card p-3 h-100">
+            <h6 class="fw-bold text-primary mb-2">Trường động KH (Customer_DynamicField — @dbDynFields.Count)</h6>
+            <table class="table table-sm table-bordered mb-0">
+                <thead class="table-light"><tr><th>Mã</th><th>Tên trường</th><th>Kiểu</th><th style="width:80px"></th></tr></thead>
+                <tbody>
+                    @foreach (var f in dbDynFields)
+                    {
+                        <tr>
+                            <td><code>@f.Code</code></td>
+                            <td>@f.Title</td>
+                            <td class="small">DT:@f.DataType / CT:@f.ControlType</td>
+                            <td class="text-center">
+                                <button type="button" class="btn btn-sm btn-outline-secondary py-0" onclick="openEditDynamicField('@f.Code', '@f.Title', @f.ControlType, @f.DataType)"><i class="bi bi-pencil"></i></button>
+                                <button type="button" class="btn btn-sm btn-outline-danger py-0" onclick="deleteDynField('@f.Code')"><i class="bi bi-trash"></i></button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- 1. Modal Add Information (Modals.cshtml:11-72) -->
+<div class="modal fade" id="ShowPopupAddInformation" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title fw-bold">Thêm thông tin (Customer_DynamicField)</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Mã (InformationCode)</label>
+                    <input type="text" id="InformationCode" name="InformationCode" class="form-control form-control-sm" placeholder="Tự sinh nếu để trống" />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Tên (InformationTitle) <span class="text-danger">*</span></label>
+                    <input type="text" id="InformationTitle" name="InformationTitle" class="form-control form-control-sm" onblur="GetValue()" required />
+                </div>
+                <div class="row g-2">
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold">ControlType</label>
+                        <select id="InformationControlType" name="InformationControlType" class="form-select form-select-sm">
+                            <option value="0">Default</option>
+                            <option value="1" selected>TextBox</option>
+                            <option value="3">Select</option>
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold">PrdDynamicFieldDataTypes</label>
+                        <select id="InformationPrdDynamicFieldDataTypes" name="InformationPrdDynamicFieldDataTypes" class="form-select form-select-sm">
+                            <option value="1" selected>String</option>
+                            <option value="2">Int</option>
+                            <option value="3">Double</option>
+                            <option value="4">Bool</option>
+                            <option value="5">DateTime</option>
+                            <option value="6">Date</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
+                <button type="button" class="btn btn-primary btn-sm" onclick="Create_Information()"><i class="bi bi-plus-circle"></i> Thêm</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 2. Modal Update Information (Modals.cshtml:75-129) -->
+<div class="modal fade" id="ShowPopupUpdateInformation" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title fw-bold">Sửa thông tin (Customer_DynamicField)</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <input type="hidden" id="InformationCodeEdit" name="InformationCodeEdit" />
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Tên thông tin <span class="text-danger">*</span></label>
+                    <input type="text" id="InformationTitleEdit" name="InformationTitleEdit" class="form-control form-control-sm" required />
+                </div>
+                <div class="row g-2">
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold">ControlType</label>
+                        <select id="InformationControlTypeEdit" class="form-select form-select-sm">
+                            <option value="0">Default</option>
+                            <option value="1">TextBox</option>
+                            <option value="3">Select</option>
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold">DataType</label>
+                        <select id="InformationPrdDynamicFieldDataTypesEdit" class="form-select form-select-sm">
+                            <option value="1">String</option>
+                            <option value="2">Int</option>
+                            <option value="3">Double</option>
+                            <option value="4">Bool</option>
+                            <option value="5">DateTime</option>
+                            <option value="6">Date</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
+                <button type="button" class="btn btn-primary btn-sm" onclick="Update_Information()">Cập nhật</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 3. Modal Warning (Modals.cshtml:132-154) -->
+<div class="modal fade" id="ShowPopupWarning" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title fw-bold">Thông báo!</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <p class="mb-0">Mã khách hàng chứa ký tự đặc biệt, bạn chắc chắn muốn lưu?</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary btn-sm" id="Confirm" onclick="showAlert('Đã xác nhận lưu mã chứa ký tự đặc biệt.', 'info'); bootstrap.Modal.getInstance(document.getElementById('ShowPopupWarning'))?.hide()">Đồng ý</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="Cancel" data-bs-dismiss="modal">Bỏ qua</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 4. Modal Customer Check (Modals.cshtml:157-181) -->
+<div class="modal fade" id="ShowPopupCustomerCheck" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title fw-bold">Kiểm tra trùng khách hàng</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div class="row g-2 mb-2">
+                    <div class="col-md-4"><input type="text" id="chkMobile" class="form-control form-control-sm" placeholder="SĐT di động" /></div>
+                    <div class="col-md-4"><input type="text" id="chkEmail" class="form-control form-control-sm" placeholder="Email liên hệ" /></div>
+                    <div class="col-md-4"><input type="text" id="chkMst" class="form-control form-control-sm" placeholder="MST" /></div>
+                </div>
+                <button type="button" class="btn btn-outline-primary btn-sm mb-2" onclick="runCustomerCheck()">Chạy kiểm tra (/api/v1/customers/check)</button>
+                <input type="hidden" id="CustomerCode_CustomerCheck" value="" />
+                <input type="hidden" id="CustomerId_CustomerCheck" value="" />
+                <p id="lblMessage" class="mb-0 fw-semibold text-warning-emphasis"></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary btn-sm" id="ConfirmCustomerCheck" onclick="RedirectUrl()">Đồng ý (Mở KH trùng)</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="CancelCustomerCheck" data-bs-dismiss="modal">Tiếp tục</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 5. Modal Add CustomerGroup (Modals.cshtml:184-238) -->
+<div class="modal fade" id="ShowPopupAddCustomerGroup" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title fw-bold">Thêm nhóm khách hàng (Mst_CustomerGroup)</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div class="row g-2">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Mã nhóm KH (tùy chọn)</label>
+                        <input type="text" id="CustomerGrpCodeInput" class="form-control form-control-sm" placeholder="Tự sinh nếu để trống" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Tên nhóm KH (CustomerGrpName) <span class="text-danger">*</span></label>
+                        <input type="text" id="CustomerGrpName" name="CustomerGrpName" class="form-control form-control-sm" required />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Nhóm cha (CustomerGrpCodeParent)</label>
+                        <select id="CustomerGrpCodeParent" class="form-select form-select-sm">
+                            <option value="ALL">ALL (Gốc)</option>
+                            @foreach (var g in dbGroups)
+                            {
+                                <option value="@g.CustomerGrpCode">@g.CustomerGrpName (@g.CustomerGrpCode)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">URL ảnh đại diện nhóm</label>
+                        <input type="text" id="CustomerGrpAvatarImage" class="form-control form-control-sm" placeholder="https://..." />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold">Ghi chú (CustomerGrpDesc)</label>
+                        <textarea id="CustomerGrpDesc" name="CustomerGrpDesc" class="form-control form-control-sm" rows="2"></textarea>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
+                <button type="button" class="btn btn-primary btn-sm" id="AddCustomerGroup" onclick="AddCustomerGroup()"><i class="bi bi-plus-circle"></i> Thêm</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 6. Modal Add CustomerSource (Modals.cshtml:240-296) -->
+<div class="modal fade" id="ShowPopupAddCustomerSource" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title fw-bold">Thêm nguồn khách (Mst_CustomerSource)</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div class="row g-2">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Mã nguồn (tùy chọn)</label>
+                        <input type="text" id="CustomerSourceCodeInput" class="form-control form-control-sm" placeholder="Tự sinh nếu để trống" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Tên nguồn (CustomerSourceName) <span class="text-danger">*</span></label>
+                        <input type="text" id="CustomerSourceName" name="CustomerSourceName" class="form-control form-control-sm" required />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">URL ảnh nguồn</label>
+                        <input type="text" id="CustomerSrcAvatarImage" class="form-control form-control-sm" placeholder="https://..." />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold">Ghi chú (CustomerSourceDesc)</label>
+                        <textarea id="CustomerSourceDesc" name="CustomerSourceDesc" class="form-control form-control-sm" rows="2"></textarea>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
+                <button type="button" class="btn btn-primary btn-sm" id="AddCustomerSource" onclick="AddCustomerSource()"><i class="bi bi-plus-circle"></i> Thêm</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 7. Modal Add Area (Modals.cshtml:298-346) -->
+<div class="modal fade" id="ShowPopupAddArea" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title fw-bold">Thêm khu vực (Mst_Area)</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Mã khu vực (tùy chọn)</label>
+                    <input type="text" id="AreaCodeInput" class="form-control form-control-sm" placeholder="Tự sinh nếu để trống" />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Tên khu vực (AreaName) <span class="text-danger">*</span></label>
+                    <input type="text" id="AreaName" name="AreaName" class="form-control form-control-sm" required />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Khu vực cha (AreaCodeParent)</label>
+                    <select id="AreaCodeParent" name="AreaCodeParent" class="form-select form-select-sm">
+                        <option value="">(Gốc — ALL)</option>
+                        @foreach (var item in areaTree)
+                        {
+                            <option value="@item.Area.AreaCode" area-level="@item.Area.AreaLevel">@item.HlevelTitle</option>
+                        }
+                    </select>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">Mô tả (AreaDesc)</label>
+                    <input type="text" id="AreaDescInput" class="form-control form-control-sm" />
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
+                <button type="button" class="btn btn-primary btn-sm" id="AddArea" onclick="AddArea()"><i class="bi bi-plus-circle"></i> Thêm</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+function showAlert(msg, type = 'danger') {
+    document.getElementById('alertBox').innerHTML =
+        `<div class="alert alert-${type} alert-dismissible fade show">${msg}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>`;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function GetValue() {
+    const title = document.getElementById('InformationTitle').value.trim();
+    const codeEl = document.getElementById('InformationCode');
+    if (title && !codeEl.value.trim()) {
+        codeEl.value = title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'D').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '');
+    }
+}
+async function Create_Information() {
+    const res = await fetch('/api/v1/customer-dynamic-fields', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            code: document.getElementById('InformationCode').value.trim() || null,
+            title: document.getElementById('InformationTitle').value.trim(),
+            controlType: parseInt(document.getElementById('InformationControlType').value, 10) || 1,
+            dataType: parseInt(document.getElementById('InformationPrdDynamicFieldDataTypes').value, 10) || 1
+        })
+    });
+    const d = await res.json();
+    if (!res.ok) return showAlert(`${d.error || 'Lỗi'} ${d.errorCode ? '(' + d.errorCode + ')' : ''}`);
+    location.reload();
+}
+function openEditDynamicField(code, title, controlType, dataType) {
+    document.getElementById('InformationCodeEdit').value = code;
+    document.getElementById('InformationTitleEdit').value = title;
+    document.getElementById('InformationControlTypeEdit').value = String(controlType);
+    document.getElementById('InformationPrdDynamicFieldDataTypesEdit').value = String(dataType);
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('ShowPopupUpdateInformation')).show();
+}
+async function Update_Information() {
+    const code = document.getElementById('InformationCodeEdit').value;
+    const res = await fetch('/api/v1/customer-dynamic-fields/' + encodeURIComponent(code), {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            code,
+            title: document.getElementById('InformationTitleEdit').value.trim(),
+            controlType: parseInt(document.getElementById('InformationControlTypeEdit').value, 10) || 1,
+            dataType: parseInt(document.getElementById('InformationPrdDynamicFieldDataTypesEdit').value, 10) || 1
+        })
+    });
+    const d = await res.json();
+    if (!res.ok) return showAlert(d.error || 'Lỗi cập nhật');
+    location.reload();
+}
+async function deleteDynField(code) {
+    if (!confirm(`Xóa trường động ${code}?`)) return;
+    const res = await fetch('/api/v1/customer-dynamic-fields/' + encodeURIComponent(code), { method: 'DELETE' });
+    if (!res.ok) { const d = await res.json(); return showAlert(d.error || 'Lỗi xóa'); }
+    location.reload();
+}
+async function AddCustomerGroup() {
+    const res = await fetch('/api/v1/customer-groups', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            customerGrpCode: document.getElementById('CustomerGrpCodeInput').value.trim() || null,
+            customerGrpName: document.getElementById('CustomerGrpName').value.trim(),
+            customerGrpCodeParent: document.getElementById('CustomerGrpCodeParent').value || 'ALL',
+            customerGrpDesc: document.getElementById('CustomerGrpDesc').value.trim() || null,
+            avatarImagePath: document.getElementById('CustomerGrpAvatarImage').value.trim() || null
+        })
+    });
+    const d = await res.json();
+    if (!res.ok) return showAlert(`${d.error || 'Lỗi'} ${d.errorCode ? '(' + d.errorCode + ')' : ''}`);
+    location.reload();
+}
+async function deleteGroup(code) {
+    if (!confirm(`Xóa nhóm KH ${code}?`)) return;
+    const res = await fetch('/api/v1/customer-groups/' + encodeURIComponent(code), { method: 'DELETE' });
+    if (!res.ok) { const d = await res.json(); return showAlert(`${d.error || 'Lỗi'} (${d.errorCode || ''})`); }
+    location.reload();
+}
+async function AddCustomerSource() {
+    const res = await fetch('/api/v1/customer-sources', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            customerSourceCode: document.getElementById('CustomerSourceCodeInput').value.trim() || null,
+            customerSourceName: document.getElementById('CustomerSourceName').value.trim(),
+            customerSourceDesc: document.getElementById('CustomerSourceDesc').value.trim() || null,
+            avatarImagePath: document.getElementById('CustomerSrcAvatarImage').value.trim() || null
+        })
+    });
+    const d = await res.json();
+    if (!res.ok) return showAlert(`${d.error || 'Lỗi'} ${d.errorCode ? '(' + d.errorCode + ')' : ''}`);
+    location.reload();
+}
+async function deleteSource(code) {
+    if (!confirm(`Xóa nguồn KH ${code}?`)) return;
+    const res = await fetch('/api/v1/customer-sources/' + encodeURIComponent(code), { method: 'DELETE' });
+    if (!res.ok) { const d = await res.json(); return showAlert(`${d.error || 'Lỗi'} (${d.errorCode || ''})`); }
+    location.reload();
+}
+async function AddArea() {
+    const res = await fetch('/api/v1/areas', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            areaCode: document.getElementById('AreaCodeInput').value.trim() || null,
+            areaName: document.getElementById('AreaName').value.trim(),
+            areaCodeParent: document.getElementById('AreaCodeParent').value || '',
+            areaDesc: document.getElementById('AreaDescInput').value.trim() || null
+        })
+    });
+    const d = await res.json();
+    if (!res.ok) return showAlert(`${d.error || 'Lỗi'} ${d.errorCode ? '(' + d.errorCode + ')' : ''}`);
+    location.reload();
+}
+async function deleteArea(code) {
+    if (!confirm(`Xóa khu vực ${code}?`)) return;
+    const res = await fetch('/api/v1/areas/' + encodeURIComponent(code), { method: 'DELETE' });
+    if (!res.ok) { const d = await res.json(); return showAlert(`${d.error || 'Lỗi'} (${d.errorCode || ''})`); }
+    location.reload();
+}
+function openCheckCustomerModal() {
+    document.getElementById('lblMessage').textContent = '';
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('ShowPopupCustomerCheck')).show();
+}
+async function runCustomerCheck() {
+    const res = await fetch('/api/v1/customers/check', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            customerMobilePhone: document.getElementById('chkMobile').value.trim() || null,
+            contactEmail: document.getElementById('chkEmail').value.trim() || null,
+            mst: document.getElementById('chkMst').value.trim() || null
+        })
+    });
+    const d = await res.json();
+    document.getElementById('CustomerCode_CustomerCheck').value = d.customerCode || '';
+    document.getElementById('CustomerId_CustomerCheck').value = d.id || '';
+    document.getElementById('lblMessage').textContent = d.action === '1' ? d.messages : 'Không phát hiện khách hàng trùng.';
+}
+function RedirectUrl() {
+    const id = document.getElementById('CustomerId_CustomerCheck').value;
+    if (id) location.href = '/Mst_Customer/MainInformation/' + id;
+}
+</script>
+}

@@ -104,9 +104,17 @@ public class ProductService(AppDbContext db) : IProductService
             target.ImageUrl = p.ImageUrl;
             target.ProductImagePathList = p.ProductImagePathList;
             target.ProductFilePathList = p.ProductFilePathList;
-            target.ListOfPrdDynamicFieldValue = p.ListOfPrdDynamicFieldValue;
+            target.ListOfPrdDynamicFieldValue = p.ListOfPrdDynamicFieldValue ?? target.ListOfPrdDynamicFieldValue;
             target.Description = p.Description;
             target.Status = p.Status;
+            if (p.DTimeUsed.HasValue) target.DTimeUsed = p.DTimeUsed;
+            target.CustomField1 = p.CustomField1 ?? target.CustomField1;
+            target.CustomField2 = p.CustomField2 ?? target.CustomField2;
+            target.CustomField3 = p.CustomField3 ?? target.CustomField3;
+            target.CustomField4 = p.CustomField4 ?? target.CustomField4;
+            target.CustomField5 = p.CustomField5 ?? target.CustomField5;
+            if (!string.IsNullOrWhiteSpace(p.CodeGuid)) target.CodeGuid = p.CodeGuid;
+            if (!string.IsNullOrWhiteSpace(p.LuBy)) target.LuBy = p.LuBy;
             target.UpdatedAt = DateTime.Now;
 
             db.Attributes.RemoveRange(target.Attributes);
@@ -132,6 +140,7 @@ public class ProductService(AppDbContext db) : IProductService
             p.FlagSerial = p.FlagSerial == "1" ? "1" : "0";
             p.FlagLot = p.FlagLot == "1" ? "1" : "0";
             p.FlagFg = p.FlagFg == "1" ? "1" : "0";
+            p.CodeGuid ??= Guid.NewGuid().ToString("N");
             p.CreateDTimeUtc = DateTime.UtcNow;
             p.UpdatedAt = DateTime.Now;
             target = p;

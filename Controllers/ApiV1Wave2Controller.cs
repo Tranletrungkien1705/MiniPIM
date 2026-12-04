@@ -135,6 +135,29 @@ public class ApiV1Wave2Controller(AppDbContext db) : ControllerBase
         if (r.FlagActive is "1" or "0") entity.FlagActive = r.FlagActive;
         entity.LogLUDTimeUtc = DateTime.UtcNow;
         entity.LogLUBy = r.LogLUBy ?? User?.Identity?.Name ?? "system";
+
+        // Cập nhật đệ quy AreaLevel & AreaBUPattern cho toàn bộ nút con khi đổi cha
+        var allAreas = await db.MstAreas.ToListAsync();
+        var byParent = allAreas
+            .Where(a => !string.IsNullOrWhiteSpace(a.AreaCodeParent))
+            .GroupBy(a => a.AreaCodeParent!, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+
+        void CascadeChildren(MstArea node, HashSet<string> visited)
+        {
+            if (!byParent.TryGetValue(node.AreaCode, out var kids)) return;
+            foreach (var child in kids)
+            {
+                if (!visited.Add(child.AreaCode)) continue;
+                child.AreaLevel = node.AreaLevel + 1;
+                child.AreaBUPattern = string.IsNullOrWhiteSpace(node.AreaBUPattern)
+                    ? $"{node.AreaCode}/{child.AreaCode}"
+                    : $"{node.AreaBUPattern}/{child.AreaCode}";
+                CascadeChildren(child, visited);
+            }
+        }
+        CascadeChildren(entity, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { entity.AreaCode });
+
         await db.SaveChangesAsync();
         return Ok(new { id = entity.Id, area = ToAreaDto(new MstAreaNode { Area = entity, HLevel = Math.Max(0, entity.AreaLevel - 1) }) });
     }

@@ -128,16 +128,24 @@ public class ProductAttribute : IOrgOwned
     public Product Product { get; set; } = null!;
 }
 
-/// <summary>Định mức nguyên vật liệu (Prd_BOM): 1 thành phẩm gồm các thành phần.</summary>
+/// <summary>Định mức nguyên vật liệu (Prd_BOM / Prd_BOMUI — ProductIngredient.cshtml): 1 thành phẩm gồm các thành phần.</summary>
 public class BomLine : IOrgOwned
 {
     public int Id { get; set; }
     public Guid OrgId { get; set; }
     public int ProductId { get; set; }          // thành phẩm
-    public string ComponentCode { get; set; } = "";
-    public string ComponentName { get; set; } = "";
-    public decimal Quantity { get; set; } = 1;
-    public string Uom { get; set; } = "cái";
+    public string? OrgIdParent { get; set; }                  // OrgIDParent — Đơn vị sản phẩm cha
+    public string? ProductCodeParent { get; set; }            // ProductCodeParent — Mã sản phẩm cha
+    public string ComponentCode { get; set; } = "";           // ProductCode / mp_ProductCode — Mã hàng thành phần
+    public string? ComponentCodeUser { get; set; }            // mp_ProductCodeUser — Mã hàng thành phần hiển thị
+    public string ComponentName { get; set; } = "";           // mp_ProductName — Tên hàng thành phần
+    public decimal Quantity { get; set; } = 1;                // Qty — Số lượng định mức
+    public string Uom { get; set; } = "cái";                  // UnitCode — Đơn vị tính thành phần
+    public decimal UpBuy { get; set; }                        // mp_UPBuy — Giá mua thành phần
+    public decimal UpSell { get; set; }                       // mp_UPSell — Giá bán thành phần
+    public string FlagActive { get; set; } = "1";             // FlagActive — Trạng thái hoạt động ('1'/'0')
+    public DateTime LogLUDTimeUtc { get; set; } = DateTime.UtcNow; // LogLUDTimeUTC — Thời điểm cập nhật UTC
+    public string? LogLUBy { get; set; }                      // LogLUBy — Người cập nhật
     public Product Product { get; set; } = null!;
 }
 
@@ -345,4 +353,49 @@ public class OrderPo : IOrgOwned
     public DateTime? ApprovedDTimeUtc { get; set; }           // ApprovedDTimeUTC — Thời điểm duyệt UTC
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>
+/// Tỉnh/Thành phố — port 1:1 từ Mst_Province (Mst_Province.cs:9-20, LoadMst_Province.cshtml).
+/// </summary>
+public class MstProvince : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string ProvinceCode { get; set; } = "";            // ProvinceCode — Mã Tỉnh/Thành phố (khóa nghiệp vụ)
+    public string ProvinceName { get; set; } = "";            // ProvinceName — Tên Tỉnh/Thành phố (bắt buộc)
+    public string FlagActive { get; set; } = "1";             // FlagActive — Trạng thái hoạt động ('1'/'0')
+    public DateTime LogLUDTimeUtc { get; set; } = DateTime.UtcNow; // LogLUDTimeUTC — Thời điểm cập nhật UTC
+    public string? LogLUBy { get; set; }                      // LogLUBy — Người cập nhật
+}
+
+/// <summary>
+/// Quận/Huyện — port 1:1 từ Mst_District (Mst_District.cs:9-22, LoadMst_District.cshtml).
+/// </summary>
+public class MstDistrict : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string DistrictCode { get; set; } = "";            // DistrictCode — Mã Quận/Huyện
+    public string ProvinceCode { get; set; } = "";            // ProvinceCode — Mã Tỉnh/Thành phố cha
+    public string DistrictName { get; set; } = "";            // DistrictName — Tên Quận/Huyện
+    public string FlagActive { get; set; } = "1";             // FlagActive — Trạng thái hoạt động ('1'/'0')
+    public DateTime LogLUDTimeUtc { get; set; } = DateTime.UtcNow;
+    public string? LogLUBy { get; set; }
+}
+
+/// <summary>
+/// Phường/Xã — port 1:1 từ Mst_Ward (Mst_Ward.cs:9-19, LoadMst_Ward.cshtml).
+/// </summary>
+public class MstWard : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string WardCode { get; set; } = "";                // WardCode — Mã Phường/Xã
+    public string ProvinceCode { get; set; } = "";            // ProvinceCode — Mã Tỉnh/Thành phố
+    public string DistrictCode { get; set; } = "";            // DistrictCode — Mã Quận/Huyện
+    public string WardName { get; set; } = "";                // WardName — Tên Phường/Xã
+    public string FlagActive { get; set; } = "1";             // FlagActive — Trạng thái hoạt động ('1'/'0')
+    public DateTime LogLUDTimeUtc { get; set; } = DateTime.UtcNow;
+    public string? LogLUBy { get; set; }
 }

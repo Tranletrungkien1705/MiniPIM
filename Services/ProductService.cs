@@ -147,7 +147,14 @@ public class ProductService(AppDbContext db) : IProductService
             db.Products.Add(target);
         }
         target.Attributes = attrs.Where(a => !string.IsNullOrWhiteSpace(a.Name)).ToList();
-        target.Bom = bom.Where(x => !string.IsNullOrWhiteSpace(x.ComponentName)).ToList();
+        target.Bom = bom.Where(x => !string.IsNullOrWhiteSpace(x.ComponentName)).Select(x =>
+        {
+            x.ProductCodeParent ??= target.Code;
+            x.ComponentCodeUser ??= x.ComponentCode;
+            x.FlagActive = string.IsNullOrWhiteSpace(x.FlagActive) ? "1" : x.FlagActive;
+            x.LogLUDTimeUtc = DateTime.UtcNow;
+            return x;
+        }).ToList();
         if (units != null)
             target.Units = units.Where(u => !string.IsNullOrWhiteSpace(u.UnitCode)).ToList();
         await db.SaveChangesAsync();

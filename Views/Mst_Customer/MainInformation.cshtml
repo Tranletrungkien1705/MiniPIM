@@ -213,14 +213,14 @@
             <div class="card p-3 mb-3">
                 <h6 class="fw-bold text-primary mb-2">Đại diện, Giấy tờ &amp; Ngân hàng</h6>
                 <div class="row g-2 mb-3">
-                    <div class="col-md-4"><label class="form-label small fw-semibold">Tên tiếng Anh (CustomerNameEN)</label><input type="text" id="CustomerNameEN" class="form-control form-control-sm" value="@Model.CustomerNameEn" /></div>
-                    <div class="col-md-4"><label class="form-label small fw-semibold">Ngày sinh / Thành lập (CustomerDateOfBirth)</label><input type="date" id="CustomerDateOfBirth" class="form-control form-control-sm" value="@Model.CustomerDateOfBirth" /></div>
-                    <div class="col-md-4"><label class="form-label small fw-semibold">Sở hữu / Phụ trách (UserCodeOwner)</label><input type="text" id="UserCodeOwner" class="form-control form-control-sm" value="@Model.UserCodeOwner" /></div>
+                    <div class="col-md-3"><label class="form-label small fw-semibold">Tên tiếng Anh (CustomerNameEN)</label><input type="text" id="CustomerNameEN" class="form-control form-control-sm" value="@Model.CustomerNameEn" /></div>
+                    <div class="col-md-3"><label class="form-label small fw-semibold">Email khách hàng (CustomerEmail)</label><input type="email" id="CustomerEmail" class="form-control form-control-sm" value="@Model.CustomerEmail" /></div>
+                    <div class="col-md-3"><label class="form-label small fw-semibold">Ngày sinh / Thành lập (CustomerDateOfBirth)</label><input type="date" id="CustomerDateOfBirth" class="form-control form-control-sm" value="@Model.CustomerDateOfBirth" /></div>
+                    <div class="col-md-3"><label class="form-label small fw-semibold">Sở hữu / Phụ trách (UserCodeOwner)</label><input type="text" id="UserCodeOwner" class="form-control form-control-sm" value="@Model.UserCodeOwner" /></div>
 
                     <div id="thongtintochuc" class="row g-2 m-0 p-0 @(Model.CustomerType == "TOCHUC" ? "" : "d-none")">
-                        <div class="col-md-4"><label class="form-label small fw-semibold">Người đại diện (RepresentName)</label><input type="text" id="RepresentName" class="form-control form-control-sm" value="@Model.RepresentName" /></div>
-                        <div class="col-md-4"><label class="form-label small fw-semibold">Chức vụ (RepresentPosition)</label><input type="text" id="RepresentPosition" class="form-control form-control-sm" value="@Model.RepresentPosition" /></div>
-                        <div class="col-md-4"><label class="form-label small fw-semibold">Email khách hàng (CustomerEmail)</label><input type="email" id="CustomerEmail" class="form-control form-control-sm" value="@Model.CustomerEmail" /></div>
+                        <div class="col-md-6"><label class="form-label small fw-semibold">Người đại diện (RepresentName)</label><input type="text" id="RepresentName" class="form-control form-control-sm" value="@Model.RepresentName" /></div>
+                        <div class="col-md-6"><label class="form-label small fw-semibold">Chức vụ (RepresentPosition)</label><input type="text" id="RepresentPosition" class="form-control form-control-sm" value="@Model.RepresentPosition" /></div>
 
                         <div class="col-md-3">
                             <label class="form-label small fw-semibold">Loại giấy tờ (GovIDType)</label>
@@ -281,10 +281,13 @@
                                 <td><button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest('tr').remove()"><i class="bi bi-trash"></i></button></td>
                                 <td>
                                     <select class="form-select form-select-sm cust-dyn-key">
-                                        <option value="@kv.Key" selected>@kv.Key</option>
+                                        @if (!dynFields.Any(df => df.Code.Equals(kv.Key, StringComparison.OrdinalIgnoreCase)))
+                                        {
+                                            <option value="@kv.Key" selected>@kv.Key</option>
+                                        }
                                         @foreach (var df in dynFields)
                                         {
-                                            <option value="@df.Code" selected="@(df.Code == kv.Key)">@df.Title (@df.Code)</option>
+                                            <option value="@df.Code" selected="@(df.Code.Equals(kv.Key, StringComparison.OrdinalIgnoreCase))">@df.Title (@df.Code)</option>
                                         }
                                     </select>
                                 </td>

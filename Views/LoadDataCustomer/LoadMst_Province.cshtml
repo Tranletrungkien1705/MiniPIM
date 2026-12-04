@@ -1,0 +1,204 @@
+@model List<MiniPIM.Models.MstProvince>
+@{
+    ViewData["Title"] = "Tra cứu Tỉnh/Thành phố (Mst_Province)";
+    var provinceCode = (string?)ViewBag.ProvinceCode ?? "";
+    var distCounts = ViewBag.DistCounts as Dictionary<string, int> ?? new();
+    var wardCounts = ViewBag.WardCounts as Dictionary<string, int> ?? new();
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h1 class="h4 fw-bold mb-1">Tra cứu Tỉnh/Thành phố <small class="text-muted fw-normal fs-6">(port 1:1 LoadMst_Province.cshtml — Mst_Province)</small></h1>
+        <div class="text-muted small">Nguồn: <code>ProductCenter.Web/Views/LoadDataCustomer/LoadMst_Province.cshtml</code> · Bảng: <code>Mst_Province</code> + <code>Mst_District</code> + <code>Mst_Ward</code> (5 cột: <code>ProvinceCode</code>, <code>ProvinceName</code>, <code>FlagActive</code>, <code>LogLUDTimeUTC</code>, <code>LogLUBy</code>)</div>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="/LoadDataCustomer/LoadMst_Area" class="btn btn-outline-secondary btn-sm"><i class="bi bi-geo-alt"></i> Địa bàn (Mst_Area)</a>
+        <button type="button" class="btn btn-primary btn-sm" onclick="openProvinceModal()"><i class="bi bi-plus-circle"></i> Thêm Tỉnh/Thành</button>
+    </div>
+</div>
+
+<div id="alertBox"></div>
+
+<!-- Bộ lọc tìm kiếm & Dropdown chuẩn LoadMst_Province.cshtml:6-18 -->
+<div class="row g-3 mb-3">
+    <div class="col-lg-8">
+        <form method="get" action="/LoadDataCustomer/LoadMst_Province" class="card p-3 h-100">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-5">
+                    <label class="form-label small fw-semibold mb-1">Tìm theo mã / tên Tỉnh/Thành phố</label>
+                    <input type="text" name="q" class="form-control form-control-sm" value="@ViewBag.Q" placeholder="VD: HN, Hà Nội..." />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold mb-1">Trạng thái (FlagActive)</label>
+                    <select name="flagActive" class="form-select form-select-sm">
+                        <option value="">-- Tất cả --</option>
+                        <option value="1" selected="@((string?)ViewBag.FlagActive == "1")">Hoạt động (1)</option>
+                        <option value="0" selected="@((string?)ViewBag.FlagActive == "0")">Ngừng (0)</option>
+                    </select>
+                </div>
+                <div class="col-md-3 d-flex gap-1">
+                    <button type="submit" class="btn btn-primary btn-sm flex-fill"><i class="bi bi-search"></i> Tra cứu</button>
+                    <a href="/LoadDataCustomer/LoadMst_Province" class="btn btn-outline-secondary btn-sm">Xóa lọc</a>
+                </div>
+            </div>
+        </form>
+    </div>
+    <div class="col-lg-4">
+        <div class="card p-3 h-100">
+            <label class="form-label small fw-semibold mb-1">Dropdown chuẩn <code>LoadMst_Province.cshtml</code></label>
+            <select id="PreviewProvinceSelect" class="form-select form-select-sm" onchange="if(this.value==='ADDDATA'){this.value='';openProvinceModal();}">
+                <optgroup label="">
+                    <option value="">&nbsp;</option>
+                    @foreach (var p in Model)
+                    {
+                        <option value="@p.ProvinceCode" desc="@p.ProvinceName" selected="@(p.ProvinceCode == provinceCode)">@p.ProvinceName</option>
+                    }
+                </optgroup>
+                <option value="ADDDATA">Thêm mới...</option>
+            </select>
+        </div>
+    </div>
+</div>
+
+<!-- Bảng dữ liệu Mst_Province -->
+<div class="card p-3">
+    <div class="table-responsive">
+        <table class="table table-sm table-bordered table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th class="text-center" style="width:50px">STT</th>
+                    <th>Mã Tỉnh/TP (ProvinceCode)</th>
+                    <th>Tên Tỉnh/TP (ProvinceName)</th>
+                    <th class="text-center">Số Quận/Huyện</th>
+                    <th class="text-center">Số Phường/Xã</th>
+                    <th class="text-center">Trạng thái</th>
+                    <th>Người cập nhật</th>
+                    <th>Cập nhật lúc (UTC)</th>
+                    <th class="text-center" style="width:110px">Thao tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Count == 0)
+                {
+                    <tr><td colspan="9" class="text-center text-muted py-3">Không có dữ liệu Tỉnh/Thành phố.</td></tr>
+                }
+                else
+                {
+                    var idx = 1;
+                    foreach (var p in Model)
+                    {
+                        <tr>
+                            <td class="text-center">@(idx++)</td>
+                            <td><code>@p.ProvinceCode</code></td>
+                            <td>@p.ProvinceName</td>
+                            <td class="text-center">@distCounts.GetValueOrDefault(p.ProvinceCode, 0)</td>
+                            <td class="text-center">@wardCounts.GetValueOrDefault(p.ProvinceCode, 0)</td>
+                            <td class="text-center">
+                                <span class="badge @(p.FlagActive == "1" ? "bg-success" : "bg-secondary")">@(p.FlagActive == "1" ? "Hoạt động" : "Ngừng")</span>
+                            </td>
+                            <td>@(p.LogLUBy ?? "—")</td>
+                            <td class="small text-muted">@p.LogLUDTimeUtc.ToString("yyyy-MM-dd HH:mm")</td>
+                            <td class="text-center">
+                                <button type="button" class="btn btn-outline-primary btn-sm py-0 px-1"
+                                        data-code="@p.ProvinceCode" data-name="@p.ProvinceName" data-active="@p.FlagActive"
+                                        onclick="openEditProvince(this.dataset.code, this.dataset.name, this.dataset.active)"><i class="bi bi-pencil"></i></button>
+                                <button type="button" class="btn btn-outline-danger btn-sm py-0 px-1"
+                                        data-code="@p.ProvinceCode"
+                                        onclick="deleteProvince(this.dataset.code)"><i class="bi bi-trash"></i></button>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Modal thêm/sửa Tỉnh/Thành phố -->
+<div class="modal fade" id="ProvinceModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content">
+            <div class="modal-header bg-light"><h5 class="modal-title h6 fw-bold" id="ProvinceModalTitle">Thêm Tỉnh/Thành phố</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <input type="hidden" id="ProvinceEditMode" value="create" />
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold mb-1">Mã Tỉnh/TP (ProvinceCode)</label>
+                    <input type="text" id="MProvinceCode" class="form-control form-control-sm" placeholder="VD: BNI" />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold mb-1">Tên Tỉnh/TP (ProvinceName) <span class="text-danger">*</span></label>
+                    <input type="text" id="MProvinceName" class="form-control form-control-sm" placeholder="VD: Bắc Ninh" />
+                </div>
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="MFlagActive" checked />
+                    <label class="form-check-label small" for="MFlagActive">Hoạt động (FlagActive)</label>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
+                <button type="button" class="btn btn-primary btn-sm" onclick="saveProvince()">Lưu</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+function openProvinceModal() {
+    document.getElementById('ProvinceModalTitle').textContent = 'Thêm Tỉnh/Thành phố';
+    document.getElementById('ProvinceEditMode').value = 'create';
+    document.getElementById('MProvinceCode').value = '';
+    document.getElementById('MProvinceCode').readOnly = false;
+    document.getElementById('MProvinceName').value = '';
+    document.getElementById('MFlagActive').checked = true;
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('ProvinceModal')).show();
+}
+
+function openEditProvince(code, name, active) {
+    document.getElementById('ProvinceModalTitle').textContent = 'Cập nhật Tỉnh/Thành phố';
+    document.getElementById('ProvinceEditMode').value = 'edit';
+    document.getElementById('MProvinceCode').value = code;
+    document.getElementById('MProvinceCode').readOnly = true;
+    document.getElementById('MProvinceName').value = name;
+    document.getElementById('MFlagActive').checked = active === '1';
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('ProvinceModal')).show();
+}
+
+async function saveProvince() {
+    const mode = document.getElementById('ProvinceEditMode').value;
+    const code = document.getElementById('MProvinceCode').value.trim();
+    const payload = {
+        provinceCode: code,
+        provinceName: document.getElementById('MProvinceName').value.trim(),
+        flagActive: document.getElementById('MFlagActive').checked ? '1' : '0'
+    };
+    const url = mode === 'edit' ? `/api/v1/provinces/${encodeURIComponent(code)}` : '/api/v1/provinces';
+    const r = await fetch(url, {
+        method: mode === 'edit' ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    });
+    const res = await r.json();
+    if (!r.ok) {
+        showAlert('danger', `<strong>${res.errorCode || 'Lỗi'}</strong>: ${res.error || 'Thao tác thất bại'}`);
+        return;
+    }
+    location.reload();
+}
+
+async function deleteProvince(code) {
+    if (!confirm(`Xóa Tỉnh/Thành phố "${code}"?`)) return;
+    const r = await fetch(`/api/v1/provinces/${encodeURIComponent(code)}`, { method: 'DELETE' });
+    const res = await r.json();
+    if (!r.ok) {
+        showAlert('danger', `<strong>${res.errorCode || 'Lỗi'}</strong>: ${res.error || 'Không thể xóa'}`);
+        return;
+    }
+    location.reload();
+}
+
+function showAlert(type, msg) {
+    document.getElementById('alertBox').innerHTML = `<div class="alert alert-${type} alert-dismissible fade show py-2">${msg}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>`;
+}
+</script>
+}

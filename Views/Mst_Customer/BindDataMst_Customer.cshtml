@@ -50,32 +50,34 @@
             <input type="text" name="customerName" class="form-control form-control-sm" value="@ViewBag.CustomerName" placeholder="Mã hoặc tên..." />
         </div>
         <div class="col-md-2">
-            <label class="form-label small fw-semibold mb-1">Loại khách hàng</label>
-            <select name="customerType" class="form-select form-select-sm">
-                <option value="">-- Tất cả --</option>
+            <label class="form-label small fw-semibold mb-1">Loại khách hàng (multi)</label>
+            @{
+                var selTypes = ((string?)ViewBag.CustomerType ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var selGrps = ((string?)ViewBag.CustomerGrpCode ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var selSrcs = ((string?)ViewBag.CustomerSourceCode ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            }
+            <select name="customerType" class="form-select form-select-sm" multiple size="2">
                 @foreach (var ct in customerTypes)
                 {
-                    <option value="@ct.Code" selected="@(ct.Code == (string?)ViewBag.CustomerType)">@ct.Name</option>
+                    <option value="@ct.Code" selected="@selTypes.Contains(ct.Code)">@ct.Name</option>
                 }
             </select>
         </div>
         <div class="col-md-2">
-            <label class="form-label small fw-semibold mb-1">Nhóm khách hàng</label>
-            <select name="customerGrpCode" class="form-select form-select-sm">
-                <option value="">-- Tất cả --</option>
+            <label class="form-label small fw-semibold mb-1">Nhóm khách hàng (multi)</label>
+            <select name="customerGrpCode" class="form-select form-select-sm" multiple size="2">
                 @foreach (var g in customerGroups)
                 {
-                    <option value="@g.Code" selected="@(g.Code == (string?)ViewBag.CustomerGrpCode)">@g.Name</option>
+                    <option value="@g.Code" selected="@selGrps.Contains(g.Code)">@g.Name</option>
                 }
             </select>
         </div>
         <div class="col-md-2">
-            <label class="form-label small fw-semibold mb-1">Nguồn khách</label>
-            <select name="customerSourceCode" class="form-select form-select-sm">
-                <option value="">-- Tất cả --</option>
+            <label class="form-label small fw-semibold mb-1">Nguồn khách (multi)</label>
+            <select name="customerSourceCode" class="form-select form-select-sm" multiple size="2">
                 @foreach (var s in customerSources)
                 {
-                    <option value="@s.Code" selected="@(s.Code == (string?)ViewBag.CustomerSourceCode)">@s.Name</option>
+                    <option value="@s.Code" selected="@selSrcs.Contains(s.Code)">@s.Name</option>
                 }
             </select>
         </div>

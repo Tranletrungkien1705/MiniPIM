@@ -70,6 +70,9 @@ public class Mst_CustomerController(AppDbContext db) : Controller
         var dbAreas = await db.MstAreas.Where(a => a.FlagActive == "1").ToListAsync();
         var flatAreas = ProductCenterBiz.BuildFlatAreaTree(dbAreas);
         var dynFields = await db.CustomerDynamicFields.Where(f => f.FlagActive == "1").OrderBy(f => f.Code).ToListAsync();
+        var dbProvinces = await db.MstProvinces.Where(p => p.FlagActive == "1").OrderBy(p => p.ProvinceCode).ToListAsync();
+        var dbDistricts = await db.MstDistricts.Where(d => d.FlagActive == "1").OrderBy(d => d.DistrictCode).ToListAsync();
+        var dbWards = await db.MstWards.Where(w => w.FlagActive == "1").OrderBy(w => w.WardCode).ToListAsync();
 
         ViewBag.CustomerTypes = CustomerTypes;
         ViewBag.CustomerGroups = dbGroups.Select(g => (g.CustomerGrpCode, g.CustomerGrpName)).ToArray();
@@ -77,9 +80,9 @@ public class Mst_CustomerController(AppDbContext db) : Controller
         ViewBag.Areas = flatAreas.Select(a => (a.Area.AreaCode, a.HlevelTitle)).ToArray();
         ViewBag.AreaTree = flatAreas;
         ViewBag.DynamicFields = dynFields;
-        ViewBag.Provinces = Provinces;
-        ViewBag.Districts = Districts;
-        ViewBag.Wards = Wards;
+        ViewBag.Provinces = dbProvinces.Count > 0 ? dbProvinces.Select(p => (p.ProvinceCode, p.ProvinceName)).ToArray() : Provinces;
+        ViewBag.Districts = dbDistricts.Count > 0 ? dbDistricts.Select(d => (d.DistrictCode, d.ProvinceCode, d.DistrictName)).ToArray() : Districts;
+        ViewBag.Wards = dbWards.Count > 0 ? dbWards.Select(w => (w.WardCode, w.DistrictCode, w.WardName)).ToArray() : Wards;
         ViewBag.GovIdTypes = GovIdTypes;
     }
 
@@ -115,10 +118,10 @@ public class Mst_CustomerController(AppDbContext db) : Controller
     [HttpGet("BindDataMst_Customer")]
     [HttpGet("")]
     public async Task<IActionResult> BindDataMst_Customer(
+        string[]? customerType,
         string? customerName,
-        string? customerType,
-        string? customerGrpCode,
-        string? customerSourceCode,
+        string[]? customerGrpCode,
+        string[]? customerSourceCode,
         string? customerMobilePhone,
         string? contactEmail,
         string? flagDealer,
@@ -133,6 +136,10 @@ public class Mst_CustomerController(AppDbContext db) : Controller
         if (recordCount <= 0) recordCount = 20;
         if (page < 0) page = 0;
 
+        var ctJoined = customerType is { Length: > 0 } ? string.Join(",", customerType.Where(s => !string.IsNullOrWhiteSpace(s))) : null;
+        var grpJoined = customerGrpCode is { Length: > 0 } ? string.Join(",", customerGrpCode.Where(s => !string.IsNullOrWhiteSpace(s))) : null;
+        var srcJoined = customerSourceCode is { Length: > 0 } ? string.Join(",", customerSourceCode.Where(s => !string.IsNullOrWhiteSpace(s))) : null;
+
         var query = db.Customers.AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(customerName))
@@ -142,14 +149,14 @@ public class Mst_CustomerController(AppDbContext db) : Controller
                 EF.Functions.Like(c.CustomerName, pat) ||
                 EF.Functions.Like(c.CustomerCode, pat));
         }
-        if (!string.IsNullOrWhiteSpace(customerType))
+        if (!string.IsNullOrWhiteSpace(ctJoined))
         {
-            var cts = customerType.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var cts = ctJoined.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             if (cts.Length > 0) query = query.Where(c => cts.Contains(c.CustomerType));
         }
-        if (!string.IsNullOrWhiteSpace(customerSourceCode))
+        if (!string.IsNullOrWhiteSpace(srcJoined))
         {
-            var srcs = customerSourceCode.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var srcs = srcJoined.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             if (srcs.Length > 0) query = query.Where(c => c.CustomerSourceCode != null && srcs.Contains(c.CustomerSourceCode));
         }
         if (!string.IsNullOrWhiteSpace(customerMobilePhone))
@@ -170,9 +177,9 @@ public class Mst_CustomerController(AppDbContext db) : Controller
         if (flagInsurrance == "1") query = query.Where(c => c.FlagInsurrance == "1");
 
         List<Customer> filtered;
-        if (!string.IsNullOrWhiteSpace(customerGrpCode))
+        if (!string.IsNullOrWhiteSpace(grpJoined))
         {
-            var grps = customerGrpCode.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var grps = grpJoined.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             if (grps.Length == 1)
             {
                 var gpat = $"%{grps[0]}%";
@@ -201,9 +208,9 @@ public class Mst_CustomerController(AppDbContext db) : Controller
         ViewBag.TotalItems = totalItems;
         ViewBag.TotalPages = totalPages;
         ViewBag.CustomerName = customerName;
-        ViewBag.CustomerType = customerType;
-        ViewBag.CustomerGrpCode = customerGrpCode;
-        ViewBag.CustomerSourceCode = customerSourceCode;
+        ViewBag.CustomerType = ctJoined;
+        ViewBag.CustomerGrpCode = grpJoined;
+        ViewBag.CustomerSourceCode = srcJoined;
         ViewBag.CustomerMobilePhone = customerMobilePhone;
         ViewBag.ContactEmail = contactEmail;
         ViewBag.FlagDealer = flagDealer;
@@ -247,5 +254,50 @@ public class Mst_CustomerController(AppDbContext db) : Controller
         ViewBag.DbCustomerSources = await db.CustomerSources.OrderBy(s => s.CustomerSourceCode).ToListAsync();
         ViewBag.DbDynamicFields = await db.CustomerDynamicFields.OrderBy(f => f.Code).ToListAsync();
         return View("~/Views/Mst_Customer/Modals.cshtml");
+    }
+
+    /// <summary>Wave 3 — Màn 2: Tạo mới khách hàng đầy đủ 2 tab + Customer_Check (port 1:1 Create.cshtml — Mst_Customer).</summary>
+    [HttpGet("Create")]
+    public async Task<IActionResult> Create()
+    {
+        await LoadMasterViewBagAsync();
+        var model = new Customer
+        {
+            CustomerType = "CANHAN",
+            CustomerGender = "MALE",
+            FlagEndUser = "1",
+            FlagActive = "1",
+            NetworkNntFullName = "Demo PIM"
+        };
+        return View("~/Views/Mst_Customer/Create.cshtml", model);
+    }
+
+    /// <summary>Wave 3 — Màn 3: Cập nhật khách hàng đầy đủ 2 tab + chế độ View/Edit (port 1:1 Update.cshtml — Mst_Customer).</summary>
+    [HttpGet("Update/{id:int?}")]
+    public async Task<IActionResult> Update(int? id, [FromQuery] string? customercode, [FromQuery] string? flagexsist)
+    {
+        await LoadMasterViewBagAsync();
+        var allCustomers = await db.Customers.OrderBy(c => c.CustomerCode).ToListAsync();
+        ViewBag.AllCustomers = allCustomers;
+        ViewBag.FlagExsist = flagexsist == "1";
+
+        Customer? model;
+        if (id.HasValue && id.Value > 0)
+        {
+            model = allCustomers.FirstOrDefault(c => c.Id == id.Value);
+            if (model == null) return NotFound();
+        }
+        else if (!string.IsNullOrWhiteSpace(customercode))
+        {
+            model = allCustomers.FirstOrDefault(c =>
+                c.CustomerCode.Equals(customercode.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (model == null) return NotFound();
+        }
+        else
+        {
+            model = allCustomers.FirstOrDefault() ?? new Customer { CustomerType = "CANHAN", FlagActive = "1" };
+        }
+
+        return View("~/Views/Mst_Customer/Update.cshtml", model);
     }
 }

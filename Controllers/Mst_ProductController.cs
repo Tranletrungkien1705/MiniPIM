@@ -245,4 +245,124 @@ public class Mst_ProductController(IProductService svc, AppDbContext db) : Contr
 
         return View("~/Views/Mst_Product/BindDataOrd_Ord_OrderPO.cshtml", items);
     }
+
+    /// <summary>Wave 3 — Màn 1: Thành phần hàng hóa / Định mức BOM (port 1:1 ProductIngredient.cshtml — Prd_BOM).</summary>
+    [HttpGet("ProductIngredient/{id:int?}")]
+    public async Task<IActionResult> ProductIngredient(int? id)
+    {
+        await LoadMasterViewBagAsync();
+        var allProducts = await db.Products
+            .Include(p => p.Group)
+            .Include(p => p.Bom)
+            .Include(p => p.Attributes)
+            .OrderBy(p => p.Code)
+            .ToListAsync();
+
+        Product? model = id.HasValue && id.Value > 0
+            ? allProducts.FirstOrDefault(p => p.Id == id.Value)
+            : allProducts.FirstOrDefault(p => p.ProductType == "COMBO") ?? allProducts.FirstOrDefault();
+
+        if (id.HasValue && id.Value > 0 && model == null)
+            return NotFound();
+
+        model ??= new Product { Code = "", Name = "", ProductType = "COMBO" };
+
+        // Bảo đảm mỗi dòng BOM có đơn giá & tên hiển thị từ bảng Products nếu chưa lưu
+        var prodMap = allProducts.ToDictionary(p => p.Code, p => p, StringComparer.OrdinalIgnoreCase);
+        foreach (var b in model.Bom)
+        {
+            if (prodMap.TryGetValue(b.ComponentCode, out var cp))
+            {
+                if (string.IsNullOrWhiteSpace(b.ComponentCodeUser)) b.ComponentCodeUser = cp.ProductCodeUser ?? cp.Code;
+                if (string.IsNullOrWhiteSpace(b.ComponentName)) b.ComponentName = cp.Name;
+                if (b.UpBuy == 0) b.UpBuy = cp.CostPrice;
+                if (b.UpSell == 0) b.UpSell = cp.SalePrice;
+            }
+        }
+
+        ViewBag.AllProducts = allProducts;
+        ViewBag.AttrNames = await db.Attributes.Select(a => a.Name).Distinct().OrderBy(n => n).ToListAsync();
+        return View("~/Views/Mst_Product/ProductIngredient.cshtml", model);
+    }
+
+    /// <summary>Wave 3 — Màn 4: Tìm kiếm hàng hóa thành phần (port 1:1 SearchProduct.cshtml — Mst_Product).</summary>
+    [HttpGet("SearchProduct")]
+    public async Task<IActionResult> SearchProduct(
+        string? productCodeUserName,
+        string? productGrpCode,
+        string? ckbproduct,
+        string? ckbservices,
+        string? ckbcombo,
+        string? lstattribute,
+        int? targetProductId)
+    {
+        var query = db.Products
+            .Include(p => p.Group)
+            .Include(p => p.Attributes)
+            .Where(p => p.Status == ProductStatus.Active)
+            .AsQueryable();
+
+        if (targetProductId.HasValue && targetProductId.Value > 0)
+            query = query.Where(p => p.Id != targetProductId.Value);
+
+        if (!string.IsNullOrWhiteSpace(productGrpCode))
+            query = query.Where(p => p.Group != null && p.Group.Code == productGrpCode.Trim());
+
+        var types = new List<string>();
+        if (ckbproduct == "1") types.Add("PRODUCT");
+        if (ckbservices == "1") types.Add("SERVICE");
+        if (ckbcombo == "1") types.Add("COMBO");
+        if (types.Count > 0)
+            query = query.Where(p => types.Contains(p.ProductType));
+
+        if (!string.IsNullOrWhiteSpace(lstattribute))
+        {
+            var attrs = lstattribute.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            foreach (var at in attrs)
+            {
+                var apat = $"%{at}%";
+                query = query.Where(p => p.Attributes.Any(a =>
+                    EF.Functions.Like(a.Name, apat) || (a.Value != null && EF.Functions.Like(a.Value, apat))));
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(productCodeUserName))
+        {
+            var pat = $"%{productCodeUserName.Trim()}%";
+            query = query.Where(p =>
+                EF.Functions.Like(p.Name, pat) ||
+                EF.Functions.Like(p.Code, pat) ||
+                (p.ProductCodeUser != null && EF.Functions.Like(p.ProductCodeUser, pat)));
+        }
+
+        var items = await query.OrderBy(p => p.Code).Take(100).ToListAsync();
+        await LoadMasterViewBagAsync();
+        ViewBag.Q = productCodeUserName;
+        ViewBag.ProductGrpCode = productGrpCode;
+        ViewBag.CkbProduct = ckbproduct;
+        ViewBag.CkbServices = ckbservices;
+        ViewBag.CkbCombo = ckbcombo;
+        ViewBag.LstAttribute = lstattribute;
+        ViewBag.TargetProductId = targetProductId;
+        ViewBag.AttrNames = await db.Attributes.Select(a => a.Name).Distinct().OrderBy(n => n).ToListAsync();
+        return View("~/Views/Mst_Product/SearchProduct.cshtml", items);
+    }
+
+    /// <summary>Wave 3 — Màn 5: Thông tin khác &amp; mô tả chi tiết sản phẩm (port 1:1 ProductOtherInformation.cshtml — Mst_Product).</summary>
+    [HttpGet("ProductOtherInformation/{id:int?}")]
+    public async Task<IActionResult> ProductOtherInformation(int? id)
+    {
+        await LoadMasterViewBagAsync();
+        var allProducts = await db.Products.Include(p => p.Group).Include(p => p.Units).OrderBy(p => p.Code).ToListAsync();
+        Product? model = id.HasValue && id.Value > 0
+            ? allProducts.FirstOrDefault(p => p.Id == id.Value)
+            : allProducts.FirstOrDefault();
+
+        if (id.HasValue && id.Value > 0 && model == null)
+            return NotFound();
+
+        model ??= new Product { Code = "", Name = "" };
+        ViewBag.AllProducts = allProducts;
+        return View("~/Views/Mst_Product/ProductOtherInformation.cshtml", model);
+    }
 }

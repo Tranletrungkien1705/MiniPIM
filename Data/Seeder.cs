@@ -109,9 +109,9 @@ public static class Seeder
                 CreateBy = "system", CreateDTimeUtc = DateTime.UtcNow, UpdatedAt = DateTime.Now,
                 Bom =
                 [
-                    new() { ComponentCode = "PT-LOC-DAU", ComponentName = "Lọc dầu động cơ", Quantity = 1, Uom = "cái" },
-                    new() { ComponentCode = "PT-DAU-NHOT", ComponentName = "Dầu nhớt 5W-30", Quantity = 4, Uom = "lít" },
-                    new() { ComponentCode = "PT-LOC-GIO", ComponentName = "Lọc gió động cơ", Quantity = 1, Uom = "cái" },
+                    new() { ProductCodeParent = "COMBO-BD1", ComponentCode = "PT-LOC-DAU", ComponentCodeUser = "PT-LOC-DAU", ComponentName = "Lọc dầu động cơ", Quantity = 1, Uom = "cái", UpBuy = 85_000, UpSell = 150_000, FlagActive = "1", LogLUBy = "system" },
+                    new() { ProductCodeParent = "COMBO-BD1", ComponentCode = "PT-DAU-NHOT", ComponentCodeUser = "PT-DAU-NHOT", ComponentName = "Dầu nhớt 5W-30", Quantity = 4, Uom = "lít", UpBuy = 130_000, UpSell = 210_000, FlagActive = "1", LogLUBy = "system" },
+                    new() { ProductCodeParent = "COMBO-BD1", ComponentCode = "PT-LOC-GIO", ComponentCodeUser = "PT-LOC-GIO", ComponentName = "Lọc gió động cơ", Quantity = 1, Uom = "cái", UpBuy = 120_000, UpSell = 220_000, FlagActive = "1", LogLUBy = "system" },
                 ]
             });
             await db.SaveChangesAsync();
@@ -130,6 +130,27 @@ public static class Seeder
                     if (string.IsNullOrWhiteSpace(p.ProductType)) p.ProductType = p.Code.StartsWith("COMBO") ? "COMBO" : "PRODUCT";
                     if (string.IsNullOrWhiteSpace(p.ProductLevelSys)) p.ProductLevelSys = "ROOTPRD";
                     if (p.ValConvert <= 0) p.ValConvert = 1;
+                }
+                await db.SaveChangesAsync();
+            }
+
+            // Bổ sung đơn giá UpBuy/UpSell và ComponentCodeUser cho các dòng BomLines cũ nếu chưa có.
+            var legacyBom = await db.BomLines.Include(b => b.Product)
+                .Where(b => b.ComponentCode != "" && (b.UpBuy == 0 && b.UpSell == 0 || b.ComponentCodeUser == null))
+                .ToListAsync();
+            if (legacyBom.Count > 0)
+            {
+                var allProds = await db.Products.ToDictionaryAsync(p => p.Code, p => p, StringComparer.OrdinalIgnoreCase);
+                foreach (var b in legacyBom)
+                {
+                    b.ProductCodeParent ??= b.Product?.Code;
+                    b.ComponentCodeUser ??= b.ComponentCode;
+                    if (allProds.TryGetValue(b.ComponentCode, out var cp))
+                    {
+                        if (b.UpBuy == 0) b.UpBuy = cp.CostPrice;
+                        if (b.UpSell == 0) b.UpSell = cp.SalePrice;
+                        b.ComponentCodeUser = cp.ProductCodeUser ?? cp.Code;
+                    }
                 }
                 await db.SaveChangesAsync();
             }
@@ -331,6 +352,45 @@ public static class Seeder
                 });
             await db.SaveChangesAsync();
         }
+
+        if (!await db.MstProvinces.AnyAsync())
+        {
+            db.MstProvinces.AddRange(
+                new MstProvince { ProvinceCode = "HN", ProvinceName = "Hà Nội", FlagActive = "1", LogLUBy = "system" },
+                new MstProvince { ProvinceCode = "HCM", ProvinceName = "TP. Hồ Chí Minh", FlagActive = "1", LogLUBy = "system" },
+                new MstProvince { ProvinceCode = "DN", ProvinceName = "Đà Nẵng", FlagActive = "1", LogLUBy = "system" },
+                new MstProvince { ProvinceCode = "HP", ProvinceName = "Hải Phòng", FlagActive = "1", LogLUBy = "system" },
+                new MstProvince { ProvinceCode = "CT", ProvinceName = "Cần Thơ", FlagActive = "1", LogLUBy = "system" });
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.MstDistricts.AnyAsync())
+        {
+            db.MstDistricts.AddRange(
+                new MstDistrict { DistrictCode = "HN-NTL", ProvinceCode = "HN", DistrictName = "Quận Nam Từ Liêm", FlagActive = "1", LogLUBy = "system" },
+                new MstDistrict { DistrictCode = "HN-CG", ProvinceCode = "HN", DistrictName = "Quận Cầu Giấy", FlagActive = "1", LogLUBy = "system" },
+                new MstDistrict { DistrictCode = "HN-HK", ProvinceCode = "HN", DistrictName = "Quận Hoàn Kiếm", FlagActive = "1", LogLUBy = "system" },
+                new MstDistrict { DistrictCode = "HCM-Q1", ProvinceCode = "HCM", DistrictName = "Quận 1", FlagActive = "1", LogLUBy = "system" },
+                new MstDistrict { DistrictCode = "HCM-Q7", ProvinceCode = "HCM", DistrictName = "Quận 7", FlagActive = "1", LogLUBy = "system" },
+                new MstDistrict { DistrictCode = "DN-HC", ProvinceCode = "DN", DistrictName = "Quận Hải Châu", FlagActive = "1", LogLUBy = "system" },
+                new MstDistrict { DistrictCode = "HP-NQ", ProvinceCode = "HP", DistrictName = "Quận Ngô Quyền", FlagActive = "1", LogLUBy = "system" },
+                new MstDistrict { DistrictCode = "CT-NK", ProvinceCode = "CT", DistrictName = "Quận Ninh Kiều", FlagActive = "1", LogLUBy = "system" });
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.MstWards.AnyAsync())
+        {
+            db.MstWards.AddRange(
+                new MstWard { WardCode = "HN-NTL-MT", ProvinceCode = "HN", DistrictCode = "HN-NTL", WardName = "Phường Mỹ Đình 1", FlagActive = "1", LogLUBy = "system" },
+                new MstWard { WardCode = "HN-CG-DV", ProvinceCode = "HN", DistrictCode = "HN-CG", WardName = "Phường Dịch Vọng", FlagActive = "1", LogLUBy = "system" },
+                new MstWard { WardCode = "HN-HK-CN", ProvinceCode = "HN", DistrictCode = "HN-HK", WardName = "Phường Cửa Nam", FlagActive = "1", LogLUBy = "system" },
+                new MstWard { WardCode = "HCM-Q1-BN", ProvinceCode = "HCM", DistrictCode = "HCM-Q1", WardName = "Phường Bến Nghé", FlagActive = "1", LogLUBy = "system" },
+                new MstWard { WardCode = "HCM-Q7-TP", ProvinceCode = "HCM", DistrictCode = "HCM-Q7", WardName = "Phường Tân Phong", FlagActive = "1", LogLUBy = "system" },
+                new MstWard { WardCode = "DN-HC-HT", ProvinceCode = "DN", DistrictCode = "DN-HC", WardName = "Phường Hòa Thuận Tây", FlagActive = "1", LogLUBy = "system" },
+                new MstWard { WardCode = "HP-NQ-MT", ProvinceCode = "HP", DistrictCode = "HP-NQ", WardName = "Phường Máy Tơ", FlagActive = "1", LogLUBy = "system" },
+                new MstWard { WardCode = "CT-NK-TK", ProvinceCode = "CT", DistrictCode = "CT-NK", WardName = "Phường Tân An", FlagActive = "1", LogLUBy = "system" });
+            await db.SaveChangesAsync();
+        }
     }
 
     /// <summary>
@@ -526,7 +586,46 @@ public static class Seeder
                 "UpdatedAt" TEXT NOT NULL DEFAULT '2026-01-01 00:00:00'
             )
             """,
-            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_OrderPos_OrgId_OrderPoNo" ON "OrderPos" ("OrgId", "OrderPoNo")"""
+            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_OrderPos_OrgId_OrderPoNo" ON "OrderPos" ("OrgId", "OrderPoNo")""",
+            """
+            CREATE TABLE IF NOT EXISTS "MstProvinces" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_MstProvinces" PRIMARY KEY AUTOINCREMENT,
+                "OrgId" TEXT NOT NULL,
+                "ProvinceCode" TEXT NOT NULL DEFAULT '',
+                "ProvinceName" TEXT NOT NULL DEFAULT '',
+                "FlagActive" TEXT NOT NULL DEFAULT '1',
+                "LogLUDTimeUtc" TEXT NOT NULL DEFAULT '2026-01-01 00:00:00',
+                "LogLUBy" TEXT NULL
+            )
+            """,
+            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_MstProvinces_OrgId_ProvinceCode" ON "MstProvinces" ("OrgId", "ProvinceCode")""",
+            """
+            CREATE TABLE IF NOT EXISTS "MstDistricts" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_MstDistricts" PRIMARY KEY AUTOINCREMENT,
+                "OrgId" TEXT NOT NULL,
+                "DistrictCode" TEXT NOT NULL DEFAULT '',
+                "ProvinceCode" TEXT NOT NULL DEFAULT '',
+                "DistrictName" TEXT NOT NULL DEFAULT '',
+                "FlagActive" TEXT NOT NULL DEFAULT '1',
+                "LogLUDTimeUtc" TEXT NOT NULL DEFAULT '2026-01-01 00:00:00',
+                "LogLUBy" TEXT NULL
+            )
+            """,
+            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_MstDistricts_OrgId_DistrictCode" ON "MstDistricts" ("OrgId", "DistrictCode")""",
+            """
+            CREATE TABLE IF NOT EXISTS "MstWards" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_MstWards" PRIMARY KEY AUTOINCREMENT,
+                "OrgId" TEXT NOT NULL,
+                "WardCode" TEXT NOT NULL DEFAULT '',
+                "ProvinceCode" TEXT NOT NULL DEFAULT '',
+                "DistrictCode" TEXT NOT NULL DEFAULT '',
+                "WardName" TEXT NOT NULL DEFAULT '',
+                "FlagActive" TEXT NOT NULL DEFAULT '1',
+                "LogLUDTimeUtc" TEXT NOT NULL DEFAULT '2026-01-01 00:00:00',
+                "LogLUBy" TEXT NULL
+            )
+            """,
+            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_MstWards_OrgId_WardCode" ON "MstWards" ("OrgId", "WardCode")"""
         };
         foreach (var s in createTables)
             await db.Database.ExecuteSqlRawAsync(s);
@@ -605,6 +704,27 @@ public static class Seeder
                 await db.Database.ExecuteSqlRawAsync(alterSql);
             }
         }
+
+        var bomCols = await GetSqliteColumnsAsync(db, "BomLines");
+        var addBomCols = new (string col, string def)[]
+        {
+            ("OrgIdParent", "TEXT NULL"),
+            ("ProductCodeParent", "TEXT NULL"),
+            ("ComponentCodeUser", "TEXT NULL"),
+            ("UpBuy", "TEXT NOT NULL DEFAULT '0'"),
+            ("UpSell", "TEXT NOT NULL DEFAULT '0'"),
+            ("FlagActive", "TEXT NOT NULL DEFAULT '1'"),
+            ("LogLUDTimeUtc", "TEXT NOT NULL DEFAULT '2026-01-01 00:00:00'"),
+            ("LogLUBy", "TEXT NULL")
+        };
+        foreach (var (col, def) in addBomCols)
+        {
+            if (!bomCols.Contains(col))
+            {
+                var alterSql = "ALTER TABLE \"BomLines\" ADD COLUMN \"" + col + "\" " + def;
+                await db.Database.ExecuteSqlRawAsync(alterSql);
+            }
+        }
     }
 
     private static async Task<HashSet<string>> GetSqliteColumnsAsync(AppDbContext db, string tableName)
@@ -632,7 +752,7 @@ public static class Seeder
     {
         if (!db.Database.IsNpgsql()) return;
         var def = TenantContext.DefaultOrgId;
-        var tables = new[] { "Groups", "Products", "Attributes", "BomLines", "ProductUnits", "Customers", "MstAreas", "CustomerGroups", "CustomerSources", "CustomerDynamicFields", "OrderPos" };
+        var tables = new[] { "Groups", "Products", "Attributes", "BomLines", "ProductUnits", "Customers", "MstAreas", "CustomerGroups", "CustomerSources", "CustomerDynamicFields", "OrderPos", "MstProvinces", "MstDistricts", "MstWards" };
         var sql = new List<string>
         {
             "CREATE TABLE IF NOT EXISTS minipim.\"Orgs\" (\"Id\" uuid PRIMARY KEY, \"Name\" text NOT NULL DEFAULT '', \"ApiKey\" text NOT NULL DEFAULT '', \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
@@ -698,7 +818,21 @@ public static class Seeder
             "ALTER TABLE minipim.\"Customers\" ADD COLUMN IF NOT EXISTS \"CreateBy\" text NULL",
             "ALTER TABLE minipim.\"Customers\" ADD COLUMN IF NOT EXISTS \"LuBy\" text NULL",
             "ALTER TABLE minipim.\"Customers\" ADD COLUMN IF NOT EXISTS \"OrgIdCtmInvoice\" text NULL",
-            "ALTER TABLE minipim.\"Customers\" ADD COLUMN IF NOT EXISTS \"CtmCodeSysInvoice\" text NULL"
+            "ALTER TABLE minipim.\"Customers\" ADD COLUMN IF NOT EXISTS \"CtmCodeSysInvoice\" text NULL",
+            "CREATE TABLE IF NOT EXISTS minipim.\"MstProvinces\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"ProvinceCode\" text NOT NULL DEFAULT '', \"ProvinceName\" text NOT NULL DEFAULT '', \"FlagActive\" text NOT NULL DEFAULT '1', \"LogLUDTimeUtc\" timestamp NOT NULL DEFAULT now(), \"LogLUBy\" text NULL)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_MstProvinces_OrgId_ProvinceCode\" ON minipim.\"MstProvinces\" (\"OrgId\", \"ProvinceCode\")",
+            "CREATE TABLE IF NOT EXISTS minipim.\"MstDistricts\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"DistrictCode\" text NOT NULL DEFAULT '', \"ProvinceCode\" text NOT NULL DEFAULT '', \"DistrictName\" text NOT NULL DEFAULT '', \"FlagActive\" text NOT NULL DEFAULT '1', \"LogLUDTimeUtc\" timestamp NOT NULL DEFAULT now(), \"LogLUBy\" text NULL)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_MstDistricts_OrgId_DistrictCode\" ON minipim.\"MstDistricts\" (\"OrgId\", \"DistrictCode\")",
+            "CREATE TABLE IF NOT EXISTS minipim.\"MstWards\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"WardCode\" text NOT NULL DEFAULT '', \"ProvinceCode\" text NOT NULL DEFAULT '', \"DistrictCode\" text NOT NULL DEFAULT '', \"WardName\" text NOT NULL DEFAULT '', \"FlagActive\" text NOT NULL DEFAULT '1', \"LogLUDTimeUtc\" timestamp NOT NULL DEFAULT now(), \"LogLUBy\" text NULL)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_MstWards_OrgId_WardCode\" ON minipim.\"MstWards\" (\"OrgId\", \"WardCode\")",
+            "ALTER TABLE minipim.\"BomLines\" ADD COLUMN IF NOT EXISTS \"OrgIdParent\" text NULL",
+            "ALTER TABLE minipim.\"BomLines\" ADD COLUMN IF NOT EXISTS \"ProductCodeParent\" text NULL",
+            "ALTER TABLE minipim.\"BomLines\" ADD COLUMN IF NOT EXISTS \"ComponentCodeUser\" text NULL",
+            "ALTER TABLE minipim.\"BomLines\" ADD COLUMN IF NOT EXISTS \"UpBuy\" numeric(18,2) NOT NULL DEFAULT 0",
+            "ALTER TABLE minipim.\"BomLines\" ADD COLUMN IF NOT EXISTS \"UpSell\" numeric(18,2) NOT NULL DEFAULT 0",
+            "ALTER TABLE minipim.\"BomLines\" ADD COLUMN IF NOT EXISTS \"FlagActive\" text NOT NULL DEFAULT '1'",
+            "ALTER TABLE minipim.\"BomLines\" ADD COLUMN IF NOT EXISTS \"LogLUDTimeUtc\" timestamp NOT NULL DEFAULT now()",
+            "ALTER TABLE minipim.\"BomLines\" ADD COLUMN IF NOT EXISTS \"LogLUBy\" text NULL"
         };
         foreach (var t in tables) sql.Add($"ALTER TABLE minipim.\"{t}\" ADD COLUMN IF NOT EXISTS \"OrgId\" uuid NOT NULL DEFAULT '{def}'");
         foreach (var s in sql) try { await db.Database.ExecuteSqlRawAsync(s); } catch { }

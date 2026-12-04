@@ -218,22 +218,24 @@ public class ApiV1Controller(IProductService svc, AppDbContext db, ICache cache,
 
         // Guard 8: Luật COMBO & Prd_BOM (Mst_Product.js:49-59, zTemp.cs:2534-2658)
         var bomInput = (r.Bom ?? []).Where(b => !string.IsNullOrWhiteSpace(b.ComponentName) || !string.IsNullOrWhiteSpace(b.ComponentCode)).ToList();
+        var compProductMap = new Dictionary<string, Product>(StringComparer.OrdinalIgnoreCase);
+        var compCodes = bomInput.Where(b => !string.IsNullOrWhiteSpace(b.ComponentCode)).Select(b => b.ComponentCode!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (compCodes.Count > 0)
+        {
+            var compProducts = await db.Products.Where(x => compCodes.Contains(x.Code)).ToListAsync();
+            foreach (var cp in compProducts) compProductMap[cp.Code] = cp;
+        }
         if (prodType == "COMBO")
         {
             if (bomInput.Count == 0)
                 return BadRequest(new { errorCode = "Mst_Product_Create_InvalidCOMBO", error = "Danh sách hàng thành phần trống!" });
 
-            var compCodes = bomInput.Where(b => !string.IsNullOrWhiteSpace(b.ComponentCode)).Select(b => b.ComponentCode!.Trim()).ToList();
-            if (compCodes.Count > 0)
+            foreach (var cp in compProductMap.Values)
             {
-                var compProducts = await db.Products.Where(x => compCodes.Contains(x.Code)).ToListAsync();
-                foreach (var cp in compProducts)
-                {
-                    if (cp.ProductType == "COMBO")
-                        return BadRequest(new { errorCode = "Mst_Product_Create_InvalidCOMBO", error = $"Loại sản phẩm là combo thì hàng thành phần không chứa combo {cp.Name}!" });
-                    if (cp.FlagSerial == "1" || cp.FlagLot == "1")
-                        return BadRequest(new { errorCode = "Mst_Product_Create_Invalid_Prd_BOM_FlagSerialOrFlagLot", error = $"Hàng thành phần \"{cp.Code}\" quản lý Serial/LOT không được nằm trong COMBO!" });
-                }
+                if (cp.ProductType == "COMBO")
+                    return BadRequest(new { errorCode = "Mst_Product_Create_InvalidCOMBO", error = $"Loại sản phẩm là combo thì hàng thành phần không chứa combo {cp.Name}!" });
+                if (cp.FlagSerial == "1" || cp.FlagLot == "1")
+                    return BadRequest(new { errorCode = "Mst_Product_Create_Invalid_Prd_BOM_FlagSerialOrFlagLot", error = $"Hàng thành phần \"{cp.Code}\" quản lý Serial/LOT không được nằm trong COMBO!" });
             }
         }
 
@@ -298,12 +300,25 @@ public class ApiV1Controller(IProductService svc, AppDbContext db, ICache cache,
             LuBy = r.LuBy ?? User?.Identity?.Name ?? "system"
         };
         var attrs = (r.Attributes ?? []).Select(a => new ProductAttribute { Name = a.Name, Value = a.Value }).ToList();
-        var bom = bomInput.Select(b => new BomLine
+        var bom = bomInput.Select(b =>
         {
-            ComponentCode = b.ComponentCode ?? "",
-            ComponentName = string.IsNullOrWhiteSpace(b.ComponentName) ? (b.ComponentCode ?? "") : b.ComponentName,
-            Quantity = b.Quantity <= 0 ? 1 : b.Quantity,
-            Uom = string.IsNullOrWhiteSpace(b.Uom) ? "cái" : b.Uom!
+            var cCode = (b.ComponentCode ?? "").Trim();
+            compProductMap.TryGetValue(cCode, out var cp);
+            return new BomLine
+            {
+                ProductCodeParent = codeCandidate,
+                OrgIdParent = b.OrgIdParent,
+                ComponentCode = cCode,
+                ComponentCodeUser = string.IsNullOrWhiteSpace(b.ComponentCodeUser) ? (cp?.ProductCodeUser ?? cCode) : b.ComponentCodeUser.Trim(),
+                ComponentName = string.IsNullOrWhiteSpace(b.ComponentName) ? (cp?.Name ?? cCode) : b.ComponentName.Trim(),
+                Quantity = b.Quantity <= 0 ? 1 : b.Quantity,
+                Uom = string.IsNullOrWhiteSpace(b.Uom) ? (cp?.Uom ?? "cái") : b.Uom!.Trim(),
+                UpBuy = b.UpBuy ?? cp?.CostPrice ?? 0,
+                UpSell = b.UpSell ?? cp?.SalePrice ?? 0,
+                FlagActive = "1",
+                LogLUDTimeUtc = DateTime.UtcNow,
+                LogLUBy = r.LuBy ?? User?.Identity?.Name ?? "system"
+            };
         }).ToList();
         var units = validUnits?.Select(u => new ProductUnit
         {
@@ -683,7 +698,7 @@ public class ApiV1Controller(IProductService svc, AppDbContext db, ICache cache,
             db.Customers.Add(entity);
         }
 
-        ApplyCustomer(entity, r, code, custType);
+        ApplyCustomer(entity, r, code, custType, r.Id > 0);
         await db.SaveChangesAsync();
         return Ok(new { id = entity.Id, customer = ToCustomerDto(entity) });
     }
@@ -753,72 +768,81 @@ public class ApiV1Controller(IProductService svc, AppDbContext db, ICache cache,
         return rows;
     }
 
-    private static void ApplyCustomer(Customer c, CustomerReq r, string code, string custType)
+    private static void ApplyCustomer(Customer c, CustomerReq r, string code, string custType, bool isUpdate = false)
     {
+        var oldCustomerName = c.CustomerName;
+        var oldContactName = c.ContactName;
+        var oldCustomerAddress = c.CustomerAddress;
+        var oldContactEmail = c.ContactEmail;
+
         c.CustomerCode = code;
         if (!string.IsNullOrWhiteSpace(r.CustomerCodeSys)) c.CustomerCodeSys = r.CustomerCodeSys.Trim();
-        c.CustomerType = custType;
-        c.CustomerGrpCode = r.CustomerGrpCode;
-        c.CustomerGrpName = r.CustomerGrpName;
-        c.CustomerSourceCode = r.CustomerSourceCode;
-        c.CustomerSourceName = r.CustomerSourceName;
+        if (!isUpdate || r.CustomerType != null) c.CustomerType = custType;
+        if (!isUpdate || r.CustomerGrpCode != null) c.CustomerGrpCode = r.CustomerGrpCode;
+        if (!isUpdate || r.CustomerGrpName != null) c.CustomerGrpName = r.CustomerGrpName;
+        if (!isUpdate || r.CustomerSourceCode != null) c.CustomerSourceCode = r.CustomerSourceCode;
+        if (!isUpdate || r.CustomerSourceName != null) c.CustomerSourceName = r.CustomerSourceName;
         c.CustomerName = r.CustomerName.Trim();
-        c.CustomerNameEn = string.IsNullOrWhiteSpace(r.CustomerNameEn) ? c.CustomerName : r.CustomerNameEn.Trim();
-        c.CustomerGender = string.IsNullOrWhiteSpace(r.CustomerGender) ? "MALE" : r.CustomerGender.Trim();
-        c.NetworkNntFullName = r.NetworkNntFullName;
-        c.CustomerPhoneNo = r.CustomerPhoneNo?.Trim();
-        c.CustomerMobilePhone = r.CustomerMobilePhone?.Trim();
-        c.CustomerEmail = r.CustomerEmail?.Trim();
-        c.CustomerAddress = r.CustomerAddress?.Trim();
-        c.ProvinceCode = r.ProvinceCode;
-        c.ProvinceName = r.ProvinceName;
-        c.DistrictCode = r.DistrictCode;
-        c.DistrictName = r.DistrictName;
-        c.WardCode = r.WardCode;
-        c.WardName = r.WardName;
-        c.AreaCode = r.AreaCode;
-        c.AreaName = r.AreaName;
-        c.CustomerAvatarName = r.CustomerAvatarName;
-        c.CustomerAvatarPath = r.CustomerAvatarPath;
+        if (!isUpdate || r.CustomerNameEn != null) c.CustomerNameEn = string.IsNullOrWhiteSpace(r.CustomerNameEn) ? c.CustomerName : r.CustomerNameEn.Trim();
+        if (!isUpdate || r.CustomerGender != null) c.CustomerGender = string.IsNullOrWhiteSpace(r.CustomerGender) ? "MALE" : r.CustomerGender.Trim();
+        if (!isUpdate || r.NetworkNntFullName != null) c.NetworkNntFullName = r.NetworkNntFullName;
+        if (!isUpdate || r.CustomerPhoneNo != null) c.CustomerPhoneNo = r.CustomerPhoneNo?.Trim();
+        if (!isUpdate || r.CustomerMobilePhone != null) c.CustomerMobilePhone = r.CustomerMobilePhone?.Trim();
+        if (!isUpdate || r.CustomerEmail != null) c.CustomerEmail = r.CustomerEmail?.Trim();
+        if (!isUpdate || r.CustomerAddress != null) c.CustomerAddress = r.CustomerAddress?.Trim();
+        if (!isUpdate || r.ProvinceCode != null) c.ProvinceCode = r.ProvinceCode;
+        if (!isUpdate || r.ProvinceName != null) c.ProvinceName = r.ProvinceName;
+        if (!isUpdate || r.DistrictCode != null) c.DistrictCode = r.DistrictCode;
+        if (!isUpdate || r.DistrictName != null) c.DistrictName = r.DistrictName;
+        if (!isUpdate || r.WardCode != null) c.WardCode = r.WardCode;
+        if (!isUpdate || r.WardName != null) c.WardName = r.WardName;
+        if (!isUpdate || r.AreaCode != null) c.AreaCode = r.AreaCode;
+        if (!isUpdate || r.AreaName != null) c.AreaName = r.AreaName;
+        if (!isUpdate || r.CustomerAvatarName != null) c.CustomerAvatarName = r.CustomerAvatarName;
+        if (!isUpdate || r.CustomerAvatarPath != null) c.CustomerAvatarPath = r.CustomerAvatarPath;
         if (r.CustomerAvatarSpec != null) c.CustomerAvatarSpec = r.CustomerAvatarSpec;
-        c.FlagCustomerAvatarPath = r.FlagCustomerAvatarPath == "1" ? "1" : "0";
-        c.CustomerDateOfBirth = r.CustomerDateOfBirth;
-        c.GovIdType = r.GovIdType;
-        c.GovIdTypeName = r.GovIdTypeName;
-        c.GovIdCardNo = r.GovIdCardNo?.Trim();
-        c.GovIdCardDate = r.GovIdCardDate;
-        c.GovIdCardPlace = r.GovIdCardPlace;
-        c.TaxCode = r.TaxCode?.Trim();
-        c.BankCode = string.IsNullOrWhiteSpace(r.BankCode) ? r.BankName : r.BankCode;
-        c.BankName = r.BankName;
-        c.BankAccountNo = r.BankAccountNo?.Trim();
-        c.RepresentName = r.RepresentName;
-        c.RepresentPosition = r.RepresentPosition;
-        c.UserCodeOwner = r.UserCodeOwner;
-        c.ContactName = r.ContactName;
-        c.ContactPhone = r.ContactPhone?.Trim();
-        c.ContactEmail = r.ContactEmail?.Trim();
-        c.Fax = r.Fax?.Trim();
-        c.Facebook = r.Facebook?.Trim();
-        c.InvoiceCustomerName = r.InvoiceCustomerName?.Trim();
-        c.InvoiceOrgName = r.InvoiceOrgName?.Trim();
-        c.InvoiceCustomerAddress = r.InvoiceCustomerAddress?.Trim();
-        c.InvoiceEmailSend = r.InvoiceEmailSend?.Trim();
+        if (!isUpdate || r.FlagCustomerAvatarPath != null) c.FlagCustomerAvatarPath = r.FlagCustomerAvatarPath == "1" ? "1" : "0";
+        if (!isUpdate || r.CustomerDateOfBirth != null) c.CustomerDateOfBirth = r.CustomerDateOfBirth;
+        if (!isUpdate || r.GovIdType != null) c.GovIdType = r.GovIdType;
+        if (!isUpdate || r.GovIdTypeName != null) c.GovIdTypeName = r.GovIdTypeName;
+        if (!isUpdate || r.GovIdCardNo != null) c.GovIdCardNo = r.GovIdCardNo?.Trim();
+        if (!isUpdate || r.GovIdCardDate != null) c.GovIdCardDate = r.GovIdCardDate;
+        if (!isUpdate || r.GovIdCardPlace != null) c.GovIdCardPlace = r.GovIdCardPlace;
+        if (!isUpdate || r.TaxCode != null) c.TaxCode = r.TaxCode?.Trim();
+        if (!isUpdate || r.BankCode != null || r.BankName != null) c.BankCode = string.IsNullOrWhiteSpace(r.BankCode) ? (r.BankName ?? c.BankCode) : r.BankCode;
+        if (!isUpdate || r.BankName != null) c.BankName = r.BankName;
+        if (!isUpdate || r.BankAccountNo != null) c.BankAccountNo = r.BankAccountNo?.Trim();
+        if (!isUpdate || r.RepresentName != null) c.RepresentName = r.RepresentName;
+        if (!isUpdate || r.RepresentPosition != null) c.RepresentPosition = r.RepresentPosition;
+        if (!isUpdate || r.UserCodeOwner != null) c.UserCodeOwner = r.UserCodeOwner;
+        if (!isUpdate || r.ContactName != null) c.ContactName = r.ContactName;
+        if (!isUpdate || r.ContactPhone != null) c.ContactPhone = r.ContactPhone?.Trim();
+        if (!isUpdate || r.ContactEmail != null) c.ContactEmail = r.ContactEmail?.Trim();
+        if (!isUpdate || r.Fax != null) c.Fax = r.Fax?.Trim();
+        if (!isUpdate || r.Facebook != null) c.Facebook = r.Facebook?.Trim();
+        if (!isUpdate || r.InvoiceCustomerName != null) c.InvoiceCustomerName = r.InvoiceCustomerName?.Trim();
+        else if (string.Equals(c.InvoiceCustomerName, oldContactName, StringComparison.Ordinal)) c.InvoiceCustomerName = null;
+        if (!isUpdate || r.InvoiceOrgName != null) c.InvoiceOrgName = r.InvoiceOrgName?.Trim();
+        else if (string.Equals(c.InvoiceOrgName, oldCustomerName, StringComparison.Ordinal)) c.InvoiceOrgName = null;
+        if (!isUpdate || r.InvoiceCustomerAddress != null) c.InvoiceCustomerAddress = r.InvoiceCustomerAddress?.Trim();
+        else if (string.Equals(c.InvoiceCustomerAddress, oldCustomerAddress, StringComparison.Ordinal)) c.InvoiceCustomerAddress = null;
+        if (!isUpdate || r.InvoiceEmailSend != null) c.InvoiceEmailSend = r.InvoiceEmailSend?.Trim();
+        else if (string.Equals(c.InvoiceEmailSend, oldContactEmail, StringComparison.Ordinal)) c.InvoiceEmailSend = null;
         // Audit #1: chuẩn auto-fill hóa đơn theo Mst_Customer.js:171-193
         ProductCenterBiz.ApplyInvoiceAutoFill(c);
-        c.Mst = string.IsNullOrWhiteSpace(r.Mst) ? r.TaxCode?.Trim() : r.Mst.Trim();
-        c.FlagDealer = r.FlagDealer == "1" ? "1" : "0";
-        c.FlagSupplier = r.FlagSupplier == "1" ? "1" : "0";
-        c.FlagShipper = r.FlagShipper == "1" ? "1" : "0";
-        c.FlagEndUser = r.FlagEndUser == "0" ? "0" : "1";
-        c.FlagBank = r.FlagBank == "1" ? "1" : "0";
-        c.FlagInsurrance = r.FlagInsurrance == "1" ? "1" : "0";
-        c.FlagActive = r.FlagActive == "0" ? "0" : "1";
+        if (!isUpdate || r.Mst != null || r.TaxCode != null) c.Mst = string.IsNullOrWhiteSpace(r.Mst) ? (r.TaxCode?.Trim() ?? c.Mst) : r.Mst.Trim();
+        if (!isUpdate || r.FlagDealer != null) c.FlagDealer = r.FlagDealer == "1" ? "1" : "0";
+        if (!isUpdate || r.FlagSupplier != null) c.FlagSupplier = r.FlagSupplier == "1" ? "1" : "0";
+        if (!isUpdate || r.FlagShipper != null) c.FlagShipper = r.FlagShipper == "1" ? "1" : "0";
+        if (!isUpdate || r.FlagEndUser != null) c.FlagEndUser = r.FlagEndUser == "0" ? "0" : "1";
+        if (!isUpdate || r.FlagBank != null) c.FlagBank = r.FlagBank == "1" ? "1" : "0";
+        if (!isUpdate || r.FlagInsurrance != null) c.FlagInsurrance = r.FlagInsurrance == "1" ? "1" : "0";
+        if (!isUpdate || r.FlagActive != null) c.FlagActive = r.FlagActive == "0" ? "0" : "1";
         // Audit #2: bảo toàn ListOfCustDynamicFieldValue khi client không gửi trường này
         if (r.ListOfCustDynamicFieldValue != null) c.ListOfCustDynamicFieldValue = r.ListOfCustDynamicFieldValue;
-        c.Remark = r.Remark;
-        c.Gln = r.Gln;
-        c.Coordinates = r.Coordinates;
+        if (!isUpdate || r.Remark != null) c.Remark = r.Remark;
+        if (!isUpdate || r.Gln != null) c.Gln = r.Gln;
+        if (!isUpdate || r.Coordinates != null) c.Coordinates = r.Coordinates;
         if (r.DTimeUsed.HasValue) c.DTimeUsed = r.DTimeUsed;
         if (!string.IsNullOrWhiteSpace(r.CreateBy) && string.IsNullOrWhiteSpace(c.CreateBy)) c.CreateBy = r.CreateBy;
         if (!string.IsNullOrWhiteSpace(r.LuBy)) c.LuBy = r.LuBy;
@@ -934,7 +958,24 @@ public class ApiV1Controller(IProductService svc, AppDbContext db, ICache cache,
         p.LuBy,
         p.UpdatedAt,
         attributes = p.Attributes.Select(a => new { a.Name, a.Value }),
-        bom = p.Bom.Select(b => new { b.ComponentCode, b.ComponentName, b.Quantity, b.Uom }),
+        bom = p.Bom.Select(b => new
+        {
+            b.Id,
+            b.ComponentCode,
+            componentCodeUser = b.ComponentCodeUser ?? b.ComponentCode,
+            b.ComponentName,
+            b.Quantity,
+            b.Uom,
+            b.UpBuy,
+            b.UpSell,
+            amountBuy = Math.Round(b.Quantity * b.UpBuy, 2, MidpointRounding.AwayFromZero),
+            amountSell = Math.Round(b.Quantity * b.UpSell, 2, MidpointRounding.AwayFromZero),
+            b.ProductCodeParent,
+            b.OrgIdParent,
+            b.FlagActive,
+            b.LogLUDTimeUtc,
+            b.LogLUBy
+        }),
         units = p.Units.Select(u => new { u.Id, u.UnitCode, u.ValConvert, u.UpBuy, u.UpSell, u.FlagSell, u.FlagBuy, u.ProductLevelSys })
     };
 
@@ -1019,7 +1060,17 @@ public record ByGroupDto(string Group, int Count);
 public class IdListReq { public List<int> Ids { get; set; } = []; }
 public class GroupReq { public string Name { get; set; } = ""; public string? Code { get; set; } }
 public class AttrReq { public string Name { get; set; } = ""; public string? Value { get; set; } }
-public class BomReq { public string? ComponentCode { get; set; } public string ComponentName { get; set; } = ""; public decimal Quantity { get; set; } = 1; public string? Uom { get; set; } }
+public class BomReq
+{
+    public string? ComponentCode { get; set; }
+    public string? ComponentCodeUser { get; set; }
+    public string ComponentName { get; set; } = "";
+    public decimal Quantity { get; set; } = 1;
+    public string? Uom { get; set; }
+    public decimal? UpBuy { get; set; }
+    public decimal? UpSell { get; set; }
+    public string? OrgIdParent { get; set; }
+}
 public class ProductUnitReq
 {
     public string UnitCode { get; set; } = "";

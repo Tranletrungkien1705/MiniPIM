@@ -1,0 +1,152 @@
+@model MiniPIM.Models.Product
+@{
+    ViewData["Title"] = $"Thông tin khác sản phẩm — {Model.ProductCodeUser ?? Model.Code}";
+    var allProducts = ViewBag.AllProducts as List<MiniPIM.Models.Product> ?? [];
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h1 class="h4 fw-bold mb-1">Thông tin khác &amp; mô tả chi tiết hàng hóa <small class="text-muted fw-normal fs-6">(port 1:1 ProductOtherInformation.cshtml — Mst_Product)</small></h1>
+        <div class="text-muted small">Nguồn: <code>ProductCenter.Web/Views/Mst_Product/ProductOtherInformation.cshtml</code> · Bảng: <code>Mst_Product</code> (11 cột thông tin khác + 3 tab mô tả, partial update an toàn không wipe cột giá/tồn/BOM)</div>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="/Mst_Product/BindDataMst_Product" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> DS Hàng hóa</a>
+        @if (Model.Id > 0)
+        {
+            <a href="/Mst_Product/ProductInformation_Update/@Model.Id" class="btn btn-outline-primary btn-sm"><i class="bi bi-pencil-square"></i> Sửa đầy đủ</a>
+        }
+        <button type="button" class="btn btn-primary btn-sm" onclick="saveOtherInfo()"><i class="bi bi-save"></i> Lưu thông tin khác</button>
+    </div>
+</div>
+
+<div id="alertBox"></div>
+
+<!-- Bộ chọn sản phẩm -->
+<div class="card p-3 mb-3">
+    <div class="row g-2 align-items-center">
+        <div class="col-md-6">
+            <label class="form-label small fw-semibold mb-1">Chọn hàng hóa (Mst_Product)</label>
+            <select id="ProductSelector" class="form-select form-select-sm" onchange="if(this.value) location.href='/Mst_Product/ProductOtherInformation/' + this.value">
+                @foreach (var p in allProducts)
+                {
+                    <option value="@p.Id" selected="@(p.Id == Model.Id)">@(p.ProductCodeUser ?? p.Code) — @p.Name (@p.ProductType)</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-6 small text-muted pt-3">
+            Mã hệ thống: <code>@Model.Code</code> · Nhóm: <strong>@(Model.Group?.Name ?? "—")</strong> · Giá bán: <strong>@Model.SalePrice.ToString("N0")</strong>
+        </div>
+    </div>
+</div>
+
+<input type="hidden" id="ProductId" value="@Model.Id" />
+
+<!-- 8 trường đầu + 2 cờ Serial/LOT (ProductOtherInformation.cshtml:12-120) -->
+<div class="card p-3 mb-3">
+    <div class="row g-3">
+        <div class="col-md-4">
+            <div class="mb-2">
+                <label class="form-label small fw-semibold mb-1">Tên tiếng Anh (ProductNameEN)</label>
+                <input type="text" id="ProductNameEN" name="ProductNameEN" class="form-control form-control-sm" value="@Model.ProductNameEn" />
+            </div>
+            <div class="mb-2">
+                <label class="form-label small fw-semibold mb-1">Tiêu chuẩn (ProductStd)</label>
+                <input type="text" id="ProductStd" name="ProductStd" class="form-control form-control-sm" value="@Model.ProductStd" />
+            </div>
+            <div class="pt-1">
+                <div class="form-check form-check-inline">
+                    <input class="form-check-input" type="checkbox" id="FlagSerial" name="FlagSerial" checked="@(Model.FlagSerial == "1")" onchange="checkBoxFlagSerial()" />
+                    <label class="form-check-label small" for="FlagSerial">Quản lý Serial (FlagSerial)</label>
+                </div>
+                <div class="form-check form-check-inline">
+                    <input class="form-check-input" type="checkbox" id="FlagLot" name="FlagLot" checked="@(Model.FlagLot == "1")" onchange="checkBoxFlagLot()" />
+                    <label class="form-check-label small" for="FlagLot">Quản lý LOT (FlagLot)</label>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="mb-2">
+                <label class="form-label small fw-semibold mb-1">Xuất xứ (ProductOrigin)</label>
+                <input type="text" id="ProductOrigin" name="ProductOrigin" class="form-control form-control-sm" value="@Model.ProductOrigin" />
+            </div>
+            <div class="mb-2">
+                <label class="form-label small fw-semibold mb-1">Hạn sử dụng (ProductExpiry)</label>
+                <input type="text" id="ProductExpiry" name="ProductExpiry" class="form-control form-control-sm" value="@Model.ProductExpiry" />
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="mb-2">
+                <label class="form-label small fw-semibold mb-1">Quy cách (ProductQuyCach)</label>
+                <input type="text" id="ProductQuyCach" name="ProductQuyCach" class="form-control form-control-sm" value="@Model.ProductQuyCach" />
+            </div>
+            <div class="mb-2">
+                <label class="form-label small fw-semibold mb-1">Link quy trình SX (ProductMnfUrl)</label>
+                <input type="text" id="ProductMnfUrl" name="ProductMnfUrl" class="form-control form-control-sm" value="@Model.ProductMnfUrl" />
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 3 Tabs mô tả chi tiết (ProductOtherInformation.cshtml:122-171) -->
+<div class="card p-3">
+    <ul class="nav nav-tabs mb-3" role="tablist">
+        <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabHome" type="button">Chi tiết sản phẩm (ProductIntro)</button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabGuide" type="button">Hướng dẫn sử dụng (ProductUserGuide)</button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabDrawing" type="button">Bản vẽ (ProductDrawing)</button></li>
+    </ul>
+    <div class="tab-content">
+        <div class="tab-pane fade show active" id="tabHome">
+            <textarea id="ProductIntro" name="ProductIntro" class="form-control form-control-sm" rows="5">@Model.ProductIntro</textarea>
+        </div>
+        <div class="tab-pane fade" id="tabGuide">
+            <textarea id="ProductUserGuide" name="ProductUserGuide" class="form-control form-control-sm" rows="5">@Model.ProductUserGuide</textarea>
+        </div>
+        <div class="tab-pane fade" id="tabDrawing">
+            <textarea id="ProductDrawing" name="ProductDrawing" class="form-control form-control-sm" rows="5">@Model.ProductDrawing</textarea>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+function checkBoxFlagSerial() {
+    if (document.getElementById('FlagSerial').checked) {
+        document.getElementById('FlagLot').checked = false;
+    }
+}
+function checkBoxFlagLot() {
+    if (document.getElementById('FlagLot').checked) {
+        document.getElementById('FlagSerial').checked = false;
+    }
+}
+
+async function saveOtherInfo() {
+    const id = document.getElementById('ProductId').value;
+    const payload = {
+        productNameEn: document.getElementById('ProductNameEN').value,
+        productStd: document.getElementById('ProductStd').value,
+        flagSerial: document.getElementById('FlagSerial').checked ? '1' : '0',
+        flagLot: document.getElementById('FlagLot').checked ? '1' : '0',
+        productOrigin: document.getElementById('ProductOrigin').value,
+        productExpiry: document.getElementById('ProductExpiry').value,
+        productQuyCach: document.getElementById('ProductQuyCach').value,
+        productMnfUrl: document.getElementById('ProductMnfUrl').value,
+        productIntro: document.getElementById('ProductIntro').value,
+        productUserGuide: document.getElementById('ProductUserGuide').value,
+        productDrawing: document.getElementById('ProductDrawing').value
+    };
+    const r = await fetch(`/api/v1/products/${id}/other-info`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    });
+    const res = await r.json();
+    const box = document.getElementById('alertBox');
+    if (!r.ok) {
+        box.innerHTML = `<div class="alert alert-danger py-2"><strong>${res.errorCode || 'Lỗi'}</strong>: ${res.error || 'Cập nhật thất bại'}</div>`;
+        return;
+    }
+    box.innerHTML = `<div class="alert alert-success py-2">${res.message}</div>`;
+}
+</script>
+}

@@ -108,8 +108,12 @@
                             <td>@f.Title</td>
                             <td class="small">DT:@f.DataType / CT:@f.ControlType</td>
                             <td class="text-center">
-                                <button type="button" class="btn btn-sm btn-outline-secondary py-0" onclick="openEditDynamicField('@f.Code', '@f.Title', @f.ControlType, @f.DataType)"><i class="bi bi-pencil"></i></button>
-                                <button type="button" class="btn btn-sm btn-outline-danger py-0" onclick="deleteDynField('@f.Code')"><i class="bi bi-trash"></i></button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary py-0"
+                                        data-code="@f.Code" data-title="@f.Title" data-ct="@f.ControlType" data-dt="@f.DataType"
+                                        onclick="openEditDynamicField(this.dataset.code, this.dataset.title, Number(this.dataset.ct), Number(this.dataset.dt))"><i class="bi bi-pencil"></i></button>
+                                <button type="button" class="btn btn-sm btn-outline-danger py-0"
+                                        data-code="@f.Code"
+                                        onclick="deleteDynField(this.dataset.code)"><i class="bi bi-trash"></i></button>
                             </td>
                         </tr>
                     }

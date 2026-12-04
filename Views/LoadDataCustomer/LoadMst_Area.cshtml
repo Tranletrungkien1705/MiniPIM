@@ -100,8 +100,14 @@
                             }
                         </td>
                         <td class="text-center text-nowrap">
-                            <button type="button" class="btn btn-sm btn-outline-primary py-0" onclick="editArea('@item.Area.AreaCode', '@item.Area.AreaName', '@item.Area.AreaCodeParent', '@(item.Area.AreaDesc ?? "")', '@item.Area.FlagActive')" title="Sửa"><i class="bi bi-pencil"></i></button>
-                            <button type="button" class="btn btn-sm btn-outline-danger py-0" onclick="deleteArea('@item.Area.AreaCode')" title="Xóa"><i class="bi bi-trash"></i></button>
+                            <button type="button" class="btn btn-sm btn-outline-primary py-0"
+                                    data-code="@item.Area.AreaCode" data-name="@item.Area.AreaName"
+                                    data-parent="@item.Area.AreaCodeParent" data-desc="@(item.Area.AreaDesc ?? "")"
+                                    data-active="@item.Area.FlagActive"
+                                    onclick="editArea(this.dataset.code, this.dataset.name, this.dataset.parent, this.dataset.desc, this.dataset.active)" title="Sửa"><i class="bi bi-pencil"></i></button>
+                            <button type="button" class="btn btn-sm btn-outline-danger py-0"
+                                    data-code="@item.Area.AreaCode"
+                                    onclick="deleteArea(this.dataset.code)" title="Xóa"><i class="bi bi-trash"></i></button>
                         </td>
                     </tr>
                 }

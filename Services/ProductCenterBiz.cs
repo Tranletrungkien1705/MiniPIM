@@ -129,4 +129,29 @@ public static class ProductCenterBiz
         if (string.IsNullOrEmpty(s) || s.Length <= maxLen) return s ?? "";
         return s[..maxLen] + "...";
     }
+
+    private static readonly System.Text.RegularExpressions.Regex SafeCodeRx =
+        new(@"^[a-zA-Z0-9\-_]+$", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>Port 1:1 CommonUtils.js:202 (checkCharSpecial) — mã không chứa ký tự đặc biệt ngoài [a-zA-Z0-9-_].</summary>
+    public static bool IsValidCodeNoSpecialChars(string? code)
+        => !string.IsNullOrWhiteSpace(code) && SafeCodeRx.IsMatch(code.Trim());
+
+    /// <summary>Port 1:1 công thức thành tiền BOM ở ProductIngredient.cshtml:95-96 (UpAmount).</summary>
+    public static (decimal amountBuy, decimal amountSell) ComputeBomAmounts(decimal qty, decimal upBuy, decimal upSell)
+        => (Math.Round(qty * upBuy, 2, MidpointRounding.AwayFromZero),
+            Math.Round(qty * upSell, 2, MidpointRounding.AwayFromZero));
+
+    /// <summary>Tính tổng tiền mua và tổng tiền bán toàn bảng BOM (ProductIngredient.cshtml).</summary>
+    public static (decimal totalBuyAmount, decimal totalSellAmount) ComputeBomTotals(IEnumerable<BomLine> lines)
+    {
+        decimal buy = 0, sell = 0;
+        foreach (var l in lines)
+        {
+            var (ab, asell) = ComputeBomAmounts(l.Quantity, l.UpBuy, l.UpSell);
+            buy += ab;
+            sell += asell;
+        }
+        return (buy, sell);
+    }
 }

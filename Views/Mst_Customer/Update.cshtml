@@ -1,0 +1,541 @@
+@using System.Text.Json
+@model MiniPIM.Models.Customer
+@{
+    ViewData["Title"] = $"Cập nhật khách hàng — {Model.CustomerCode}";
+    var customerTypes = ViewBag.CustomerTypes as (string Code, string Name)[] ?? [];
+    var customerGroups = ViewBag.CustomerGroups as (string Code, string Name)[] ?? [];
+    var customerSources = ViewBag.CustomerSources as (string Code, string Name)[] ?? [];
+    var provinces = ViewBag.Provinces as (string Code, string Name)[] ?? [];
+    var districts = ViewBag.Districts as (string Code, string ProvinceCode, string Name)[] ?? [];
+    var wards = ViewBag.Wards as (string Code, string DistrictCode, string Name)[] ?? [];
+    var areas = ViewBag.Areas as (string Code, string Name)[] ?? [];
+    var govIdTypes = ViewBag.GovIdTypes as (string Code, string Name)[] ?? [];
+    var dynFields = ViewBag.DynamicFields as List<MiniPIM.Models.CustomerDynamicField> ?? [];
+    var allCustomers = ViewBag.AllCustomers as List<MiniPIM.Models.Customer> ?? [];
+    var selectedGrps = (Model.CustomerGrpCode ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    var custDynDict = new Dictionary<string, string>();
+    if (!string.IsNullOrWhiteSpace(Model.ListOfCustDynamicFieldValue))
+    {
+        try { custDynDict = JsonSerializer.Deserialize<Dictionary<string, string>>(Model.ListOfCustDynamicFieldValue) ?? []; } catch { }
+    }
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h1 class="h4 fw-bold mb-1">Cập nhật khách hàng <small class="text-muted fw-normal fs-6">(port 1:1 Update.cshtml — Mst_Customer)</small></h1>
+        <div class="text-muted small">Nguồn: <code>ProductCenter.Web/Views/Mst_Customer/Update.cshtml</code> · Bảng: <code>Mst_Customer</code> (chế độ View → Update mở khóa form, bảo toàn toàn bộ cột khi cập nhật)</div>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="/Mst_Customer/BindDataMst_Customer" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Danh sách KH</a>
+        <div id="div-edit">
+            <button type="button" class="btn btn-outline-primary btn-sm" onclick="Update()"><i class="bi bi-pencil-square"></i> Chỉnh sửa (Update)</button>
+        </div>
+        <div id="div-update" class="d-none">
+            <button type="button" class="btn btn-primary btn-sm" onclick="CheckData(0)"><i class="bi bi-save"></i> Lưu cập nhật</button>
+        </div>
+        <div id="div-update-save" class="d-none">
+            <button type="button" class="btn btn-outline-primary btn-sm" onclick="CheckData(1)"><i class="bi bi-plus-square"></i> Lưu &amp; tạo mới</button>
+        </div>
+    </div>
+</div>
+
+<div id="alertBox"></div>
+
+<!-- Bộ chọn khách hàng cần xem / sửa -->
+<div class="card p-3 mb-3">
+    <div class="row g-2 align-items-center">
+        <div class="col-md-6">
+            <label class="form-label small fw-semibold mb-1">Chọn khách hàng (Mst_Customer)</label>
+            <select id="CustomerSelector" class="form-select form-select-sm" onchange="if(this.value) location.href='/Mst_Customer/Update/' + this.value">
+                @foreach (var c in allCustomers)
+                {
+                    <option value="@c.Id" selected="@(c.Id == Model.Id)">@c.CustomerCode — @c.CustomerName (@c.CustomerType)</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-6 small text-muted pt-3">
+            Mã hệ thống: <code>@Model.CustomerCodeSys</code> · Trạng thái: <span class="badge @(Model.FlagActive == "1" ? "bg-success" : "bg-secondary")">@(Model.FlagActive == "1" ? "Hoạt động" : "Ngừng")</span>
+        </div>
+    </div>
+</div>
+
+<form id="manageForm" onsubmit="event.preventDefault(); CheckData(0);">
+    <input type="hidden" id="CustomerId" value="@Model.Id" />
+    <input type="hidden" id="CustomerCodeSys" value="@Model.CustomerCodeSys" />
+
+    <ul class="nav nav-tabs mb-3" role="tablist">
+        <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#MainInformation" type="button">Main information</button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#AdditionalInformation" type="button">Additional information</button></li>
+    </ul>
+
+    <div class="tab-content" id="updateFieldsRoot">
+        <!-- TAB 1: MAIN INFORMATION -->
+        <div class="tab-pane fade show active" id="MainInformation">
+            <div class="card p-3 mb-3">
+                <div class="row g-3">
+                    <div class="col-lg-2 text-center">
+                        <div class="border rounded-3 p-2 bg-light mb-2">
+                            <img id="avatarPreview" src="@(Model.CustomerAvatarPath ?? "")" alt="Avatar" class="img-fluid rounded-circle mb-1" style="width:96px;height:96px;object-fit:cover;display:@(string.IsNullOrWhiteSpace(Model.CustomerAvatarPath) ? "none" : "inline-block");" />
+                            <div id="avatarEmpty" class="text-muted py-3" style="display:@(string.IsNullOrWhiteSpace(Model.CustomerAvatarPath) ? "block" : "none");"><i class="bi bi-person-circle fs-1"></i></div>
+                        </div>
+                        <input type="text" id="CustomerAvatarPath" class="form-control form-control-sm mb-1 editable-field" value="@Model.CustomerAvatarPath" placeholder="URL ảnh" oninput="refreshAvatar()" disabled />
+                        <input type="text" id="CustomerAvatarName" class="form-control form-control-sm editable-field" value="@Model.CustomerAvatarName" placeholder="Tên tệp" disabled />
+                    </div>
+                    <div class="col-lg-10">
+                        <div class="row g-2">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold d-block">Loại khách hàng (CustomerType) <span class="text-danger">*</span></label>
+                                @foreach (var ct in customerTypes)
+                                {
+                                    <div class="form-check form-check-inline">
+                                        <input class="form-check-input editable-field" type="radio" name="ckb-customertype" id="ct_@ct.Code" value="@ct.Code" checked="@(ct.Code == Model.CustomerType)" onchange="toggleOrgInfo()" disabled />
+                                        <label class="form-check-label small" for="ct_@ct.Code">@ct.Name</label>
+                                    </div>
+                                }
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Chi nhánh tạo (Network_NNTFullName)</label>
+                                <input type="text" id="Network_NNTFullName" class="form-control form-control-sm editable-field" value="@Model.NetworkNntFullName" disabled />
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">Mã khách hàng (CustomerCode) <span class="text-danger">*</span></label>
+                                <input type="text" id="CustomerCode" class="form-control form-control-sm" value="@Model.CustomerCode" readonly />
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">Tên khách hàng (CustomerName) <span class="text-danger">*</span></label>
+                                <input type="text" id="CustomerName" class="form-control form-control-sm editable-field" value="@Model.CustomerName" required onblur="Blur_Element()" disabled />
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">Tên tiếng Anh (CustomerNameEN)</label>
+                                <input type="text" id="CustomerNameEN" class="form-control form-control-sm editable-field" value="@Model.CustomerNameEn" disabled />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold">Giới tính</label>
+                                <select id="CustomerGender" class="form-select form-select-sm editable-field" disabled>
+                                    <option value="MALE" selected="@(Model.CustomerGender == "MALE")">Nam (MALE)</option>
+                                    <option value="FEMALE" selected="@(Model.CustomerGender == "FEMALE")">Nữ (FEMALE)</option>
+                                    <option value="OTHER" selected="@(Model.CustomerGender == "OTHER")">Khác (OTHER)</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold">ĐT di động</label>
+                                <input type="text" id="CustomerMobilePhone" class="form-control form-control-sm editable-field" value="@Model.CustomerMobilePhone" disabled />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold">ĐT cố định</label>
+                                <input type="text" id="CustomerPhoneNo" class="form-control form-control-sm editable-field" value="@Model.CustomerPhoneNo" disabled />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold">Email khách hàng</label>
+                                <input type="email" id="CustomerEmail" class="form-control form-control-sm editable-field" value="@Model.CustomerEmail" disabled />
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">Nhóm KH (CustomerGrpCode)</label>
+                                <select id="CustomerGrpCode" class="form-select form-select-sm editable-field" multiple size="3" disabled>
+                                    @foreach (var g in customerGroups)
+                                    {
+                                        <option value="@g.Code" selected="@selectedGrps.Contains(g.Code)">@g.Name (@g.Code)</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">Nguồn khách (CustomerSourceCode)</label>
+                                <select id="CustomerSourceCode" class="form-select form-select-sm editable-field" disabled>
+                                    <option value="">-- Chọn --</option>
+                                    @foreach (var s in customerSources)
+                                    {
+                                        <option value="@s.Code" selected="@(s.Code == Model.CustomerSourceCode)">@s.Name</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">Khu vực (AreaCode)</label>
+                                <select id="AreaCode" class="form-select form-select-sm editable-field" disabled>
+                                    <option value="">-- Chọn --</option>
+                                    @foreach (var a in areas)
+                                    {
+                                        <option value="@a.Code" selected="@(a.Code == Model.AreaCode)">@a.Name</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold">Tỉnh/Thành</label>
+                                <select id="ProvinceCode" class="form-select form-select-sm editable-field" onchange="LoadMst_District(this.value)" disabled>
+                                    <option value="">-- Chọn --</option>
+                                    @foreach (var pr in provinces)
+                                    {
+                                        <option value="@pr.Code" selected="@(pr.Code == Model.ProvinceCode)">@pr.Name</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold">Quận/Huyện</label>
+                                <select id="DistrictCode" class="form-select form-select-sm editable-field" onchange="LoadMst_Ward(this.value)" disabled>
+                                    <option value="">-- Chọn --</option>
+                                    @foreach (var d in districts)
+                                    {
+                                        <option value="@d.Code" selected="@(d.Code == Model.DistrictCode)">@d.Name</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold">Phường/Xã</label>
+                                <select id="WardCode" class="form-select form-select-sm editable-field" disabled>
+                                    <option value="">-- Chọn --</option>
+                                    @foreach (var w in wards)
+                                    {
+                                        <option value="@w.Code" selected="@(w.Code == Model.WardCode)">@w.Name</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold">Địa chỉ</label>
+                                <input type="text" id="CustomerAddress" class="form-control form-control-sm editable-field" value="@Model.CustomerAddress" onblur="Blur_Element()" disabled />
+                            </div>
+                            <div class="col-md-9 pt-1">
+                                <label class="form-label small fw-semibold d-block">Vai trò khách hàng</label>
+                                <div class="form-check form-check-inline"><input class="form-check-input editable-field" type="checkbox" id="FlagDealer" checked="@(Model.FlagDealer == "1")" disabled /><label class="form-check-label small" for="FlagDealer">Đại lý</label></div>
+                                <div class="form-check form-check-inline"><input class="form-check-input editable-field" type="checkbox" id="FlagSupplier" checked="@(Model.FlagSupplier == "1")" disabled /><label class="form-check-label small" for="FlagSupplier">Nhà cung cấp</label></div>
+                                <div class="form-check form-check-inline"><input class="form-check-input editable-field" type="checkbox" id="FlagShipper" checked="@(Model.FlagShipper == "1")" disabled /><label class="form-check-label small" for="FlagShipper">Giao vận</label></div>
+                                <div class="form-check form-check-inline"><input class="form-check-input editable-field" type="checkbox" id="FlagEndUser" checked="@(Model.FlagEndUser == "1")" disabled /><label class="form-check-label small" for="FlagEndUser">Khách cuối</label></div>
+                                <div class="form-check form-check-inline"><input class="form-check-input editable-field" type="checkbox" id="FlagBank" checked="@(Model.FlagBank == "1")" disabled /><label class="form-check-label small" for="FlagBank">Ngân hàng</label></div>
+                                <div class="form-check form-check-inline"><input class="form-check-input editable-field" type="checkbox" id="FlagInsurrance" checked="@(Model.FlagInsurrance == "1")" disabled /><label class="form-check-label small" for="FlagInsurrance">Bảo hiểm</label></div>
+                            </div>
+                            <div class="col-md-3 pt-1">
+                                <label class="form-label small fw-semibold d-block">Trạng thái</label>
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input editable-field" type="checkbox" id="FlagActive" checked="@(Model.FlagActive == "1")" disabled />
+                                    <label class="form-check-label small" for="FlagActive">Hoạt động (FlagActive)</label>
+                                </div>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold">Ghi chú (Remark)</label>
+                                <textarea id="Remark" class="form-control form-control-sm editable-field" rows="2" disabled>@Model.Remark</textarea>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 2: ADDITIONAL INFORMATION -->
+        <div class="tab-pane fade" id="AdditionalInformation">
+            <div class="card p-3 mb-3">
+                <div class="row g-3">
+                    <div class="col-lg-4 @(Model.CustomerType == "TOCHUC" ? "" : "d-none")" id="thongtintochuc">
+                        <h6 class="fw-bold text-primary small">Thông tin tổ chức (#thongtintochuc)</h6>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold mb-1">Người đại diện (RepresentName)</label>
+                            <input type="text" id="RepresentName" class="form-control form-control-sm editable-field" value="@Model.RepresentName" disabled />
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold mb-1">Chức vụ (RepresentPosition)</label>
+                            <input type="text" id="RepresentPosition" class="form-control form-control-sm editable-field" value="@Model.RepresentPosition" disabled />
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold mb-1">Mã số thuế (TaxCode)</label>
+                            <input type="text" id="TaxCode" class="form-control form-control-sm editable-field" value="@Model.TaxCode" disabled />
+                        </div>
+                    </div>
+                    <div class="col-lg-4">
+                        <h6 class="fw-bold text-primary small">Giấy tờ &amp; Ngân hàng</h6>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold mb-1">Loại giấy tờ (GovIDType)</label>
+                            <select id="GovIDType" class="form-select form-select-sm editable-field" disabled>
+                                <option value="">-- Chọn --</option>
+                                @foreach (var g in govIdTypes)
+                                {
+                                    <option value="@g.Code" selected="@(g.Code == Model.GovIdType)">@g.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold mb-1">Số giấy tờ (GovIDCardNo)</label>
+                            <input type="text" id="GovIDCardNo" class="form-control form-control-sm editable-field" value="@Model.GovIdCardNo" disabled />
+                        </div>
+                        <div class="row g-2 mb-2">
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold mb-1">Ngày cấp</label>
+                                <input type="date" id="GovIDCardDate" class="form-control form-control-sm editable-field" value="@Model.GovIdCardDate" disabled />
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold mb-1">Nơi cấp</label>
+                                <input type="text" id="GovIDCardPlace" class="form-control form-control-sm editable-field" value="@Model.GovIdCardPlace" disabled />
+                            </div>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold mb-1">Tên ngân hàng (BankName)</label>
+                            <input type="text" id="BankName" class="form-control form-control-sm editable-field" value="@Model.BankName" disabled />
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold mb-1">Số tài khoản (BankAccountNo)</label>
+                            <input type="text" id="BankAccountNo" class="form-control form-control-sm editable-field" value="@Model.BankAccountNo" disabled />
+                        </div>
+                    </div>
+                    <div class="col-lg-4">
+                        <h6 class="fw-bold text-primary small">Liên hệ &amp; Ngày sinh</h6>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold mb-1">Người liên hệ (ContactName)</label>
+                            <input type="text" id="ContactName" class="form-control form-control-sm editable-field" value="@Model.ContactName" onblur="Blur_Element()" disabled />
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold mb-1">ĐT liên hệ (ContactPhone)</label>
+                            <input type="text" id="ContactPhone" class="form-control form-control-sm editable-field" value="@Model.ContactPhone" disabled />
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold mb-1">Email liên hệ (ContactEmail)</label>
+                            <input type="email" id="ContactEmail" class="form-control form-control-sm editable-field" value="@Model.ContactEmail" onblur="Blur_Element()" disabled />
+                        </div>
+                        <div class="row g-2 mb-2">
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold mb-1">Fax</label>
+                                <input type="text" id="Fax" class="form-control form-control-sm editable-field" value="@Model.Fax" disabled />
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label small fw-semibold mb-1">Ngày sinh</label>
+                                <input type="date" id="CustomerDateOfBirth" class="form-control form-control-sm editable-field" value="@Model.CustomerDateOfBirth" disabled />
+                            </div>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold mb-1">Facebook</label>
+                            <input type="text" id="Facebook" class="form-control form-control-sm editable-field" value="@Model.Facebook" disabled />
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card p-3 mb-3">
+                <h6 class="fw-bold text-primary small mb-2">Thông tin xuất hóa đơn (Invoice)</h6>
+                <div class="row g-2">
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold mb-1">Người mua hàng (InvoiceCustomerName)</label>
+                        <input type="text" id="InvoiceCustomerName" class="form-control form-control-sm editable-field" value="@Model.InvoiceCustomerName" disabled />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold mb-1">Tên đơn vị (InvoiceOrgName)</label>
+                        <input type="text" id="InvoiceOrgName" class="form-control form-control-sm editable-field" value="@Model.InvoiceOrgName" disabled />
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold mb-1">MST</label>
+                        <input type="text" id="MST" class="form-control form-control-sm editable-field" value="@Model.Mst" disabled />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold mb-1">Email nhận HĐ (InvoiceEmailSend)</label>
+                        <input type="email" id="InvoiceEmailSend" class="form-control form-control-sm editable-field" value="@Model.InvoiceEmailSend" disabled />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold mb-1">Địa chỉ nhận HĐ (InvoiceCustomerAddress)</label>
+                        <input type="text" id="InvoiceCustomerAddress" class="form-control form-control-sm editable-field" value="@Model.InvoiceCustomerAddress" disabled />
+                    </div>
+                </div>
+            </div>
+
+            <div class="card p-3">
+                <h6 class="fw-bold text-primary small mb-2">Trường thông tin bổ sung động (Customer_DynamicField)</h6>
+                <div class="row g-2">
+                    @foreach (var df in dynFields)
+                    {
+                        var val = custDynDict.TryGetValue(df.Code, out var v) ? v : df.DefaultValue;
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold mb-1">@df.Title (<code>@df.Code</code>)</label>
+                            <input type="text" class="form-control form-control-sm dyn-field-input editable-field" data-code="@df.Code" value="@val" disabled />
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</form>
+
+<!-- Modal trùng khách hàng (Customer_Check) -->
+<div class="modal fade" id="ShowPopupCustomerCheck" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-info-subtle"><h5 class="modal-title h6 fw-bold">Phát hiện khách hàng trùng</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body small" id="customerCheckMessage"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
+                <button type="button" class="btn btn-primary btn-sm" onclick="saveDataConfirmed()">Vẫn cập nhật</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+let pendingFlagRedirect = 0;
+
+function Update() {
+    document.querySelectorAll('.editable-field').forEach(el => { el.disabled = false; });
+    document.getElementById('div-edit').classList.add('d-none');
+    document.getElementById('div-update').classList.remove('d-none');
+    document.getElementById('div-update-save').classList.remove('d-none');
+}
+
+function refreshAvatar() {
+    const u = document.getElementById('CustomerAvatarPath').value.trim();
+    const img = document.getElementById('avatarPreview');
+    const emp = document.getElementById('avatarEmpty');
+    if (u) { img.src = u; img.style.display = 'inline-block'; emp.style.display = 'none'; }
+    else { img.style.display = 'none'; emp.style.display = 'block'; }
+}
+
+function toggleOrgInfo() {
+    const val = document.querySelector('input[name="ckb-customertype"]:checked')?.value || 'CANHAN';
+    document.getElementById('thongtintochuc').classList.toggle('d-none', val !== 'TOCHUC');
+}
+
+function Blur_Element() {
+    const contactName = document.getElementById('ContactName').value.trim();
+    const custName = document.getElementById('CustomerName').value.trim();
+    const custAddr = document.getElementById('CustomerAddress').value.trim();
+    const contactEmail = document.getElementById('ContactEmail').value.trim();
+    if (!document.getElementById('InvoiceCustomerName').value.trim() && contactName)
+        document.getElementById('InvoiceCustomerName').value = contactName;
+    if (!document.getElementById('InvoiceOrgName').value.trim() && custName)
+        document.getElementById('InvoiceOrgName').value = custName;
+    if (!document.getElementById('InvoiceCustomerAddress').value.trim() && custAddr)
+        document.getElementById('InvoiceCustomerAddress').value = custAddr;
+    if (!document.getElementById('InvoiceEmailSend').value.trim() && contactEmail)
+        document.getElementById('InvoiceEmailSend').value = contactEmail;
+}
+
+async function LoadMst_District(provinceCode) {
+    const r = await fetch(`/LoadDataCustomer/LoadMst_DistrictOptions?provinceCode=${encodeURIComponent(provinceCode || '')}`);
+    document.getElementById('DistrictCode').innerHTML = await r.text();
+    await LoadMst_Ward('');
+}
+
+async function LoadMst_Ward(districtCode) {
+    const provinceCode = document.getElementById('ProvinceCode').value;
+    const r = await fetch(`/LoadDataCustomer/LoadMst_WardOptions?provinceCode=${encodeURIComponent(provinceCode || '')}&districtCode=${encodeURIComponent(districtCode || '')}`);
+    document.getElementById('WardCode').innerHTML = await r.text();
+}
+
+async function CheckData(flagRedirect) {
+    pendingFlagRedirect = flagRedirect || 0;
+    const id = Number(document.getElementById('CustomerId').value || 0);
+    const r = await fetch('/api/v1/customers/check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            id,
+            customerCodeSys: document.getElementById('CustomerCodeSys').value,
+            customerMobilePhone: document.getElementById('CustomerMobilePhone').value.trim(),
+            contactEmail: document.getElementById('ContactEmail').value.trim(),
+            mst: document.getElementById('MST').value.trim() || document.getElementById('TaxCode').value.trim()
+        })
+    });
+    const res = await r.json();
+    if (res.action === '1') {
+        document.getElementById('customerCheckMessage').textContent = res.messages;
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('ShowPopupCustomerCheck')).show();
+        return;
+    }
+    await SaveData(pendingFlagRedirect);
+}
+
+function saveDataConfirmed() {
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('ShowPopupCustomerCheck')).hide();
+    SaveData(pendingFlagRedirect);
+}
+
+async function SaveData(flagRedirect) {
+    const id = Number(document.getElementById('CustomerId').value || 0);
+    const grpSel = document.getElementById('CustomerGrpCode');
+    const grpCodes = Array.from(grpSel.selectedOptions).map(o => o.value);
+    const grpNames = Array.from(grpSel.selectedOptions).map(o => o.textContent);
+    const srcSel = document.getElementById('CustomerSourceCode');
+    const areaSel = document.getElementById('AreaCode');
+    const provSel = document.getElementById('ProvinceCode');
+    const distSel = document.getElementById('DistrictCode');
+    const wardSel = document.getElementById('WardCode');
+    const govSel = document.getElementById('GovIDType');
+
+    const dynObj = {};
+    document.querySelectorAll('.dyn-field-input').forEach(inp => {
+        const c = inp.getAttribute('data-code');
+        if (c && inp.value.trim()) dynObj[c] = inp.value.trim();
+    });
+
+    const payload = {
+        id,
+        customerCodeSys: document.getElementById('CustomerCodeSys').value,
+        customerCode: document.getElementById('CustomerCode').value.trim(),
+        customerName: document.getElementById('CustomerName').value.trim(),
+        customerNameEn: document.getElementById('CustomerNameEN').value.trim(),
+        customerType: document.querySelector('input[name="ckb-customertype"]:checked')?.value || 'CANHAN',
+        customerGender: document.getElementById('CustomerGender').value,
+        networkNntFullName: document.getElementById('Network_NNTFullName').value.trim(),
+        customerGrpCode: grpCodes.join(','),
+        customerGrpName: grpNames.join(', '),
+        customerSourceCode: srcSel.value,
+        customerSourceName: srcSel.value ? srcSel.options[srcSel.selectedIndex].textContent : '',
+        areaCode: areaSel.value,
+        areaName: areaSel.value ? areaSel.options[areaSel.selectedIndex].textContent : '',
+        provinceCode: provSel.value,
+        provinceName: provSel.value ? provSel.options[provSel.selectedIndex].textContent : '',
+        districtCode: distSel.value,
+        districtName: distSel.value ? distSel.options[distSel.selectedIndex].textContent : '',
+        wardCode: wardSel.value,
+        wardName: wardSel.value ? wardSel.options[wardSel.selectedIndex].textContent : '',
+        customerPhoneNo: document.getElementById('CustomerPhoneNo').value.trim(),
+        customerMobilePhone: document.getElementById('CustomerMobilePhone').value.trim(),
+        customerEmail: document.getElementById('CustomerEmail').value.trim(),
+        customerAddress: document.getElementById('CustomerAddress').value.trim(),
+        customerAvatarPath: document.getElementById('CustomerAvatarPath').value.trim(),
+        customerAvatarName: document.getElementById('CustomerAvatarName').value.trim(),
+        flagCustomerAvatarPath: document.getElementById('CustomerAvatarPath').value.trim() ? '1' : '0',
+        representName: document.getElementById('RepresentName').value.trim(),
+        representPosition: document.getElementById('RepresentPosition').value.trim(),
+        taxCode: document.getElementById('TaxCode').value.trim(),
+        govIdType: govSel.value,
+        govIdTypeName: govSel.value ? govSel.options[govSel.selectedIndex].textContent : '',
+        govIdCardNo: document.getElementById('GovIDCardNo').value.trim(),
+        govIdCardDate: document.getElementById('GovIDCardDate').value,
+        govIdCardPlace: document.getElementById('GovIDCardPlace').value.trim(),
+        bankName: document.getElementById('BankName').value.trim(),
+        bankAccountNo: document.getElementById('BankAccountNo').value.trim(),
+        contactName: document.getElementById('ContactName').value.trim(),
+        contactPhone: document.getElementById('ContactPhone').value.trim(),
+        contactEmail: document.getElementById('ContactEmail').value.trim(),
+        fax: document.getElementById('Fax').value.trim(),
+        customerDateOfBirth: document.getElementById('CustomerDateOfBirth').value,
+        facebook: document.getElementById('Facebook').value.trim(),
+        invoiceCustomerName: document.getElementById('InvoiceCustomerName').value.trim(),
+        invoiceOrgName: document.getElementById('InvoiceOrgName').value.trim(),
+        invoiceCustomerAddress: document.getElementById('InvoiceCustomerAddress').value.trim(),
+        invoiceEmailSend: document.getElementById('InvoiceEmailSend').value.trim(),
+        mst: document.getElementById('MST').value.trim(),
+        flagDealer: document.getElementById('FlagDealer').checked ? '1' : '0',
+        flagSupplier: document.getElementById('FlagSupplier').checked ? '1' : '0',
+        flagShipper: document.getElementById('FlagShipper').checked ? '1' : '0',
+        flagEndUser: document.getElementById('FlagEndUser').checked ? '1' : '0',
+        flagBank: document.getElementById('FlagBank').checked ? '1' : '0',
+        flagInsurrance: document.getElementById('FlagInsurrance').checked ? '1' : '0',
+        flagActive: document.getElementById('FlagActive').checked ? '1' : '0',
+        remark: document.getElementById('Remark').value.trim(),
+        listOfCustDynamicFieldValue: JSON.stringify(dynObj)
+    };
+
+    const r = await fetch(`/api/v1/customers/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    });
+    const res = await r.json();
+    if (!r.ok) {
+        showAlert('danger', `<strong>${res.errorCode || 'Lỗi'}</strong>: ${res.error || 'Cập nhật thất bại'}`);
+        return;
+    }
+    showAlert('success', `Đã cập nhật khách hàng <strong>${payload.customerCode}</strong>!`);
+    if (flagRedirect === 1) {
+        setTimeout(() => { location.href = '/Mst_Customer/Create'; }, 500);
+    }
+}
+
+function showAlert(type, msg) {
+    document.getElementById('alertBox').innerHTML = `<div class="alert alert-${type} alert-dismissible fade show py-2">${msg}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>`;
+}
+</script>
+}

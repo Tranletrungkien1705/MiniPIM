@@ -20,6 +20,9 @@ public class AppDbContext : DbContext
     public DbSet<CustomerSource> CustomerSources => Set<CustomerSource>();
     public DbSet<CustomerDynamicField> CustomerDynamicFields => Set<CustomerDynamicField>();
     public DbSet<OrderPo> OrderPos => Set<OrderPo>();
+    public DbSet<MstProvince> MstProvinces => Set<MstProvince>();
+    public DbSet<MstDistrict> MstDistricts => Set<MstDistrict>();
+    public DbSet<MstWard> MstWards => Set<MstWard>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -58,6 +61,8 @@ public class AppDbContext : DbContext
         b.Entity<BomLine>(e =>
         {
             e.Property(x => x.Quantity).HasPrecision(18, 3);
+            e.Property(x => x.UpBuy).HasPrecision(18, 2);
+            e.Property(x => x.UpSell).HasPrecision(18, 2);
             e.HasOne(x => x.Product).WithMany(x => x.Bom).HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);
             e.HasQueryFilter(x => x.OrgId == _orgId);
         });
@@ -94,6 +99,21 @@ public class AppDbContext : DbContext
             e.Property(x => x.TotalPriceAfterDiscount).HasPrecision(18, 2);
             e.Property(x => x.TotalValPaid).HasPrecision(18, 2);
             e.Property(x => x.TotalValRemain).HasPrecision(18, 2);
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
+        b.Entity<MstProvince>(e =>
+        {
+            e.HasIndex(x => new { x.OrgId, x.ProvinceCode }).IsUnique();
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
+        b.Entity<MstDistrict>(e =>
+        {
+            e.HasIndex(x => new { x.OrgId, x.DistrictCode }).IsUnique();
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
+        b.Entity<MstWard>(e =>
+        {
+            e.HasIndex(x => new { x.OrgId, x.WardCode }).IsUnique();
             e.HasQueryFilter(x => x.OrgId == _orgId);
         });
     }

@@ -1,0 +1,208 @@
+@model List<MiniPIM.Models.Product>
+@{
+    ViewData["Title"] = "Danh sách hàng hóa (Mst_Product)";
+    var groups = ViewBag.Groups as List<MiniPIM.Models.ProductGroup> ?? [];
+    int pageCur = ViewBag.PageCur ?? 0;
+    int recordCount = ViewBag.RecordCount ?? 20;
+    int totalItems = ViewBag.TotalItems ?? Model.Count;
+    int totalPages = ViewBag.TotalPages ?? 1;
+    var recordStart = totalItems > 0 ? pageCur * recordCount + 1 : 0;
+    var recordEnd = Math.Min((pageCur + 1) * recordCount, totalItems);
+    var showText = totalItems > 0 ? $"{recordStart}-{recordEnd} trong số {totalItems}" : "0 bản ghi";
+    string ProductTypeLabel(string? t) => t switch { "SERVICE" => "Dịch vụ", "COMBO" => "Combo", _ => "Hàng hóa" };
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h1 class="h4 fw-bold mb-1">Danh sách hàng hóa <small class="text-muted fw-normal fs-6">(port 1:1 BindDataMst_Product.cshtml — Mst_Product)</small></h1>
+        <div class="text-muted small">Nguồn: <code>ProductCenter.Web/Views/Mst_Product/BindDataMst_Product.cshtml</code> · Bảng: <code>Mst_Product</code></div>
+    </div>
+    <span class="badge bg-light text-dark border">@showText</span>
+</div>
+
+<div id="alertBox"></div>
+
+<!-- Bộ lọc tìm kiếm giống Mst_ProductController.DoSearch (:241-305) -->
+<form method="get" action="/Mst_Product/BindDataMst_Product" class="card p-3 mb-3">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-3">
+            <label class="form-label small fw-semibold mb-1">Mã / Tên hàng hóa</label>
+            <input type="text" name="productCodeUserName" class="form-control form-control-sm" value="@ViewBag.Q" placeholder="Tìm mã hoặc tên..." />
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold mb-1">Nhóm hàng</label>
+            <select name="productGrpCode" class="form-select form-select-sm">
+                <option value="">-- Tất cả --</option>
+                @foreach (var g in groups)
+                {
+                    <option value="@g.Code" selected="@(g.Code == (string?)ViewBag.ProductGrpCode)">@g.Name</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-semibold mb-1">Trạng thái</label>
+            <select name="flagactive" class="form-select form-select-sm">
+                <option value="">-- Tất cả --</option>
+                <option value="1" selected="@((string?)ViewBag.FlagActive == "1")">Đang kinh doanh</option>
+                <option value="0" selected="@((string?)ViewBag.FlagActive == "0")">Ngừng kinh doanh</option>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small fw-semibold mb-1 d-block">Loại hàng (ProductType)</label>
+            <div class="form-check form-check-inline">
+                <input class="form-check-input" type="checkbox" name="ckbproduct" value="1" id="ckbproduct" checked="@((string?)ViewBag.CkbProduct == "1")" />
+                <label class="form-check-label small" for="ckbproduct">Hàng hóa</label>
+            </div>
+            <div class="form-check form-check-inline">
+                <input class="form-check-input" type="checkbox" name="ckbservices" value="1" id="ckbservices" checked="@((string?)ViewBag.CkbServices == "1")" />
+                <label class="form-check-label small" for="ckbservices">Dịch vụ</label>
+            </div>
+            <div class="form-check form-check-inline">
+                <input class="form-check-input" type="checkbox" name="ckbcombo" value="1" id="ckbcombo" checked="@((string?)ViewBag.CkbCombo == "1")" />
+                <label class="form-check-label small" for="ckbcombo">Combo</label>
+            </div>
+        </div>
+        <div class="col-md-2 d-flex gap-1">
+            <button type="submit" class="btn btn-primary btn-sm flex-fill"><i class="bi bi-search"></i> Tìm</button>
+            <a href="/Mst_Product/BindDataMst_Product" class="btn btn-outline-secondary btn-sm">Xóa lọc</a>
+        </div>
+    </div>
+</form>
+
+<!-- Toolbar giống BindDataMst_Product.cshtml:33-59 -->
+<div class="card p-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <a class="btn btn-primary btn-sm" href="/Mst_Product/ProductInformation"><i class="bi bi-plus-circle"></i> Tạo</a>
+            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="exportProductsCsv()"><i class="bi bi-download"></i> Xuất CSV</button>
+            <div class="dropdown">
+                <button class="btn btn-outline-secondary btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown"><i class="bi bi-three-dots"></i> Thao tác hàng loạt</button>
+                <ul class="dropdown-menu">
+                    <li><a class="dropdown-item text-danger" href="javascript:void(0)" onclick="batchProductAction('delete')"><i class="bi bi-trash me-1"></i>Xóa hàng hóa</a></li>
+                    <li><a class="dropdown-item" href="javascript:void(0)" onclick="batchProductAction('stop')"><i class="bi bi-slash-circle me-1"></i>Ngừng kinh doanh</a></li>
+                    <li><a class="dropdown-item text-success" href="javascript:void(0)" onclick="batchProductAction('active')"><i class="bi bi-check-circle me-1"></i>Kinh doanh hàng hóa</a></li>
+                </ul>
+            </div>
+            <input type="text" id="dynamic-table-thead-search" class="form-control form-control-sm" style="width:200px" placeholder="Lọc nhanh trên bảng..." oninput="quickFilter(this.value)" />
+        </div>
+        <div class="small text-muted">
+            Trang @(pageCur + 1)/@(Math.Max(1, totalPages))
+            @if (pageCur > 0)
+            {
+                <a class="btn btn-outline-secondary btn-sm ms-1" href="?page=@(pageCur - 1)&recordCount=@recordCount">«</a>
+            }
+            @if (pageCur + 1 < totalPages)
+            {
+                <a class="btn btn-outline-secondary btn-sm ms-1" href="?page=@(pageCur + 1)&recordCount=@recordCount">»</a>
+            }
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table id="dynamic-table-thead" class="table table-sm table-bordered table-hover align-middle mb-0 tbl-products">
+            <thead class="table-light">
+                <tr>
+                    <th class="text-center" style="width:38px"><input type="checkbox" onclick="checkAllProducts(this)" /></th>
+                    <th class="text-center" style="width:45px">STT</th>
+                    <th>Mã hàng (PRODUCTCODEUSER)</th>
+                    <th>Tên hàng (PRODUCTNAME)</th>
+                    <th>Loại hàng</th>
+                    <th>Nhóm hàng</th>
+                    <th>Nhãn hiệu</th>
+                    <th>Đơn vị</th>
+                    <th class="text-center">Được mua</th>
+                    <th class="text-center">Được bán</th>
+                    <th class="text-end">Giá mua (UPBUY)</th>
+                    <th class="text-end">Giá bán (UPSELL)</th>
+                    <th class="text-center">Trạng thái hoạt động</th>
+                </tr>
+            </thead>
+            <tbody id="table-tbodyID">
+                @{ var idx = recordStart > 0 ? recordStart : 1; }
+                @foreach (var item in Model)
+                {
+                    var countPrdBase = item.Units.Count + 1;
+                    <tr class="data-item trdata" data-id="@item.Id" ondblclick="location.href='/Mst_Product/ProductInformation_Update/@item.Id'" style="cursor:pointer">
+                        <td class="text-center">
+                            <input type="checkbox" class="ckb-row" value="@item.Id" />
+                            <input type="hidden" name="ListProduct[@idx].ProductCode" value="@item.Code" />
+                            <input type="hidden" name="ListProduct[@idx].ProductCodeUser" value="@(item.ProductCodeUser ?? item.Code)" />
+                            <input type="hidden" name="ListProduct[@idx].ProductLevelSys" value="@item.ProductLevelSys" />
+                            <input type="hidden" name="ListProduct[@idx].ProductCodeBase" value="@item.ProductCodeBase" />
+                            <input type="hidden" name="ListProduct[@idx].ProductCodeRoot" value="@item.ProductCodeRoot" />
+                        </td>
+                        <td class="text-center">@(idx++)</td>
+                        <td>
+                            <a href="/Mst_Product/ProductInformation_Update/@item.Id" class="fw-semibold text-decoration-none">(@countPrdBase) @(item.ProductCodeUser ?? item.Code)</a>
+                        </td>
+                        <td>@item.Name</td>
+                        <td><span class="badge bg-light text-dark border">@ProductTypeLabel(item.ProductType)</span></td>
+                        <td>@(item.Group?.Name ?? "")</td>
+                        <td>@(item.BrandName ?? item.BrandCode ?? "")</td>
+                        <td>@item.Uom</td>
+                        <td class="text-center"><span class="badge @(item.FlagBuy == "1" ? "bg-success" : "bg-secondary")">@(item.FlagBuy == "1" ? "Có" : "Không")</span></td>
+                        <td class="text-center"><span class="badge @(item.FlagSell == "1" ? "bg-success" : "bg-secondary")">@(item.FlagSell == "1" ? "Có" : "Không")</span></td>
+                        <td class="text-end">@item.CostPrice.ToString("N0")</td>
+                        <td class="text-end">@item.SalePrice.ToString("N0")</td>
+                        <td class="text-center">
+                            @if (item.Status == MiniPIM.Models.ProductStatus.Active)
+                            {
+                                <span class="badge bg-success-subtle text-success border border-success-subtle">Đang kinh doanh</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Ngừng kinh doanh</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+function checkAllProducts(cb) {
+    document.querySelectorAll('.ckb-row').forEach(x => x.checked = cb.checked);
+}
+function quickFilter(q) {
+    const k = (q || '').toLowerCase();
+    document.querySelectorAll('#table-tbodyID tr').forEach(tr => {
+        tr.style.display = tr.textContent.toLowerCase().includes(k) ? '' : 'none';
+    });
+}
+async function batchProductAction(action) {
+    const ids = [...document.querySelectorAll('.ckb-row:checked')].map(x => parseInt(x.value, 10));
+    if (!ids.length) {
+        document.getElementById('alertBox').innerHTML = '<div class="alert alert-warning">Chưa chọn bản ghi nào!</div>';
+        return;
+    }
+    if (action === 'delete' && !confirm(`Xóa ${ids.length} hàng hóa đã chọn?`)) return;
+    const res = await fetch('/api/v1/products/' + action, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+        document.getElementById('alertBox').innerHTML = `<div class="alert alert-danger">${data.error || 'Lỗi thao tác'}</div>`;
+        return;
+    }
+    location.reload();
+}
+function exportProductsCsv() {
+    const rows = [['MaHang','TenHang','LoaiHang','NhomHang','NhanHieu','DVT','DuocMua','DuocBan','GiaMua','GiaBan','TrangThai']];
+    document.querySelectorAll('#table-tbodyID tr').forEach(tr => {
+        if (tr.style.display === 'none') return;
+        const tds = [...tr.querySelectorAll('td')].slice(2).map(td => '"' + td.textContent.trim().replace(/"/g, '""') + '"');
+        rows.push(tds);
+    });
+    const blob = new Blob(["\uFEFF" + rows.map(r => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'Mst_Product.csv';
+    a.click();
+}
+</script>
+}

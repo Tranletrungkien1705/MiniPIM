@@ -1,4 +1,6 @@
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using MiniPIM.Data;
 using MiniPIM.Models;
 using MiniPIM.Services;
@@ -6,14 +8,21 @@ using MiniPIM.Services;
 namespace MiniPIM.Controllers;
 
 /// <summary>
-/// API JSON cho SPA React. DTO phẳng. Dashboard cache Redis 30s theo tenant (X-Cache).
-/// Sản phẩm có thuộc tính động + BOM (định mức). Request DTO = class get/set.
+/// API JSON cho SPA React và cụm màn 1:1 ProductCenter (Mst_Product &amp; Mst_Customer).
+/// Đủ 4 tầng: bảng/cột (Const.Main.cs), nghiệp vụ &amp; guard (ProductCenter.Biz + Mst_Product.js/Mst_Customer.js),
+/// POST/PUT lưu đủ cột và GET projection trả đủ cột (tránh lỗi câm §12).
 /// </summary>
 [ApiController]
 [Route("api/v1")]
 [Produces("application/json")]
-public class ApiV1Controller(IProductService svc, ICache cache, ITenantContext tenant) : ControllerBase
+public class ApiV1Controller(IProductService svc, AppDbContext db, ICache cache, ITenantContext tenant) : ControllerBase
 {
+    private static readonly HashSet<string> ValidProductTypes = ["PRODUCT", "SERVICE", "COMBO"];
+    private static readonly HashSet<string> ValidCustomerTypes = ["CANHAN", "TOCHUC"];
+    private static readonly Regex EmailRx = new(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", RegexOptions.Compiled);
+    private static readonly Regex PhoneRx = new(@"^[0-9+\-\s\.()]{8,18}$", RegexOptions.Compiled);
+    private static readonly Regex DigitsOnlyRx = new(@"^\d+$", RegexOptions.Compiled);
+
     [HttpGet("dashboard")]
     public async Task<IActionResult> Dashboard()
     {
@@ -40,31 +49,278 @@ public class ApiV1Controller(IProductService svc, ICache cache, ITenantContext t
         return Ok(new { id });
     }
 
+    // ==================== Mst_Product ====================
+
     [HttpGet("products")]
-    public async Task<IActionResult> Products([FromQuery] string? q, [FromQuery] int? groupId)
-        => Ok((await svc.ProductsAsync(q, groupId)).Select(ToListDto));
+    public async Task<IActionResult> Products(
+        [FromQuery] string? q,
+        [FromQuery] int? groupId,
+        [FromQuery] string? productGrpCode,
+        [FromQuery] string? productType,
+        [FromQuery] string? brandCode,
+        [FromQuery] string? flagActive,
+        [FromQuery] string? ckbproduct,
+        [FromQuery] string? ckbservices,
+        [FromQuery] string? ckbcombo)
+    {
+        var query = db.Products
+            .Include(p => p.Group)
+            .Include(p => p.Units)
+            .Include(p => p.Attributes)
+            .AsQueryable();
+
+        if (groupId.HasValue) query = query.Where(p => p.GroupId == groupId.Value);
+        if (!string.IsNullOrWhiteSpace(productGrpCode))
+            query = query.Where(p => p.Group != null && p.Group.Code == productGrpCode.Trim());
+        if (!string.IsNullOrWhiteSpace(brandCode))
+            query = query.Where(p => p.BrandCode == brandCode.Trim());
+
+        var types = new List<string>();
+        if (!string.IsNullOrWhiteSpace(productType)) types.Add(productType.Trim().ToUpperInvariant());
+        if (ckbproduct == "1") types.Add("PRODUCT");
+        if (ckbservices == "1") types.Add("SERVICE");
+        if (ckbcombo == "1") types.Add("COMBO");
+        if (types.Count > 0)
+            query = query.Where(p => types.Contains(p.ProductType));
+
+        if (flagActive == "1") query = query.Where(p => p.Status == ProductStatus.Active);
+        else if (flagActive == "0") query = query.Where(p => p.Status == ProductStatus.Inactive);
+
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var pat = $"%{q.Trim()}%";
+            query = query.Where(p =>
+                EF.Functions.Like(p.Name, pat) ||
+                EF.Functions.Like(p.Code, pat) ||
+                (p.ProductCodeUser != null && EF.Functions.Like(p.ProductCodeUser, pat)) ||
+                (p.Barcode != null && EF.Functions.Like(p.Barcode, pat)));
+        }
+
+        var list = await query.OrderBy(p => p.Code).ToListAsync();
+        return Ok(list.Select(ToListDto));
+    }
 
     [HttpGet("products/{id:int}")]
     public async Task<IActionResult> Product(int id)
     {
         var p = await svc.GetAsync(id);
-        return p == null ? NotFound(new { error = "Không tìm thấy sản phẩm." }) : Ok(ToDetailDto(p));
+        return p == null ? NotFound(new { errorCode = "Mst_Product_CheckDB_ProductNotFound", error = "Không tìm thấy sản phẩm." }) : Ok(ToDetailDto(p));
     }
 
     [HttpPost("products")]
     public async Task<IActionResult> Save([FromBody] ProductReq r)
     {
-        if (string.IsNullOrWhiteSpace(r.Name)) return BadRequest(new { error = "Cần tên sản phẩm." });
+        // Guard 1: Tên hàng bắt buộc (Mst_Product.js:31)
+        if (string.IsNullOrWhiteSpace(r.Name))
+            return BadRequest(new { errorCode = "Mst_Product_InvalidProductName", error = "Tên hàng không được trống!" });
+
+        // Guard 2: Loại hàng hợp lệ PRODUCT/SERVICE/COMBO (Mst_Product.js:29)
+        var prodType = string.IsNullOrWhiteSpace(r.ProductType) ? "PRODUCT" : r.ProductType.Trim().ToUpperInvariant();
+        if (!ValidProductTypes.Contains(prodType))
+            return BadRequest(new { errorCode = "Mst_Product_InvalidProductType", error = "Loại hàng không hợp lệ (PRODUCT / SERVICE / COMBO)!" });
+
+        // Guard 3: Cập nhật sản phẩm phải tồn tại (zTemp.cs:73 Mst_Product_CheckDB_ProductNotFound)
+        if (r.Id > 0)
+        {
+            var exists = await db.Products.AnyAsync(x => x.Id == r.Id);
+            if (!exists)
+                return NotFound(new { errorCode = "Mst_Product_CheckDB_ProductNotFound", error = "Không tìm thấy sản phẩm để cập nhật." });
+        }
+
+        // Guard 4: Kiểm tra trùng mã hàng Code / ProductCodeUser trong cùng Org (zTemp.cs:157,2525)
+        var codeCandidate = (r.Code ?? r.ProductCodeUser ?? "").Trim();
+        var userCodeCandidate = (r.ProductCodeUser ?? r.Code ?? "").Trim();
+        if (!string.IsNullOrWhiteSpace(codeCandidate))
+        {
+            var dupCode = await db.Products.AnyAsync(x =>
+                x.Id != r.Id &&
+                (x.Code == codeCandidate || (x.ProductCodeUser != null && x.ProductCodeUser == userCodeCandidate)));
+            if (dupCode)
+                return BadRequest(new
+                {
+                    errorCode = "Mst_Product_Create_InvalidProductCodeUK",
+                    error = $"Mã hàng \"{userCodeCandidate}\" đã tồn tại trong hệ thống!"
+                });
+        }
+
+        // Guard 5: GTIN phải là chữ số và không trùng sản phẩm khác (zTemp.cs:1685-1698, 2660-2715)
+        var gtin = string.IsNullOrWhiteSpace(r.Gtin) ? null : r.Gtin.Trim();
+        if (gtin != null)
+        {
+            if (!DigitsOnlyRx.IsMatch(gtin))
+                return BadRequest(new { errorCode = "Mst_Product_Create_IsNotNumberGTIN", error = "Mã GTIN phải là chuỗi chữ số!" });
+            var dupGtin = await db.Products.AnyAsync(x => x.Id != r.Id && x.Gtin == gtin);
+            if (dupGtin)
+                return BadRequest(new { errorCode = "Mst_Product_Create_InvalidGTIN", error = $"Mã GTIN \"{gtin}\" đã tồn tại ở hàng hóa khác!" });
+        }
+
+        // Guard 6: Định mức tồn kho hợp lệ
+        if (r.QtyMinSt < 0 || r.QtyEffSt < 0 || r.QtyMaxSt < 0)
+            return BadRequest(new { errorCode = "Mst_Product_InvalidStockQty", error = "Định mức tồn kho (Min/Eff/Max) không được âm!" });
+        if (r.QtyMaxSt > 0 && r.QtyMinSt > r.QtyMaxSt)
+            return BadRequest(new { errorCode = "Mst_Product_InvalidStockRange", error = "Tồn kho nhỏ nhất (QtyMinSt) không được lớn hơn tồn kho lớn nhất (QtyMaxSt)!" });
+
+        // Guard 7: Đơn vị tính quy đổi & cờ Serial (Mst_Product.js:69-73, 1160)
+        var basicUom = string.IsNullOrWhiteSpace(r.Uom) ? "cái" : r.Uom.Trim();
+        var flagSerial = r.FlagSerial == "1" ? "1" : "0";
+        var validUnits = r.Units?.Where(u => !string.IsNullOrWhiteSpace(u.UnitCode)).ToList();
+        if (validUnits != null && validUnits.Count > 0)
+        {
+            if (flagSerial == "1")
+                return BadRequest(new { errorCode = "Mst_Product_SerialCannotHaveUnits", error = "Cờ quản lý Serial không có đơn vị quy đổi!" });
+
+            var seenUnits = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { basicUom };
+            foreach (var u in validUnits)
+            {
+                var uName = u.UnitCode.Trim();
+                if (uName.Equals(basicUom, StringComparison.OrdinalIgnoreCase))
+                    return BadRequest(new { errorCode = "Mst_Product_DuplicateUnitCode", error = "Đơn vị khác không được trùng đơn vị cơ bản!" });
+                if (!seenUnits.Add(uName))
+                    return BadRequest(new { errorCode = "Mst_Product_DuplicateUnitCode", error = $"Đơn vị quy đổi \"{uName}\" bị trùng!" });
+                if (u.ValConvert <= 0)
+                    return BadRequest(new { errorCode = "Mst_Product_InvalidValConvert", error = $"Số lượng quy đổi của đơn vị \"{uName}\" phải > 0!" });
+            }
+        }
+
+        // Guard 8: Luật COMBO & Prd_BOM (Mst_Product.js:49-59, zTemp.cs:2534-2658)
+        var bomInput = (r.Bom ?? []).Where(b => !string.IsNullOrWhiteSpace(b.ComponentName) || !string.IsNullOrWhiteSpace(b.ComponentCode)).ToList();
+        if (prodType == "COMBO")
+        {
+            if (bomInput.Count == 0)
+                return BadRequest(new { errorCode = "Mst_Product_Create_InvalidCOMBO", error = "Danh sách hàng thành phần trống!" });
+
+            var compCodes = bomInput.Where(b => !string.IsNullOrWhiteSpace(b.ComponentCode)).Select(b => b.ComponentCode!.Trim()).ToList();
+            if (compCodes.Count > 0)
+            {
+                var compProducts = await db.Products.Where(x => compCodes.Contains(x.Code)).ToListAsync();
+                foreach (var cp in compProducts)
+                {
+                    if (cp.ProductType == "COMBO")
+                        return BadRequest(new { errorCode = "Mst_Product_Create_InvalidCOMBO", error = $"Loại sản phẩm là combo thì hàng thành phần không chứa combo {cp.Name}!" });
+                    if (cp.FlagSerial == "1" || cp.FlagLot == "1")
+                        return BadRequest(new { errorCode = "Mst_Product_Create_Invalid_Prd_BOM_FlagSerialOrFlagLot", error = $"Hàng thành phần \"{cp.Code}\" quản lý Serial/LOT không được nằm trong COMBO!" });
+                }
+            }
+        }
+
+        int? groupId = r.GroupId;
+        if (!groupId.HasValue && !string.IsNullOrWhiteSpace(r.ProductGrpCode))
+        {
+            var grp = await db.Groups.FirstOrDefaultAsync(g => g.Code == r.ProductGrpCode.Trim());
+            groupId = grp?.Id;
+        }
+
+        var status = r.FlagActive != null
+            ? (r.FlagActive == "0" ? ProductStatus.Inactive : ProductStatus.Active)
+            : (ProductStatus)r.Status;
+
         var p = new Product
         {
-            Id = r.Id, Code = r.Code ?? "", Name = r.Name.Trim(), GroupId = r.GroupId, Uom = string.IsNullOrWhiteSpace(r.Uom) ? "cái" : r.Uom!,
-            Barcode = r.Barcode, CostPrice = r.CostPrice, SalePrice = r.SalePrice, ImageUrl = r.ImageUrl,
-            Description = r.Description, Status = (ProductStatus)r.Status
+            Id = r.Id,
+            Code = codeCandidate,
+            ProductCodeUser = string.IsNullOrWhiteSpace(userCodeCandidate) ? null : userCodeCandidate,
+            ProductType = prodType,
+            ProductLevelSys = string.IsNullOrWhiteSpace(r.ProductLevelSys) ? "ROOTPRD" : r.ProductLevelSys.Trim(),
+            ProductCodeBase = r.ProductCodeBase,
+            ProductCodeRoot = r.ProductCodeRoot,
+            ProductCodeNetwork = r.ProductCodeNetwork,
+            ProductDelType = r.ProductDelType,
+            Name = r.Name.Trim(),
+            ProductNameEn = r.ProductNameEn,
+            GroupId = groupId,
+            BrandCode = r.BrandCode,
+            BrandName = r.BrandName,
+            Uom = basicUom,
+            ValConvert = r.ValConvert <= 0 ? 1 : r.ValConvert,
+            Barcode = r.Barcode,
+            VatRateCode = r.VatRateCode,
+            Gtin = gtin,
+            SsccType = r.SsccType,
+            CostPrice = r.CostPrice,
+            SalePrice = r.SalePrice,
+            FlagSell = r.FlagSell == "0" ? "0" : "1",
+            FlagBuy = r.FlagBuy == "0" ? "0" : "1",
+            QtyMinSt = r.QtyMinSt,
+            QtyEffSt = r.QtyEffSt,
+            QtyMaxSt = r.QtyMaxSt,
+            FlagSerial = flagSerial,
+            FlagLot = r.FlagLot == "1" ? "1" : "0",
+            FlagFg = r.FlagFg == "1" ? "1" : "0",
+            ProductStd = r.ProductStd,
+            ProductExpiry = r.ProductExpiry,
+            ProductQuyCach = r.ProductQuyCach,
+            ProductMnfUrl = r.ProductMnfUrl,
+            ProductIntro = r.ProductIntro,
+            ProductUserGuide = r.ProductUserGuide,
+            ProductDrawing = r.ProductDrawing,
+            ProductOrigin = r.ProductOrigin,
+            ImageUrl = r.ImageUrl,
+            ProductImagePathList = r.ProductImagePathList,
+            ProductFilePathList = r.ProductFilePathList,
+            ListOfPrdDynamicFieldValue = r.ListOfPrdDynamicFieldValue,
+            Description = r.Description ?? r.Remark,
+            Status = status,
+            CreateBy = r.CreateBy
         };
-        var attrs = (r.Attributes ?? new()).Select(a => new ProductAttribute { Name = a.Name, Value = a.Value }).ToList();
-        var bom = (r.Bom ?? new()).Select(b => new BomLine { ComponentCode = b.ComponentCode ?? "", ComponentName = b.ComponentName, Quantity = b.Quantity, Uom = string.IsNullOrWhiteSpace(b.Uom) ? "cái" : b.Uom! }).ToList();
-        var id = await svc.SaveProductAsync(p, attrs, bom);
-        return Ok(new { id });
+        var attrs = (r.Attributes ?? []).Select(a => new ProductAttribute { Name = a.Name, Value = a.Value }).ToList();
+        var bom = bomInput.Select(b => new BomLine
+        {
+            ComponentCode = b.ComponentCode ?? "",
+            ComponentName = string.IsNullOrWhiteSpace(b.ComponentName) ? (b.ComponentCode ?? "") : b.ComponentName,
+            Quantity = b.Quantity <= 0 ? 1 : b.Quantity,
+            Uom = string.IsNullOrWhiteSpace(b.Uom) ? "cái" : b.Uom!
+        }).ToList();
+        var units = validUnits?.Select(u => new ProductUnit
+        {
+            UnitCode = u.UnitCode.Trim(),
+            ValConvert = u.ValConvert <= 0 ? 1 : u.ValConvert,
+            UpBuy = u.UpBuy,
+            UpSell = u.UpSell,
+            FlagSell = u.FlagSell == "0" ? "0" : "1",
+            FlagBuy = u.FlagBuy == "0" ? "0" : "1",
+            ProductLevelSys = string.IsNullOrWhiteSpace(u.ProductLevelSys) ? "L2PRD" : u.ProductLevelSys!
+        }).ToList();
+
+        var id = await svc.SaveProductAsync(p, attrs, bom, units);
+        var saved = await svc.GetAsync(id);
+        return Ok(new { id, product = saved != null ? ToDetailDto(saved) : null });
+    }
+
+    [HttpPut("products/{id:int}")]
+    public Task<IActionResult> UpdateProduct(int id, [FromBody] ProductReq r)
+    {
+        r.Id = id;
+        return Save(r);
+    }
+
+    [HttpPost("products/stop")]
+    public async Task<IActionResult> StopProducts([FromBody] IdListReq r)
+    {
+        if (r.Ids == null || r.Ids.Count == 0) return BadRequest(new { error = "Chưa chọn hàng hóa." });
+        var rows = await db.Products.Where(p => r.Ids.Contains(p.Id)).ToListAsync();
+        foreach (var p in rows) { p.Status = ProductStatus.Inactive; p.UpdatedAt = DateTime.Now; }
+        await db.SaveChangesAsync();
+        return Ok(new { updated = rows.Count, message = "Ngừng kinh doanh hàng hóa thành công!" });
+    }
+
+    [HttpPost("products/active")]
+    public async Task<IActionResult> ActiveProducts([FromBody] IdListReq r)
+    {
+        if (r.Ids == null || r.Ids.Count == 0) return BadRequest(new { error = "Chưa chọn hàng hóa." });
+        var rows = await db.Products.Where(p => r.Ids.Contains(p.Id)).ToListAsync();
+        foreach (var p in rows) { p.Status = ProductStatus.Active; p.UpdatedAt = DateTime.Now; }
+        await db.SaveChangesAsync();
+        return Ok(new { updated = rows.Count, message = "Kinh doanh hàng hóa thành công!" });
+    }
+
+    [HttpPost("products/delete")]
+    public async Task<IActionResult> DeleteProducts([FromBody] IdListReq r)
+    {
+        if (r.Ids == null || r.Ids.Count == 0) return BadRequest(new { error = "Chưa chọn bản ghi cần xóa!" });
+        var rows = await db.Products.Where(p => r.Ids.Contains(p.Id)).ToListAsync();
+        db.Products.RemoveRange(rows);
+        await db.SaveChangesAsync();
+        return Ok(new { deleted = rows.Count });
     }
 
     // Catalog công khai theo mã (cấp cho WMS/DMS/Stamp) — chỉ SP Active.
@@ -76,31 +332,577 @@ public class ApiV1Controller(IProductService svc, ICache cache, ITenantContext t
         return Ok(new { p.Code, p.Name, p.Uom, p.Barcode, p.SalePrice, group = p.Group?.Name, attributes = p.Attributes.Select(a => new { a.Name, a.Value }) });
     }
 
+    // ==================== Mst_Customer ====================
+
+    [HttpGet("customers")]
+    public async Task<IActionResult> Customers(
+        [FromQuery] string? q,
+        [FromQuery] string? customerType,
+        [FromQuery] string? customerGrpCode,
+        [FromQuery] string? customerSourceCode,
+        [FromQuery] string? customerMobilePhone,
+        [FromQuery] string? contactEmail,
+        [FromQuery] string? flagDealer,
+        [FromQuery] string? flagSupplier,
+        [FromQuery] string? flagShipper,
+        [FromQuery] string? flagEndUser,
+        [FromQuery] string? flagBank,
+        [FromQuery] string? flagInsurrance,
+        [FromQuery] string? flagActive)
+    {
+        var query = db.Customers.AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var pat = $"%{q.Trim()}%";
+            query = query.Where(c =>
+                EF.Functions.Like(c.CustomerName, pat) ||
+                EF.Functions.Like(c.CustomerCode, pat) ||
+                (c.CustomerMobilePhone != null && EF.Functions.Like(c.CustomerMobilePhone, pat)) ||
+                (c.ContactEmail != null && EF.Functions.Like(c.ContactEmail, pat)));
+        }
+        if (!string.IsNullOrWhiteSpace(customerType))
+            query = query.Where(c => c.CustomerType == customerType.Trim());
+        if (!string.IsNullOrWhiteSpace(customerGrpCode))
+        {
+            var gpat = $"%{customerGrpCode.Trim()}%";
+            query = query.Where(c => c.CustomerGrpCode != null && EF.Functions.Like(c.CustomerGrpCode, gpat));
+        }
+        if (!string.IsNullOrWhiteSpace(customerSourceCode))
+            query = query.Where(c => c.CustomerSourceCode == customerSourceCode.Trim());
+        if (!string.IsNullOrWhiteSpace(customerMobilePhone))
+        {
+            var mpat = $"%{customerMobilePhone.Trim()}%";
+            query = query.Where(c => c.CustomerMobilePhone != null && EF.Functions.Like(c.CustomerMobilePhone, mpat));
+        }
+        if (!string.IsNullOrWhiteSpace(contactEmail))
+        {
+            var epat = $"%{contactEmail.Trim()}%";
+            query = query.Where(c => c.ContactEmail != null && EF.Functions.Like(c.ContactEmail, epat));
+        }
+        if (flagDealer is "1" or "0") query = query.Where(c => c.FlagDealer == flagDealer);
+        if (flagSupplier is "1" or "0") query = query.Where(c => c.FlagSupplier == flagSupplier);
+        if (flagShipper is "1" or "0") query = query.Where(c => c.FlagShipper == flagShipper);
+        if (flagEndUser is "1" or "0") query = query.Where(c => c.FlagEndUser == flagEndUser);
+        if (flagBank is "1" or "0") query = query.Where(c => c.FlagBank == flagBank);
+        if (flagInsurrance is "1" or "0") query = query.Where(c => c.FlagInsurrance == flagInsurrance);
+        if (flagActive is "1" or "0") query = query.Where(c => c.FlagActive == flagActive);
+
+        var rows = await query.OrderBy(c => c.CustomerCode).ToListAsync();
+        return Ok(rows.Select(ToCustomerDto));
+    }
+
+    [HttpGet("customers/{id:int}")]
+    public async Task<IActionResult> CustomerById(int id)
+    {
+        var c = await db.Customers.FirstOrDefaultAsync(x => x.Id == id);
+        return c == null ? NotFound(new { errorCode = "Mst_Customer_NotFound", error = "Không tìm thấy khách hàng." }) : Ok(ToCustomerDto(c));
+    }
+
+    /// <summary>Port 1:1 Mst_CustomerController.Customer_Check (:1688-1815) — kiểm tra trùng SĐT di động / Email liên hệ / MST.</summary>
+    [HttpPost("customers/check")]
+    public async Task<IActionResult> CustomerCheck([FromBody] CustomerCheckReq r)
+    {
+        var mobile = r.CustomerMobilePhone?.Trim();
+        var email = r.ContactEmail?.Trim();
+        var mst = r.Mst?.Trim();
+        if (string.IsNullOrEmpty(mobile) && string.IsNullOrEmpty(email) && string.IsNullOrEmpty(mst))
+            return Ok(new { success = true, action = "0", customerCode = "", messages = "" });
+
+        var query = db.Customers.AsQueryable();
+        if (r.Id > 0) query = query.Where(x => x.Id != r.Id);
+        if (!string.IsNullOrWhiteSpace(r.CustomerCodeSys))
+            query = query.Where(x => x.CustomerCodeSys != r.CustomerCodeSys.Trim());
+
+        var candidates = await query.Where(x =>
+            (!string.IsNullOrEmpty(mobile) && x.CustomerMobilePhone == mobile) ||
+            (!string.IsNullOrEmpty(email) && x.ContactEmail == email) ||
+            (!string.IsNullOrEmpty(mst) && x.Mst == mst)).ToListAsync();
+
+        if (candidates.Count == 0)
+            return Ok(new { success = true, action = "0", customerCode = "", messages = "" });
+
+        var hit = candidates[0];
+        var msg = "";
+        if (!string.IsNullOrEmpty(mobile) && hit.CustomerMobilePhone == mobile)
+            msg = $"Khách hàng có số điện thoại '{mobile}' đã tồn tại. Bạn có muốn lấy thông tin KH hiện tại không?";
+        else if (!string.IsNullOrEmpty(email) && hit.ContactEmail == email)
+            msg = $"Khách hàng có email '{email}' đã tồn tại. Bạn có muốn lấy thông tin KH hiện tại không?";
+        else if (!string.IsNullOrEmpty(mst) && hit.Mst == mst)
+            msg = $"Khách hàng có MST '{mst}' đã tồn tại. Bạn có muốn lấy thông tin KH hiện tại không?";
+
+        return Ok(new { success = true, action = "1", customerCode = hit.CustomerCode, id = hit.Id, messages = msg });
+    }
+
+    [HttpPost("customers")]
+    public async Task<IActionResult> SaveCustomer([FromBody] CustomerReq r)
+    {
+        // Guard 1 & 2: Mã & tên khách hàng bắt buộc (Mst_Customer.js:113-114)
+        if (string.IsNullOrWhiteSpace(r.CustomerCode))
+            return BadRequest(new { errorCode = "Mst_Customer_InvalidCustomerCode", error = "Mã khách hàng không được trống!" });
+        if (string.IsNullOrWhiteSpace(r.CustomerName))
+            return BadRequest(new { errorCode = "Mst_Customer_InvalidCustomerName", error = "Tên khách hàng không được trống!" });
+
+        // Guard 3: Loại khách hàng chỉ CANHAN hoặc TOCHUC (Mst_CustomerController.cs:805)
+        var custType = string.IsNullOrWhiteSpace(r.CustomerType) ? "CANHAN" : r.CustomerType.Trim().ToUpperInvariant();
+        if (!ValidCustomerTypes.Contains(custType))
+            return BadRequest(new { errorCode = "Mst_Customer_InvalidCustomerType", error = "Loại khách hàng chỉ có thể là 'CANHAN' (Cá nhân) hoặc 'TOCHUC' (Tổ chức)!" });
+
+        // Guard 4: Validate định dạng Email (Mst_Customer.js:115-124, 155-164)
+        if (!string.IsNullOrWhiteSpace(r.ContactEmail) && !EmailRx.IsMatch(r.ContactEmail.Trim()))
+            return BadRequest(new { errorCode = "Mst_Customer_InvalidContactEmail", error = "Email liên hệ không hợp lệ!" });
+        if (!string.IsNullOrWhiteSpace(r.InvoiceEmailSend) && !EmailRx.IsMatch(r.InvoiceEmailSend.Trim()))
+            return BadRequest(new { errorCode = "Mst_Customer_InvalidInvoiceEmail", error = "Email nhận HĐ không hợp lệ!" });
+        if (!string.IsNullOrWhiteSpace(r.CustomerEmail) && !EmailRx.IsMatch(r.CustomerEmail.Trim()))
+            return BadRequest(new { errorCode = "Mst_Customer_InvalidCustomerEmail", error = "Email khách hàng không hợp lệ!" });
+
+        // Guard 5: Validate định dạng Số điện thoại (Mst_Customer.js:125-154)
+        if (!string.IsNullOrWhiteSpace(r.CustomerPhoneNo) && !PhoneRx.IsMatch(r.CustomerPhoneNo.Trim()))
+            return BadRequest(new { errorCode = "Mst_Customer_InvalidPhoneNo", error = "Số điện thoại cố định không hợp lệ!" });
+        if (!string.IsNullOrWhiteSpace(r.CustomerMobilePhone) && !PhoneRx.IsMatch(r.CustomerMobilePhone.Trim()))
+            return BadRequest(new { errorCode = "Mst_Customer_InvalidMobilePhone", error = "Số điện thoại di động không hợp lệ!" });
+        if (!string.IsNullOrWhiteSpace(r.ContactPhone) && !PhoneRx.IsMatch(r.ContactPhone.Trim()))
+            return BadRequest(new { errorCode = "Mst_Customer_InvalidContactPhone", error = "Số điện thoại người liên hệ không hợp lệ!" });
+
+        var code = r.CustomerCode.Trim();
+        Customer entity;
+        if (r.Id > 0)
+        {
+            var found = await db.Customers.FirstOrDefaultAsync(x => x.Id == r.Id);
+            if (found == null)
+                return NotFound(new { errorCode = "Mst_Customer_NotFound", error = "Không tìm thấy khách hàng để cập nhật." });
+            var dup = await db.Customers.AnyAsync(x => x.Id != r.Id && x.CustomerCode == code);
+            if (dup)
+                return BadRequest(new { errorCode = "Mst_Customer_DuplicateCode", error = $"Mã khách hàng \"{code}\" đã tồn tại!" });
+            entity = found;
+        }
+        else
+        {
+            var dup = await db.Customers.AnyAsync(x => x.CustomerCode == code);
+            if (dup)
+                return BadRequest(new { errorCode = "Mst_Customer_DuplicateCode", error = $"Mã khách hàng \"{code}\" đã tồn tại!" });
+            entity = new Customer
+            {
+                CustomerCodeSys = string.IsNullOrWhiteSpace(r.CustomerCodeSys)
+                    ? $"CTMSYS{DateTime.UtcNow:yyyyMMddHHmmssfff}"
+                    : r.CustomerCodeSys.Trim(),
+                CreatedAt = DateTime.UtcNow
+            };
+            db.Customers.Add(entity);
+        }
+
+        ApplyCustomer(entity, r, code, custType);
+        await db.SaveChangesAsync();
+        return Ok(new { id = entity.Id, customer = ToCustomerDto(entity) });
+    }
+
+    [HttpPut("customers/{id:int}")]
+    public Task<IActionResult> UpdateCustomer(int id, [FromBody] CustomerReq r)
+    {
+        r.Id = id;
+        return SaveCustomer(r);
+    }
+
+    [HttpDelete("customers/{id:int}")]
+    public async Task<IActionResult> DeleteCustomer(int id)
+    {
+        var c = await db.Customers.FirstOrDefaultAsync(x => x.Id == id);
+        if (c == null) return NotFound(new { errorCode = "Mst_Customer_NotFound", error = "Không tìm thấy khách hàng." });
+        db.Customers.Remove(c);
+        await db.SaveChangesAsync();
+        return Ok(new { deleted = 1 });
+    }
+
+    [HttpPost("customers/delete")]
+    public async Task<IActionResult> DeleteCustomers([FromBody] IdListReq r)
+    {
+        if (r.Ids == null || r.Ids.Count == 0) return BadRequest(new { error = "Chưa chọn khách hàng cần xóa!" });
+        var rows = await db.Customers.Where(c => r.Ids.Contains(c.Id)).ToListAsync();
+        db.Customers.RemoveRange(rows);
+        await db.SaveChangesAsync();
+        return Ok(new { deleted = rows.Count });
+    }
+
+    private static void ApplyCustomer(Customer c, CustomerReq r, string code, string custType)
+    {
+        c.CustomerCode = code;
+        if (!string.IsNullOrWhiteSpace(r.CustomerCodeSys)) c.CustomerCodeSys = r.CustomerCodeSys.Trim();
+        c.CustomerType = custType;
+        c.CustomerGrpCode = r.CustomerGrpCode;
+        c.CustomerGrpName = r.CustomerGrpName;
+        c.CustomerSourceCode = r.CustomerSourceCode;
+        c.CustomerSourceName = r.CustomerSourceName;
+        c.CustomerName = r.CustomerName.Trim();
+        c.CustomerNameEn = string.IsNullOrWhiteSpace(r.CustomerNameEn) ? c.CustomerName : r.CustomerNameEn.Trim();
+        c.CustomerGender = string.IsNullOrWhiteSpace(r.CustomerGender) ? "MALE" : r.CustomerGender.Trim();
+        c.NetworkNntFullName = r.NetworkNntFullName;
+        c.CustomerPhoneNo = r.CustomerPhoneNo?.Trim();
+        c.CustomerMobilePhone = r.CustomerMobilePhone?.Trim();
+        c.CustomerEmail = r.CustomerEmail?.Trim();
+        c.CustomerAddress = r.CustomerAddress?.Trim();
+        c.ProvinceCode = r.ProvinceCode;
+        c.ProvinceName = r.ProvinceName;
+        c.DistrictCode = r.DistrictCode;
+        c.DistrictName = r.DistrictName;
+        c.WardCode = r.WardCode;
+        c.WardName = r.WardName;
+        c.AreaCode = r.AreaCode;
+        c.AreaName = r.AreaName;
+        c.CustomerAvatarName = r.CustomerAvatarName;
+        c.CustomerAvatarPath = r.CustomerAvatarPath;
+        c.FlagCustomerAvatarPath = r.FlagCustomerAvatarPath == "1" ? "1" : "0";
+        c.CustomerDateOfBirth = r.CustomerDateOfBirth;
+        c.GovIdType = r.GovIdType;
+        c.GovIdTypeName = r.GovIdTypeName;
+        c.GovIdCardNo = r.GovIdCardNo?.Trim();
+        c.GovIdCardDate = r.GovIdCardDate;
+        c.GovIdCardPlace = r.GovIdCardPlace;
+        c.TaxCode = r.TaxCode?.Trim();
+        c.BankCode = string.IsNullOrWhiteSpace(r.BankCode) ? r.BankName : r.BankCode;
+        c.BankName = r.BankName;
+        c.BankAccountNo = r.BankAccountNo?.Trim();
+        c.RepresentName = r.RepresentName;
+        c.RepresentPosition = r.RepresentPosition;
+        c.UserCodeOwner = r.UserCodeOwner;
+        c.ContactName = r.ContactName;
+        c.ContactPhone = r.ContactPhone?.Trim();
+        c.ContactEmail = r.ContactEmail?.Trim();
+        c.Fax = r.Fax?.Trim();
+        c.Facebook = r.Facebook?.Trim();
+        c.InvoiceCustomerName = string.IsNullOrWhiteSpace(r.InvoiceCustomerName) ? c.CustomerName : r.InvoiceCustomerName.Trim();
+        c.InvoiceOrgName = r.InvoiceOrgName;
+        c.InvoiceCustomerAddress = string.IsNullOrWhiteSpace(r.InvoiceCustomerAddress) ? c.CustomerAddress : r.InvoiceCustomerAddress.Trim();
+        c.InvoiceEmailSend = r.InvoiceEmailSend?.Trim();
+        c.Mst = string.IsNullOrWhiteSpace(r.Mst) ? r.TaxCode?.Trim() : r.Mst.Trim();
+        c.FlagDealer = r.FlagDealer == "1" ? "1" : "0";
+        c.FlagSupplier = r.FlagSupplier == "1" ? "1" : "0";
+        c.FlagShipper = r.FlagShipper == "1" ? "1" : "0";
+        c.FlagEndUser = r.FlagEndUser == "0" ? "0" : "1";
+        c.FlagBank = r.FlagBank == "1" ? "1" : "0";
+        c.FlagInsurrance = r.FlagInsurrance == "1" ? "1" : "0";
+        c.FlagActive = r.FlagActive == "0" ? "0" : "1";
+        c.ListOfCustDynamicFieldValue = r.ListOfCustDynamicFieldValue;
+        c.Remark = r.Remark;
+        c.Gln = r.Gln;
+        c.Coordinates = r.Coordinates;
+        c.UpdatedAt = DateTime.UtcNow;
+    }
+
+    // ==================== Projection DTOs ====================
+
     private static object ToListDto(Product p) => new
     {
-        p.Id, p.Code, p.Name, group = p.Group?.Name, p.Uom, p.Barcode, p.CostPrice, p.SalePrice,
-        status = (int)p.Status, statusText = p.Status == ProductStatus.Active ? "Đang bán" : "Ngừng", p.UpdatedAt
+        p.Id,
+        p.Code,
+        p.ProductCodeUser,
+        p.ProductType,
+        p.ProductLevelSys,
+        p.ProductCodeBase,
+        p.ProductCodeRoot,
+        p.Name,
+        p.ProductNameEn,
+        p.GroupId,
+        group = p.Group?.Name,
+        productGrpCode = p.Group?.Code,
+        p.BrandCode,
+        p.BrandName,
+        p.Uom,
+        p.ValConvert,
+        p.Barcode,
+        p.VatRateCode,
+        p.CostPrice,
+        p.SalePrice,
+        p.FlagSell,
+        p.FlagBuy,
+        p.QtyMinSt,
+        p.QtyEffSt,
+        p.QtyMaxSt,
+        p.FlagSerial,
+        p.FlagLot,
+        p.FlagFg,
+        p.ProductOrigin,
+        p.ProductStd,
+        p.ProductExpiry,
+        p.ProductQuyCach,
+        p.Gtin,
+        p.SsccType,
+        countPrdBase = p.Units.Count + 1,
+        flagActive = p.Status == ProductStatus.Active ? "1" : "0",
+        status = (int)p.Status,
+        statusText = p.Status == ProductStatus.Active ? "Đang kinh doanh" : "Ngừng kinh doanh",
+        p.UpdatedAt
     };
+
     private static object ToDetailDto(Product p) => new
     {
-        p.Id, p.Code, p.Name, p.GroupId, group = p.Group?.Name, p.Uom, p.Barcode, p.CostPrice, p.SalePrice,
-        p.ImageUrl, p.Description, status = (int)p.Status,
+        p.Id,
+        p.Code,
+        p.ProductCodeUser,
+        p.ProductType,
+        p.ProductLevelSys,
+        p.ProductCodeBase,
+        p.ProductCodeRoot,
+        p.ProductCodeNetwork,
+        p.ProductDelType,
+        p.Name,
+        p.ProductNameEn,
+        p.GroupId,
+        group = p.Group?.Name,
+        productGrpCode = p.Group?.Code,
+        p.BrandCode,
+        p.BrandName,
+        p.Uom,
+        p.ValConvert,
+        p.Barcode,
+        p.VatRateCode,
+        p.Gtin,
+        p.SsccType,
+        p.CostPrice,
+        p.SalePrice,
+        p.FlagSell,
+        p.FlagBuy,
+        p.QtyMinSt,
+        p.QtyEffSt,
+        p.QtyMaxSt,
+        p.FlagSerial,
+        p.FlagLot,
+        p.FlagFg,
+        p.ProductStd,
+        p.ProductExpiry,
+        p.ProductQuyCach,
+        p.ProductMnfUrl,
+        p.ProductIntro,
+        p.ProductUserGuide,
+        p.ProductDrawing,
+        p.ProductOrigin,
+        p.ImageUrl,
+        p.ProductImagePathList,
+        p.ProductFilePathList,
+        p.ListOfPrdDynamicFieldValue,
+        p.Description,
+        remark = p.Description,
+        flagActive = p.Status == ProductStatus.Active ? "1" : "0",
+        status = (int)p.Status,
+        p.CreateBy,
+        p.CreateDTimeUtc,
+        p.UpdatedAt,
         attributes = p.Attributes.Select(a => new { a.Name, a.Value }),
-        bom = p.Bom.Select(b => new { b.ComponentCode, b.ComponentName, b.Quantity, b.Uom })
+        bom = p.Bom.Select(b => new { b.ComponentCode, b.ComponentName, b.Quantity, b.Uom }),
+        units = p.Units.Select(u => new { u.Id, u.UnitCode, u.ValConvert, u.UpBuy, u.UpSell, u.FlagSell, u.FlagBuy, u.ProductLevelSys })
+    };
+
+    private static object ToCustomerDto(Customer c) => new
+    {
+        c.Id,
+        c.CustomerCodeSys,
+        c.CustomerCode,
+        c.CustomerType,
+        customerTypeName = c.CustomerType == "TOCHUC" ? "Tổ chức" : "Cá nhân",
+        c.CustomerGrpCode,
+        c.CustomerGrpName,
+        c.CustomerSourceCode,
+        c.CustomerSourceName,
+        c.CustomerName,
+        c.CustomerNameEn,
+        c.CustomerGender,
+        c.NetworkNntFullName,
+        c.CustomerPhoneNo,
+        c.CustomerMobilePhone,
+        c.CustomerEmail,
+        c.CustomerAddress,
+        c.ProvinceCode,
+        c.ProvinceName,
+        c.DistrictCode,
+        c.DistrictName,
+        c.WardCode,
+        c.WardName,
+        c.AreaCode,
+        c.AreaName,
+        c.CustomerAvatarName,
+        c.CustomerAvatarPath,
+        c.FlagCustomerAvatarPath,
+        c.CustomerDateOfBirth,
+        c.GovIdType,
+        c.GovIdTypeName,
+        c.GovIdCardNo,
+        c.GovIdCardDate,
+        c.GovIdCardPlace,
+        c.TaxCode,
+        c.BankCode,
+        c.BankName,
+        c.BankAccountNo,
+        c.RepresentName,
+        c.RepresentPosition,
+        c.UserCodeOwner,
+        c.ContactName,
+        c.ContactPhone,
+        c.ContactEmail,
+        c.Fax,
+        c.Facebook,
+        c.InvoiceCustomerName,
+        c.InvoiceOrgName,
+        c.InvoiceCustomerAddress,
+        c.InvoiceEmailSend,
+        c.Mst,
+        c.FlagDealer,
+        c.FlagSupplier,
+        c.FlagShipper,
+        c.FlagEndUser,
+        c.FlagBank,
+        c.FlagInsurrance,
+        c.FlagActive,
+        c.ListOfCustDynamicFieldValue,
+        c.Remark,
+        c.Gln,
+        c.Coordinates,
+        c.CreatedAt,
+        c.UpdatedAt
     };
 }
 
 public record DashDto(int Products, int Active, int Groups, int WithBom, List<ByGroupDto> ByGroup);
 public record ByGroupDto(string Group, int Count);
 
+public class IdListReq { public List<int> Ids { get; set; } = []; }
 public class GroupReq { public string Name { get; set; } = ""; public string? Code { get; set; } }
 public class AttrReq { public string Name { get; set; } = ""; public string? Value { get; set; } }
 public class BomReq { public string? ComponentCode { get; set; } public string ComponentName { get; set; } = ""; public decimal Quantity { get; set; } = 1; public string? Uom { get; set; } }
+public class ProductUnitReq
+{
+    public string UnitCode { get; set; } = "";
+    public decimal ValConvert { get; set; } = 1;
+    public decimal UpBuy { get; set; }
+    public decimal UpSell { get; set; }
+    public string? FlagSell { get; set; }
+    public string? FlagBuy { get; set; }
+    public string? ProductLevelSys { get; set; }
+}
+
+public class CustomerCheckReq
+{
+    public int Id { get; set; }
+    public string? CustomerCodeSys { get; set; }
+    public string? CustomerMobilePhone { get; set; }
+    public string? ContactEmail { get; set; }
+    public string? Mst { get; set; }
+}
+
 public class ProductReq
 {
-    public int Id { get; set; } public string? Code { get; set; } public string Name { get; set; } = "";
-    public int? GroupId { get; set; } public string? Uom { get; set; } public string? Barcode { get; set; }
-    public decimal CostPrice { get; set; } public decimal SalePrice { get; set; }
-    public string? ImageUrl { get; set; } public string? Description { get; set; } public int Status { get; set; }
-    public List<AttrReq>? Attributes { get; set; } public List<BomReq>? Bom { get; set; }
+    public int Id { get; set; }
+    public string? Code { get; set; }
+    public string? ProductCodeUser { get; set; }
+    public string? ProductType { get; set; }
+    public string? ProductLevelSys { get; set; }
+    public string? ProductCodeBase { get; set; }
+    public string? ProductCodeRoot { get; set; }
+    public string? ProductCodeNetwork { get; set; }
+    public string? ProductDelType { get; set; }
+    public string Name { get; set; } = "";
+    public string? ProductNameEn { get; set; }
+    public int? GroupId { get; set; }
+    public string? ProductGrpCode { get; set; }
+    public string? BrandCode { get; set; }
+    public string? BrandName { get; set; }
+    public string? Uom { get; set; }
+    public decimal ValConvert { get; set; } = 1;
+    public string? Barcode { get; set; }
+    public string? VatRateCode { get; set; }
+    public string? Gtin { get; set; }
+    public string? SsccType { get; set; }
+    public decimal CostPrice { get; set; }
+    public decimal SalePrice { get; set; }
+    public string? FlagSell { get; set; }
+    public string? FlagBuy { get; set; }
+    public decimal QtyMinSt { get; set; }
+    public decimal QtyEffSt { get; set; }
+    public decimal QtyMaxSt { get; set; }
+    public string? FlagSerial { get; set; }
+    public string? FlagLot { get; set; }
+    public string? FlagFg { get; set; }
+    public string? ProductStd { get; set; }
+    public string? ProductExpiry { get; set; }
+    public string? ProductQuyCach { get; set; }
+    public string? ProductMnfUrl { get; set; }
+    public string? ProductIntro { get; set; }
+    public string? ProductUserGuide { get; set; }
+    public string? ProductDrawing { get; set; }
+    public string? ProductOrigin { get; set; }
+    public string? ImageUrl { get; set; }
+    public string? ProductImagePathList { get; set; }
+    public string? ProductFilePathList { get; set; }
+    public string? ListOfPrdDynamicFieldValue { get; set; }
+    public string? Description { get; set; }
+    public string? Remark { get; set; }
+    public string? FlagActive { get; set; }
+    public int Status { get; set; }
+    public string? CreateBy { get; set; }
+    public List<AttrReq>? Attributes { get; set; }
+    public List<BomReq>? Bom { get; set; }
+    public List<ProductUnitReq>? Units { get; set; }
+}
+
+public class CustomerReq
+{
+    public int Id { get; set; }
+    public string? CustomerCodeSys { get; set; }
+    public string CustomerCode { get; set; } = "";
+    public string? CustomerType { get; set; }
+    public string? CustomerGrpCode { get; set; }
+    public string? CustomerGrpName { get; set; }
+    public string? CustomerSourceCode { get; set; }
+    public string? CustomerSourceName { get; set; }
+    public string CustomerName { get; set; } = "";
+    public string? CustomerNameEn { get; set; }
+    public string? CustomerGender { get; set; }
+    public string? NetworkNntFullName { get; set; }
+    public string? CustomerPhoneNo { get; set; }
+    public string? CustomerMobilePhone { get; set; }
+    public string? CustomerEmail { get; set; }
+    public string? CustomerAddress { get; set; }
+    public string? ProvinceCode { get; set; }
+    public string? ProvinceName { get; set; }
+    public string? DistrictCode { get; set; }
+    public string? DistrictName { get; set; }
+    public string? WardCode { get; set; }
+    public string? WardName { get; set; }
+    public string? AreaCode { get; set; }
+    public string? AreaName { get; set; }
+    public string? CustomerAvatarName { get; set; }
+    public string? CustomerAvatarPath { get; set; }
+    public string? FlagCustomerAvatarPath { get; set; }
+    public string? CustomerDateOfBirth { get; set; }
+    public string? GovIdType { get; set; }
+    public string? GovIdTypeName { get; set; }
+    public string? GovIdCardNo { get; set; }
+    public string? GovIdCardDate { get; set; }
+    public string? GovIdCardPlace { get; set; }
+    public string? TaxCode { get; set; }
+    public string? BankCode { get; set; }
+    public string? BankName { get; set; }
+    public string? BankAccountNo { get; set; }
+    public string? RepresentName { get; set; }
+    public string? RepresentPosition { get; set; }
+    public string? UserCodeOwner { get; set; }
+    public string? ContactName { get; set; }
+    public string? ContactPhone { get; set; }
+    public string? ContactEmail { get; set; }
+    public string? Fax { get; set; }
+    public string? Facebook { get; set; }
+    public string? InvoiceCustomerName { get; set; }
+    public string? InvoiceOrgName { get; set; }
+    public string? InvoiceCustomerAddress { get; set; }
+    public string? InvoiceEmailSend { get; set; }
+    public string? Mst { get; set; }
+    public string? FlagDealer { get; set; }
+    public string? FlagSupplier { get; set; }
+    public string? FlagShipper { get; set; }
+    public string? FlagEndUser { get; set; }
+    public string? FlagBank { get; set; }
+    public string? FlagInsurrance { get; set; }
+    public string? FlagActive { get; set; }
+    public string? ListOfCustDynamicFieldValue { get; set; }
+    public string? Remark { get; set; }
+    public string? Gln { get; set; }
+    public string? Coordinates { get; set; }
 }

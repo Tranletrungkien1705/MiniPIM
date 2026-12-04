@@ -13,6 +13,8 @@ public class AppDbContext : DbContext
     public DbSet<Product> Products => Set<Product>();
     public DbSet<ProductAttribute> Attributes => Set<ProductAttribute>();
     public DbSet<BomLine> BomLines => Set<BomLine>();
+    public DbSet<ProductUnit> ProductUnits => Set<ProductUnit>();
+    public DbSet<Customer> Customers => Set<Customer>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -28,18 +30,35 @@ public class AppDbContext : DbContext
             e.HasIndex(x => new { x.OrgId, x.Code }).IsUnique();
             e.Property(x => x.CostPrice).HasPrecision(18, 2);
             e.Property(x => x.SalePrice).HasPrecision(18, 2);
+            e.Property(x => x.ValConvert).HasPrecision(18, 4);
+            e.Property(x => x.QtyMinSt).HasPrecision(18, 3);
+            e.Property(x => x.QtyEffSt).HasPrecision(18, 3);
+            e.Property(x => x.QtyMaxSt).HasPrecision(18, 3);
             e.HasOne(x => x.Group).WithMany().HasForeignKey(x => x.GroupId);
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
+        b.Entity<ProductUnit>(e =>
+        {
+            e.Property(x => x.ValConvert).HasPrecision(18, 4);
+            e.Property(x => x.UpBuy).HasPrecision(18, 2);
+            e.Property(x => x.UpSell).HasPrecision(18, 2);
+            e.HasOne(x => x.Product).WithMany(x => x.Units).HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);
             e.HasQueryFilter(x => x.OrgId == _orgId);
         });
         b.Entity<ProductAttribute>(e =>
         {
-            e.HasOne(x => x.Product).WithMany(x => x.Attributes).HasForeignKey(x => x.ProductId);
+            e.HasOne(x => x.Product).WithMany(x => x.Attributes).HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);
             e.HasQueryFilter(x => x.OrgId == _orgId);
         });
         b.Entity<BomLine>(e =>
         {
             e.Property(x => x.Quantity).HasPrecision(18, 3);
-            e.HasOne(x => x.Product).WithMany(x => x.Bom).HasForeignKey(x => x.ProductId);
+            e.HasOne(x => x.Product).WithMany(x => x.Bom).HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
+        b.Entity<Customer>(e =>
+        {
+            e.HasIndex(x => new { x.OrgId, x.CustomerCode }).IsUnique();
             e.HasQueryFilter(x => x.OrgId == _orgId);
         });
     }

@@ -137,20 +137,12 @@
                                 <label class="form-label small fw-semibold">Quận/Huyện (DistrictCode)</label>
                                 <select id="DistrictCode" class="form-select form-select-sm" onchange="LoadMst_Ward(this.value)">
                                     <option value="">-- Chọn --</option>
-                                    @foreach (var d in districts)
-                                    {
-                                        <option value="@d.Code" data-prov="@d.ProvinceCode">@d.Name</option>
-                                    }
                                 </select>
                             </div>
                             <div class="col-md-3">
                                 <label class="form-label small fw-semibold">Phường/Xã (WardCode)</label>
                                 <select id="WardCode" class="form-select form-select-sm">
                                     <option value="">-- Chọn --</option>
-                                    @foreach (var w in wards)
-                                    {
-                                        <option value="@w.Code" data-dist="@w.DistrictCode">@w.Name</option>
-                                    }
                                 </select>
                             </div>
                             <div class="col-md-3">

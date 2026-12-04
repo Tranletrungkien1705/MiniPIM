@@ -219,7 +219,7 @@ function onQuickInputSearch(val) {
             box.innerHTML = '<div class="list-group-item small text-muted">Không tìm thấy hàng hóa phù hợp</div>';
         } else {
             box.innerHTML = items.slice(0, 12).map(it =>
-                `<button type="button" class="list-group-item list-group-item-action py-1 small" onclick='pickSuggestItem(${JSON.stringify(it)})'>
+                `<button type="button" class="list-group-item list-group-item-action py-1 small" data-item='${escAttr(JSON.stringify(it))}' onclick="pickSuggestItem(JSON.parse(this.dataset.item))">
                     <strong>${escHtml(it.productCodeUser)}</strong> — ${escHtml(it.productName)}
                     <span class="text-muted float-end">Mua: ${fmtNum(it.upBuy)} · Bán: ${fmtNum(it.upSell)}</span>
                 </button>`

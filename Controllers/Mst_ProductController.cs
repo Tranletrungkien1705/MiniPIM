@@ -365,4 +365,119 @@ public class Mst_ProductController(IProductService svc, AppDbContext db) : Contr
         ViewBag.AllProducts = allProducts;
         return View("~/Views/Mst_Product/ProductOtherInformation.cshtml", model);
     }
+
+    /// <summary>
+    /// Wave 4 — Màn 6: Tra cứu thành phần BOM khi autocomplete (port 1:1 GetBOM.cshtml / Mst_ProductController.GetBOM:1068).
+    /// - GET HTML: hiển thị giao diện tra cứu BOM (có nhãn port 1:1 GetBOM.cshtml — Prd_BOM).
+    /// - POST / GET ?format=json: trả JSON { Data = [...] } khớp hành vi nguồn ProductCenter.
+    /// </summary>
+    [HttpGet("GetBOM")]
+    public async Task<IActionResult> GetBOM(string? prdid, int? id, string? format)
+    {
+        var kw = (prdid ?? "").Trim();
+        var allProducts = await db.Products
+            .Include(p => p.Group)
+            .Include(p => p.Bom)
+            .OrderBy(p => p.Code)
+            .ToListAsync();
+
+        if (string.Equals(format, "json", StringComparison.OrdinalIgnoreCase)
+            || Request.Headers["X-Requested-With"] == "XMLHttpRequest")
+        {
+            return Json(new { Data = BuildGetBomPayload(allProducts, kw, id) });
+        }
+
+        Product? model = null;
+        if (id.HasValue && id.Value > 0)
+            model = allProducts.FirstOrDefault(p => p.Id == id.Value);
+        else if (!string.IsNullOrWhiteSpace(kw))
+            model = allProducts.FirstOrDefault(p =>
+                p.Code.Equals(kw, StringComparison.OrdinalIgnoreCase) ||
+                (p.ProductCodeUser != null && p.ProductCodeUser.Equals(kw, StringComparison.OrdinalIgnoreCase)) ||
+                p.Name.Contains(kw, StringComparison.OrdinalIgnoreCase));
+        else
+            model = allProducts.FirstOrDefault(p => p.Bom.Count > 0) ?? allProducts.FirstOrDefault();
+
+        model ??= new Product { Code = "", Name = "", ProductType = "COMBO" };
+        var prodMap = allProducts.ToDictionary(p => p.Code, p => p, StringComparer.OrdinalIgnoreCase);
+        foreach (var b in model.Bom)
+        {
+            if (prodMap.TryGetValue(b.ComponentCode, out var cp))
+            {
+                if (string.IsNullOrWhiteSpace(b.ComponentCodeUser)) b.ComponentCodeUser = cp.ProductCodeUser ?? cp.Code;
+                if (string.IsNullOrWhiteSpace(b.ComponentName)) b.ComponentName = cp.Name;
+                if (b.UpBuy == 0) b.UpBuy = cp.CostPrice;
+                if (b.UpSell == 0) b.UpSell = cp.SalePrice;
+            }
+        }
+
+        ViewBag.PrdId = kw;
+        ViewBag.AllProducts = allProducts;
+        return View("~/Views/Mst_Product/GetBOM.cshtml", model);
+    }
+
+    [HttpPost("GetBOM")]
+    public async Task<IActionResult> GetBOMPost([FromForm] string prdid = "", [FromQuery] int? id = null)
+    {
+        var allProducts = await db.Products
+            .Include(p => p.Group)
+            .Include(p => p.Bom)
+            .OrderBy(p => p.Code)
+            .ToListAsync();
+        return Json(new { Data = BuildGetBomPayload(allProducts, (prdid ?? "").Trim(), id) });
+    }
+
+    private static object BuildGetBomPayload(List<Product> allProducts, string kw, int? id)
+    {
+        var prodMap = allProducts.ToDictionary(p => p.Code, p => p, StringComparer.OrdinalIgnoreCase);
+        IEnumerable<Product> matched = allProducts.Where(p => p.Status == ProductStatus.Active);
+        if (id.HasValue && id.Value > 0)
+            matched = matched.Where(p => p.Id == id.Value);
+        else if (!string.IsNullOrWhiteSpace(kw))
+            matched = matched.Where(p =>
+                p.Code.Equals(kw, StringComparison.OrdinalIgnoreCase) ||
+                (p.ProductCodeUser != null && p.ProductCodeUser.Equals(kw, StringComparison.OrdinalIgnoreCase)) ||
+                p.Code.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+                (p.ProductCodeUser != null && p.ProductCodeUser.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
+                p.Name.Contains(kw, StringComparison.OrdinalIgnoreCase));
+
+        return matched.Take(20).Select(p =>
+        {
+            var lstBom = p.Bom.Select(b =>
+            {
+                prodMap.TryGetValue(b.ComponentCode, out var cp);
+                var upBuy = b.UpBuy > 0 ? b.UpBuy : (cp?.CostPrice ?? 0);
+                var upSell = b.UpSell > 0 ? b.UpSell : (cp?.SalePrice ?? 0);
+                var (ab, asell) = ProductCenterBiz.ComputeBomAmounts(b.Quantity, upBuy, upSell);
+                return new
+                {
+                    ProductCode = b.ComponentCode,
+                    ProductCodeUser = b.ComponentCodeUser ?? cp?.ProductCodeUser ?? b.ComponentCode,
+                    ProductName = string.IsNullOrWhiteSpace(b.ComponentName) ? (cp?.Name ?? b.ComponentCode) : b.ComponentName,
+                    Qty = b.Quantity,
+                    UnitCode = b.Uom,
+                    UPBuy = upBuy,
+                    AmountBuy = ab,
+                    UPSell = upSell,
+                    AmountSell = asell,
+                    ProductCodeParent = b.ProductCodeParent ?? p.Code,
+                    b.FlagActive
+                };
+            }).ToList();
+
+            return new
+            {
+                p.Id,
+                ProductCode = p.Code,
+                ProductCodeUser = p.ProductCodeUser ?? p.Code,
+                ProductName = p.Name,
+                p.ProductType,
+                UnitCode = p.Uom,
+                UPBuy = p.CostPrice,
+                UPSell = p.SalePrice,
+                QtyEffSt = p.QtyEffSt > 0 ? p.QtyEffSt : 1,
+                Lst_Prd_BOM = lstBom
+            };
+        }).ToList();
+    }
 }

@@ -163,8 +163,21 @@ public class Wave3Tests
             }));
             Assert.Equal("Mst_Product_SerialCannotHaveUnits", ReadJsonProp(badSerialUnit.Value, "errorCode"));
 
-            // Case dương: Partial PUT cập nhật ProductOrigin & ProductIntro trên COMBO-BD1 -> không wipe Giá/BOM
+            // Case âm (Audit W3 #2): SP đang là thành phần trong BOM của COMBO (PT-LOC-DAU) không được bật FlagLot='1', và COMBO không được bật Serial/LOT -> 400
+            var badCompLot = Assert.IsType<BadRequestObjectResult>(await api3.UpdateProductOtherInfo(locDau.Id, new ProductOtherInfoReq
+            {
+                FlagSerial = "0", FlagLot = "1"
+            }));
+            Assert.Equal("Mst_Product_Create_Invalid_Prd_BOM_FlagSerialOrFlagLot", ReadJsonProp(badCompLot.Value, "errorCode"));
+
             var combo = await db.Products.Include(p => p.Bom).FirstAsync(p => p.Code == "COMBO-BD1");
+            var badComboSerial = Assert.IsType<BadRequestObjectResult>(await api3.UpdateProductOtherInfo(combo.Id, new ProductOtherInfoReq
+            {
+                FlagSerial = "1"
+            }));
+            Assert.Equal("Mst_Product_Create_Invalid_Prd_BOM_FlagSerialOrFlagLot", ReadJsonProp(badComboSerial.Value, "errorCode"));
+
+            // Case dương: Partial PUT cập nhật ProductOrigin & ProductIntro trên COMBO-BD1 -> không wipe Giá/BOM
             var oldCost = combo.CostPrice;
             var oldSale = combo.SalePrice;
             var oldBomCount = combo.Bom.Count;
@@ -246,7 +259,24 @@ public class Wave3Tests
             Assert.Contains("HN-NTL", JsonSerializer.Serialize(distRes.Value));
             var wardRes = Assert.IsType<OkObjectResult>(await api3.ListWards("HN", "HN-NTL", "1"));
             Assert.Contains("HN-NTL-MT", JsonSerializer.Serialize(wardRes.Value));
+
+            // Audit W3 #3: LoadMst_DistrictOptions & LoadMst_WardOptions phải trả rỗng khi thiếu mã cha
+            var loadCtrl = new LoadDataCustomerController(await dbForLoadAsync(conn));
+            var emptyDistOpt = Assert.IsType<ContentResult>(await loadCtrl.LoadMst_DistrictOptions("", null));
+            Assert.DoesNotContain("HN-NTL", emptyDistOpt.Content);
+            var emptyWardOpt = Assert.IsType<ContentResult>(await loadCtrl.LoadMst_WardOptions("HN", "", null));
+            Assert.DoesNotContain("HN-NTL-MT", emptyWardOpt.Content);
+            var okDistOpt = Assert.IsType<ContentResult>(await loadCtrl.LoadMst_DistrictOptions("HN", "HN-NTL"));
+            Assert.Contains("HN-NTL", okDistOpt.Content);
+            var okWardOpt = Assert.IsType<ContentResult>(await loadCtrl.LoadMst_WardOptions("HN", "HN-NTL", "HN-NTL-MT"));
+            Assert.Contains("HN-NTL-MT", okWardOpt.Content);
         }
+    }
+
+    private static Task<AppDbContext> dbForLoadAsync(SqliteConnection conn)
+    {
+        var opt = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(conn).Options;
+        return Task.FromResult(new AppDbContext(opt, new TenantContext { OrgId = TenantContext.DefaultOrgId }));
     }
 
     [Fact]

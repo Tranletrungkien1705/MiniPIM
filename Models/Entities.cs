@@ -399,3 +399,18 @@ public class MstWard : IOrgOwned
     public DateTime LogLUDTimeUtc { get; set; } = DateTime.UtcNow;
     public string? LogLUBy { get; set; }
 }
+
+/// <summary>
+/// Loại giấy tờ tùy thân / pháp lý — port 1:1 từ Mst_GovIDType (Const.Main.cs:1408-1417, Mst_GovIDType.cs:9-24, LoadMst_GovIDType.cshtml).
+/// </summary>
+public class MstGovIdType : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string GovIdType { get; set; } = "";               // GovIDType — Mã loại giấy tờ (CCCD, CMND, DKKD, HC)
+    public string GovIdTypeName { get; set; } = "";           // GovIDTypeName — Tên loại giấy tờ (bắt buộc)
+    public string? Remark { get; set; }                       // Remark — Ghi chú
+    public string FlagActive { get; set; } = "1";             // FlagActive — Trạng thái hoạt động ('1'/'0')
+    public DateTime LogLUDTimeUtc { get; set; } = DateTime.UtcNow; // LogLUDTimeUTC — Thời điểm cập nhật UTC
+    public string? LogLUBy { get; set; }                      // LogLUBy — Người cập nhật
+}

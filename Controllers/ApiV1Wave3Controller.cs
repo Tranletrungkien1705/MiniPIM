@@ -243,6 +243,18 @@ public class ApiV1Wave3Controller(AppDbContext db) : ControllerBase
         if (nextFlagSerial == "1" && p.Units.Count > 0)
             return BadRequest(new { errorCode = "Mst_Product_SerialCannotHaveUnits", error = "Sản phẩm đang có đơn vị quy đổi, không thể bật cờ quản lý Serial!" });
 
+        if (nextFlagSerial == "1" || nextFlagLot == "1")
+        {
+            if (p.ProductType is "COMBO" or "SERVICE")
+                return BadRequest(new { errorCode = "Mst_Product_Create_Invalid_Prd_BOM_FlagSerialOrFlagLot", error = $"Loại hàng {p.ProductType} không được bật quản lý Serial/LOT!" });
+
+            var usedInComboBom = await db.BomLines
+                .Include(b => b.Product)
+                .AnyAsync(b => b.ComponentCode == p.Code && b.Product != null && b.Product.ProductType == "COMBO");
+            if (usedInComboBom)
+                return BadRequest(new { errorCode = "Mst_Product_Create_Invalid_Prd_BOM_FlagSerialOrFlagLot", error = $"Hàng hóa \"{p.Code}\" đang là thành phần trong BOM của sản phẩm COMBO, không thể bật quản lý Serial/LOT!" });
+        }
+
         // Partial update: chỉ ghi các cột được gửi khác null, bảo toàn giá/tồn/nhóm/BOM/thuộc tính
         if (r.ProductNameEn != null) p.ProductNameEn = r.ProductNameEn.Trim();
         if (r.ProductStd != null) p.ProductStd = r.ProductStd.Trim();

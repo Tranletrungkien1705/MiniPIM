@@ -391,6 +391,16 @@ public static class Seeder
                 new MstWard { WardCode = "CT-NK-TK", ProvinceCode = "CT", DistrictCode = "CT-NK", WardName = "Phường Tân An", FlagActive = "1", LogLUBy = "system" });
             await db.SaveChangesAsync();
         }
+
+        if (!await db.MstGovIdTypes.AnyAsync())
+        {
+            db.MstGovIdTypes.AddRange(
+                new MstGovIdType { GovIdType = "CCCD", GovIdTypeName = "Căn cước công dân", Remark = "Căn cước công dân gắn chip", FlagActive = "1", LogLUBy = "system" },
+                new MstGovIdType { GovIdType = "CMND", GovIdTypeName = "Chứng minh nhân dân", Remark = "CMND 9/12 số", FlagActive = "1", LogLUBy = "system" },
+                new MstGovIdType { GovIdType = "DKKD", GovIdTypeName = "Giấy ĐKKD", Remark = "Giấy chứng nhận đăng ký doanh nghiệp", FlagActive = "1", LogLUBy = "system" },
+                new MstGovIdType { GovIdType = "HC", GovIdTypeName = "Hộ chiếu", Remark = "Hộ chiếu phổ thông", FlagActive = "1", LogLUBy = "system" });
+            await db.SaveChangesAsync();
+        }
     }
 
     /// <summary>
@@ -625,7 +635,20 @@ public static class Seeder
                 "LogLUBy" TEXT NULL
             )
             """,
-            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_MstWards_OrgId_WardCode" ON "MstWards" ("OrgId", "WardCode")"""
+            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_MstWards_OrgId_WardCode" ON "MstWards" ("OrgId", "WardCode")""",
+            """
+            CREATE TABLE IF NOT EXISTS "MstGovIdTypes" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_MstGovIdTypes" PRIMARY KEY AUTOINCREMENT,
+                "OrgId" TEXT NOT NULL,
+                "GovIdType" TEXT NOT NULL DEFAULT '',
+                "GovIdTypeName" TEXT NOT NULL DEFAULT '',
+                "Remark" TEXT NULL,
+                "FlagActive" TEXT NOT NULL DEFAULT '1',
+                "LogLUDTimeUtc" TEXT NOT NULL DEFAULT '2026-01-01 00:00:00',
+                "LogLUBy" TEXT NULL
+            )
+            """,
+            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_MstGovIdTypes_OrgId_GovIdType" ON "MstGovIdTypes" ("OrgId", "GovIdType")"""
         };
         foreach (var s in createTables)
             await db.Database.ExecuteSqlRawAsync(s);
@@ -752,7 +775,7 @@ public static class Seeder
     {
         if (!db.Database.IsNpgsql()) return;
         var def = TenantContext.DefaultOrgId;
-        var tables = new[] { "Groups", "Products", "Attributes", "BomLines", "ProductUnits", "Customers", "MstAreas", "CustomerGroups", "CustomerSources", "CustomerDynamicFields", "OrderPos", "MstProvinces", "MstDistricts", "MstWards" };
+        var tables = new[] { "Groups", "Products", "Attributes", "BomLines", "ProductUnits", "Customers", "MstAreas", "CustomerGroups", "CustomerSources", "CustomerDynamicFields", "OrderPos", "MstProvinces", "MstDistricts", "MstWards", "MstGovIdTypes" };
         var sql = new List<string>
         {
             "CREATE TABLE IF NOT EXISTS minipim.\"Orgs\" (\"Id\" uuid PRIMARY KEY, \"Name\" text NOT NULL DEFAULT '', \"ApiKey\" text NOT NULL DEFAULT '', \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
@@ -832,7 +855,9 @@ public static class Seeder
             "ALTER TABLE minipim.\"BomLines\" ADD COLUMN IF NOT EXISTS \"UpSell\" numeric(18,2) NOT NULL DEFAULT 0",
             "ALTER TABLE minipim.\"BomLines\" ADD COLUMN IF NOT EXISTS \"FlagActive\" text NOT NULL DEFAULT '1'",
             "ALTER TABLE minipim.\"BomLines\" ADD COLUMN IF NOT EXISTS \"LogLUDTimeUtc\" timestamp NOT NULL DEFAULT now()",
-            "ALTER TABLE minipim.\"BomLines\" ADD COLUMN IF NOT EXISTS \"LogLUBy\" text NULL"
+            "ALTER TABLE minipim.\"BomLines\" ADD COLUMN IF NOT EXISTS \"LogLUBy\" text NULL",
+            "CREATE TABLE IF NOT EXISTS minipim.\"MstGovIdTypes\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"GovIdType\" text NOT NULL DEFAULT '', \"GovIdTypeName\" text NOT NULL DEFAULT '', \"Remark\" text NULL, \"FlagActive\" text NOT NULL DEFAULT '1', \"LogLUDTimeUtc\" timestamp NOT NULL DEFAULT now(), \"LogLUBy\" text NULL)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_MstGovIdTypes_OrgId_GovIdType\" ON minipim.\"MstGovIdTypes\" (\"OrgId\", \"GovIdType\")"
         };
         foreach (var t in tables) sql.Add($"ALTER TABLE minipim.\"{t}\" ADD COLUMN IF NOT EXISTS \"OrgId\" uuid NOT NULL DEFAULT '{def}'");
         foreach (var s in sql) try { await db.Database.ExecuteSqlRawAsync(s); } catch { }

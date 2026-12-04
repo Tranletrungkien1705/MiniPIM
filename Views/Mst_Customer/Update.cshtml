@@ -172,7 +172,7 @@
                                 <label class="form-label small fw-semibold">Quận/Huyện</label>
                                 <select id="DistrictCode" class="form-select form-select-sm editable-field" onchange="LoadMst_Ward(this.value)" disabled>
                                     <option value="">-- Chọn --</option>
-                                    @foreach (var d in districts)
+                                    @foreach (var d in districts.Where(x => !string.IsNullOrEmpty(Model.ProvinceCode) && x.ProvinceCode == Model.ProvinceCode))
                                     {
                                         <option value="@d.Code" selected="@(d.Code == Model.DistrictCode)">@d.Name</option>
                                     }
@@ -182,7 +182,7 @@
                                 <label class="form-label small fw-semibold">Phường/Xã</label>
                                 <select id="WardCode" class="form-select form-select-sm editable-field" disabled>
                                     <option value="">-- Chọn --</option>
-                                    @foreach (var w in wards)
+                                    @foreach (var w in wards.Where(x => !string.IsNullOrEmpty(Model.DistrictCode) && x.DistrictCode == Model.DistrictCode))
                                     {
                                         <option value="@w.Code" selected="@(w.Code == Model.WardCode)">@w.Name</option>
                                     }

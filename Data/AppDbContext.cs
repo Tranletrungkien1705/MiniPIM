@@ -23,6 +23,7 @@ public class AppDbContext : DbContext
     public DbSet<MstProvince> MstProvinces => Set<MstProvince>();
     public DbSet<MstDistrict> MstDistricts => Set<MstDistrict>();
     public DbSet<MstWard> MstWards => Set<MstWard>();
+    public DbSet<MstGovIdType> MstGovIdTypes => Set<MstGovIdType>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -114,6 +115,11 @@ public class AppDbContext : DbContext
         b.Entity<MstWard>(e =>
         {
             e.HasIndex(x => new { x.OrgId, x.WardCode }).IsUnique();
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
+        b.Entity<MstGovIdType>(e =>
+        {
+            e.HasIndex(x => new { x.OrgId, x.GovIdType }).IsUnique();
             e.HasQueryFilter(x => x.OrgId == _orgId);
         });
     }

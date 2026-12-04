@@ -73,6 +73,7 @@ public class Mst_CustomerController(AppDbContext db) : Controller
         var dbProvinces = await db.MstProvinces.Where(p => p.FlagActive == "1").OrderBy(p => p.ProvinceCode).ToListAsync();
         var dbDistricts = await db.MstDistricts.Where(d => d.FlagActive == "1").OrderBy(d => d.DistrictCode).ToListAsync();
         var dbWards = await db.MstWards.Where(w => w.FlagActive == "1").OrderBy(w => w.WardCode).ToListAsync();
+        var dbGovIdTypes = await db.MstGovIdTypes.Where(g => g.FlagActive == "1").OrderBy(g => g.GovIdType).ToListAsync();
 
         ViewBag.CustomerTypes = CustomerTypes;
         ViewBag.CustomerGroups = dbGroups.Select(g => (g.CustomerGrpCode, g.CustomerGrpName)).ToArray();
@@ -83,7 +84,7 @@ public class Mst_CustomerController(AppDbContext db) : Controller
         ViewBag.Provinces = dbProvinces.Count > 0 ? dbProvinces.Select(p => (p.ProvinceCode, p.ProvinceName)).ToArray() : Provinces;
         ViewBag.Districts = dbDistricts.Count > 0 ? dbDistricts.Select(d => (d.DistrictCode, d.ProvinceCode, d.DistrictName)).ToArray() : Districts;
         ViewBag.Wards = dbWards.Count > 0 ? dbWards.Select(w => (w.WardCode, w.DistrictCode, w.WardName)).ToArray() : Wards;
-        ViewBag.GovIdTypes = GovIdTypes;
+        ViewBag.GovIdTypes = dbGovIdTypes.Count > 0 ? dbGovIdTypes.Select(g => (g.GovIdType, g.GovIdTypeName)).ToArray() : GovIdTypes;
     }
 
     /// <summary>Wave 1 — Màn 4: Thông tin chính khách hàng (port 1:1 MainInformation.cshtml — Mst_Customer).</summary>

@@ -6,15 +6,31 @@
  * - ProductCenter.Biz.Web/Views/Home/Index.cshtml
  */
 import React, { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api } from '../api'
 import { Flash } from '../components/UiKit'
 import { Icon } from '../components/EnterprisePrimitives'
+
+const PORTAL_TABS = ['about', 'contact', 'biz']
 
 /**
  * Trang Thông tin Hệ thống, Liên hệ &amp; ProductCenter.Biz.Web API Portal.
  */
 export default function SystemPortalPage() {
-  const [tab, setTab] = useState('about') // about | contact | biz
+  const [searchParams, setSearchParams] = useSearchParams()
+  const urlTab = searchParams.get('tab')
+  const [tab, setTabState] = useState(() => (PORTAL_TABS.includes(urlTab) ? urlTab : 'about')) // about | contact | biz
+
+  useEffect(() => {
+    if (urlTab && PORTAL_TABS.includes(urlTab) && urlTab !== tab) {
+      setTabState(urlTab)
+    }
+  }, [urlTab])
+
+  const setTab = (next) => {
+    setTabState(next)
+    setSearchParams({ tab: next }, { replace: true })
+  }
   const [about, setAbout] = useState(null)
   const [contact, setContact] = useState(null)
   const [biz, setBiz] = useState(null)

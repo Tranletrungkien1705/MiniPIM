@@ -1,9 +1,25 @@
 import React, { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api } from '../api'
 import { Field, Flash, Modal, StatusBadge } from '../components/UiKit'
 
+const MASTER_TABS = ['areas', 'cgroups', 'csources', 'dfields', 'geo', 'gov']
+
 export default function MasterDataPage() {
-  const [tab, setTab] = useState('areas') // areas | cgroups | csources | dfields | geo | gov
+  const [searchParams, setSearchParams] = useSearchParams()
+  const urlTab = searchParams.get('tab')
+  const [tab, setTabState] = useState(() => (MASTER_TABS.includes(urlTab) ? urlTab : 'areas')) // areas | cgroups | csources | dfields | geo | gov
+
+  useEffect(() => {
+    if (urlTab && MASTER_TABS.includes(urlTab) && urlTab !== tab) {
+      setTabState(urlTab)
+    }
+  }, [urlTab])
+
+  const setTab = (next) => {
+    setTabState(next)
+    setSearchParams({ tab: next }, { replace: true })
+  }
   const [msg, setMsg] = useState(null)
 
   const [areas, setAreas] = useState([])

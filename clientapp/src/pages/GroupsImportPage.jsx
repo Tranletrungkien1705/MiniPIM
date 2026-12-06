@@ -1,9 +1,25 @@
 import React, { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api, fmtMoney, getApiKey, getOrgName, setApiKey } from '../api'
 import { Field, Flash, Modal, PopupPickerModal } from '../components/UiKit'
 
+const GROUP_TABS = ['groups', 'import_groups', 'import_products', 'catalog_org']
+
 export default function GroupsImportPage({ onOrgChanged }) {
-  const [tab, setTab] = useState('groups') // groups | import_groups | import_products | catalog_org
+  const [searchParams, setSearchParams] = useSearchParams()
+  const urlTab = searchParams.get('tab')
+  const [tab, setTabState] = useState(() => (GROUP_TABS.includes(urlTab) ? urlTab : 'groups')) // groups | import_groups | import_products | catalog_org
+
+  useEffect(() => {
+    if (urlTab && GROUP_TABS.includes(urlTab) && urlTab !== tab) {
+      setTabState(urlTab)
+    }
+  }, [urlTab])
+
+  const setTab = (next) => {
+    setTabState(next)
+    setSearchParams({ tab: next }, { replace: true })
+  }
   const [msg, setMsg] = useState(null)
 
   // Groups CRUD

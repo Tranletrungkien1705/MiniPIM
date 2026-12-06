@@ -156,6 +156,7 @@ export default function DashboardPage() {
           <div className="kpi-val">{orders.count ?? 0}</div>
           <div className="kpi-sub">
             <span>Sau CK: <b>{fmtMoney(orders.totals?.ttotalPriceAfterDiscount)}</b></span>
+            <button type="button" className="btn xs ghost" onClick={() => nav('/orders')}>Chi tiết</button>
           </div>
         </div>
 
@@ -242,24 +243,27 @@ export default function DashboardPage() {
       </div>
 
       <div className="card">
-        <div className="toolbar" style={{ marginBottom: 8 }}>
+        <div className="card-header">
           <div>
-            <h2 style={{ margin: 0 }}>Kiểm tra Public Catalog API (cấp cho MiniDMS / MiniWMS / MiniStamp)</h2>
+            <h2 className="card-title">Kiểm tra Public Catalog API (cấp cho MiniDMS / MiniWMS / MiniStamp)</h2>
             <div className="muted">Thử truy vấn nhanh chi tiết SKU chuẩn JSON</div>
           </div>
-          <div className="sp" />
-          <input
-            style={{ maxWidth: 220 }}
-            value={catalogCode}
-            onChange={e => setCatalogCode(e.target.value)}
-            placeholder="Nhập mã SP (VD: PT-LOC-DAU)"
-          />
-          <button className="btn sm" onClick={() => inspectCatalog(catalogCode)}>Kiểm tra /api/products/{catalogCode}</button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <input
+              style={{ width: 210 }}
+              value={catalogCode}
+              onChange={e => setCatalogCode(e.target.value)}
+              placeholder="Nhập mã SP (VD: PT-LOC-DAU)"
+            />
+            <button className="btn sm" onClick={() => inspectCatalog(catalogCode)}>Kiểm tra /api/products/{catalogCode}</button>
+          </div>
         </div>
-        {catalogData && (
-          <pre style={{ background: '#0f172a', color: '#e2e8f0', padding: 12, borderRadius: 8, overflowX: 'auto', fontSize: 12.5, margin: 0 }}>
+        {catalogData ? (
+          <pre style={{ background: '#0f172a', color: '#e2e8f0', padding: 14, borderRadius: 10, overflowX: 'auto', fontSize: 12.5, margin: 0 }}>
             {JSON.stringify(catalogData, null, 2)}
           </pre>
+        ) : (
+          <div className="muted">Nhập mã sản phẩm bất kỳ và nhấn <b>Kiểm tra</b> để xem payload JSON chuẩn Public Catalog API.</div>
         )}
       </div>
     </>

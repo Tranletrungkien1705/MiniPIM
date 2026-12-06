@@ -1,9 +1,25 @@
 import React, { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api, fmtMoney } from '../api'
 import { Field, Flash, Modal, PopupPickerModal, ProductTypeBadge } from '../components/UiKit'
 
+const HIERARCHY_TABS = ['tree', 'bom', 'other']
+
 export default function ProductHierarchyPage() {
-  const [tab, setTab] = useState('tree') // tree | bom | other
+  const [searchParams, setSearchParams] = useSearchParams()
+  const urlTab = searchParams.get('tab')
+  const [tab, setTabState] = useState(() => (HIERARCHY_TABS.includes(urlTab) ? urlTab : 'tree')) // tree | bom | other
+
+  useEffect(() => {
+    if (urlTab && HIERARCHY_TABS.includes(urlTab) && urlTab !== tab) {
+      setTabState(urlTab)
+    }
+  }, [urlTab])
+
+  const setTab = (next) => {
+    setTabState(next)
+    setSearchParams({ tab: next }, { replace: true })
+  }
   const [msg, setMsg] = useState(null)
 
   // Tab 1: LoadData Hierarchy

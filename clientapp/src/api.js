@@ -1,20 +1,197 @@
-const base = '/api/v1'
-async function req(path, opts = {}) {
-  const res = await fetch(base + path, {
-    headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
-    ...opts, body: opts.body ? JSON.stringify(opts.body) : undefined
+const BASE_V1 = '/api/v1'
+const BASE_API = '/api'
+
+export function getApiKey() {
+  try { return localStorage.getItem('minipim_api_key') || '' } catch { return '' }
+}
+
+export function setApiKey(key, orgName = '') {
+  try {
+    if (key) {
+      localStorage.setItem('minipim_api_key', key)
+      if (orgName) localStorage.setItem('minipim_org_name', orgName)
+    } else {
+      localStorage.removeItem('minipim_api_key')
+      localStorage.removeItem('minipim_org_name')
+    }
+  } catch { /* ignore */ }
+}
+
+export function getOrgName() {
+  try { return localStorage.getItem('minipim_org_name') || 'Demo PIM (Mặc định)' } catch { return 'Demo PIM (Mặc định)' }
+}
+
+async function req(url, opts = {}) {
+  const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) }
+  const apiKey = getApiKey()
+  if (apiKey) headers['X-Api-Key'] = apiKey
+
+  const res = await fetch(url, {
+    credentials: 'same-origin',
+    ...opts,
+    headers,
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
   })
-  const text = await res.text(); const data = text ? JSON.parse(text) : null
-  if (!res.ok) throw new Error(data?.error || `Lỗi ${res.status}`)
+  const text = await res.text()
+  let data = null
+  try { data = text ? JSON.parse(text) : null } catch { data = text }
+  if (!res.ok) {
+    const msg = data?.error || data?.message || data?.title || `Lỗi HTTP ${res.status}`
+    const err = new Error(msg)
+    err.status = res.status
+    err.errorCode = data?.errorCode
+    throw err
+  }
   return { data, cache: res.headers.get('X-Cache') }
 }
-export const api = {
-  dashboard: () => req('/dashboard'),
-  groups: () => req('/groups'),
-  createGroup: (b) => req('/groups', { method: 'POST', body: b }),
-  products: (q, groupId) => req(`/products?${q ? `q=${encodeURIComponent(q)}&` : ''}${groupId ? `groupId=${groupId}` : ''}`),
-  product: (id) => req(`/products/${id}`),
-  saveProduct: (b) => req('/products', { method: 'POST', body: b })
+
+function qs(params = {}) {
+  const sp = new URLSearchParams()
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && String(v).trim() !== '') sp.set(k, String(v))
+  })
+  const s = sp.toString()
+  return s ? `?${s}` : ''
 }
-export const fmtMoney = (n) => (n ?? 0).toLocaleString('vi-VN') + ' ₫'
+
+export const api = {
+  // Dashboard & Org & Public Catalog & Import
+  dashboard: () => req(`${BASE_V1}/dashboard`),
+  publicProducts: (q) => req(`${BASE_API}/products${qs({ q })}`),
+  publicProduct: (code) => req(`${BASE_API}/products/${encodeURIComponent(code)}`),
+  catalogPublic: (code) => req(`${BASE_V1}/catalog/${encodeURIComponent(code)}`),
+  registerOrg: (name) => req(`${BASE_API}/orgs/register`, { method: 'POST', body: { name } }),
+  importGroups: (rows) => req(`${BASE_API}/import/groups`, { method: 'POST', body: rows }),
+  importProducts: (rows) => req(`${BASE_API}/import/products`, { method: 'POST', body: rows }),
+
+  // Product Groups
+  groups: () => req(`${BASE_V1}/groups`),
+  createGroup: (b) => req(`${BASE_V1}/groups`, { method: 'POST', body: b }),
+  updateGroup: (id, b) => req(`${BASE_V1}/groups/${id}`, { method: 'PUT', body: b }),
+  deleteGroup: (id) => req(`${BASE_V1}/groups/${id}`, { method: 'DELETE' }),
+
+  // Mst_Product
+  products: (params = {}) => req(`${BASE_V1}/products${qs(params)}`),
+  product: (id) => req(`${BASE_V1}/products/${id}`),
+  saveProduct: (b) => req(`${BASE_V1}/products`, { method: 'POST', body: b }),
+  updateProduct: (id, b) => req(`${BASE_V1}/products/${id}`, { method: 'PUT', body: b }),
+  stopProducts: (ids) => req(`${BASE_V1}/products/stop`, { method: 'POST', body: { ids } }),
+  activeProducts: (ids) => req(`${BASE_V1}/products/active`, { method: 'POST', body: { ids } }),
+  deleteProducts: (ids) => req(`${BASE_V1}/products/delete`, { method: 'POST', body: { ids } }),
+
+  // LoadData hierarchy & Units
+  loadProductHierarchy: (prcode) => req(`${BASE_V1}/products/load-data${qs({ prcode })}`),
+  addProductUnit: (id, b) => req(`${BASE_V1}/products/${id}/units`, { method: 'POST', body: b }),
+  deleteProductUnit: (id, unitId) => req(`${BASE_V1}/products/${id}/units/${unitId}`, { method: 'DELETE' }),
+
+  // BOM & Search Ingredient & Other Info
+  getBom: (id) => req(`${BASE_V1}/products/${id}/bom`),
+  saveBom: (id, items) => req(`${BASE_V1}/products/${id}/bom`, { method: 'POST', body: { items } }),
+  searchIngredients: (params = {}) => req(`${BASE_V1}/products/search-ingredient${qs(params)}`),
+  bomLookup: (prdid) => req(`${BASE_V1}/products/bom-lookup${qs({ prdid })}`),
+  getOtherInfo: (id) => req(`${BASE_V1}/products/${id}/other-info`),
+  updateOtherInfo: (id, b) => req(`${BASE_V1}/products/${id}/other-info`, { method: 'PUT', body: b }),
+
+  // Mst_Customer
+  customers: (params = {}) => req(`${BASE_V1}/customers${qs(params)}`),
+  customer: (id) => req(`${BASE_V1}/customers/${id}`),
+  checkCustomer: (b) => req(`${BASE_V1}/customers/check`, { method: 'POST', body: b }),
+  saveCustomer: (b) => req(`${BASE_V1}/customers`, { method: 'POST', body: b }),
+  updateCustomer: (id, b) => req(`${BASE_V1}/customers/${id}`, { method: 'PUT', body: b }),
+  deleteCustomer: (id) => req(`${BASE_V1}/customers/${id}`, { method: 'DELETE' }),
+  deleteCustomers: (ids) => req(`${BASE_V1}/customers/delete`, { method: 'POST', body: { ids } }),
+
+  // Ord_Ord_OrderPO
+  orderPos: (params = {}) => req(`${BASE_V1}/order-pos${qs(params)}`),
+  orderPo: (id) => req(`${BASE_V1}/order-pos/${id}`),
+  saveOrderPo: (b) => req(`${BASE_V1}/order-pos`, { method: 'POST', body: b }),
+  updateOrderPo: (id, b) => req(`${BASE_V1}/order-pos/${id}`, { method: 'PUT', body: b }),
+  approveOrderPo: (id) => req(`${BASE_V1}/order-pos/${id}/approve`, { method: 'POST' }),
+  changeOrderPoStatus: (id, ordStatus) => req(`${BASE_V1}/order-pos/${id}/status`, { method: 'POST', body: { ordStatus } }),
+  deleteOrderPo: (id) => req(`${BASE_V1}/order-pos/${id}`, { method: 'DELETE' }),
+
+  // Mst_Area
+  areas: (params = {}) => req(`${BASE_V1}/areas${qs(params)}`),
+  createArea: (b) => req(`${BASE_V1}/areas`, { method: 'POST', body: b }),
+  updateArea: (code, b) => req(`${BASE_V1}/areas/${encodeURIComponent(code)}`, { method: 'PUT', body: b }),
+  deleteArea: (code) => req(`${BASE_V1}/areas/${encodeURIComponent(code)}`, { method: 'DELETE' }),
+
+  // CustomerGroup & CustomerSource & DynamicFields
+  customerGroups: (params = {}) => req(`${BASE_V1}/customer-groups${qs(params)}`),
+  createCustomerGroup: (b) => req(`${BASE_V1}/customer-groups`, { method: 'POST', body: b }),
+  updateCustomerGroup: (code, b) => req(`${BASE_V1}/customer-groups/${encodeURIComponent(code)}`, { method: 'PUT', body: b }),
+  deleteCustomerGroup: (code) => req(`${BASE_V1}/customer-groups/${encodeURIComponent(code)}`, { method: 'DELETE' }),
+
+  customerSources: (params = {}) => req(`${BASE_V1}/customer-sources${qs(params)}`),
+  createCustomerSource: (b) => req(`${BASE_V1}/customer-sources`, { method: 'POST', body: b }),
+  updateCustomerSource: (code, b) => req(`${BASE_V1}/customer-sources/${encodeURIComponent(code)}`, { method: 'PUT', body: b }),
+  deleteCustomerSource: (code) => req(`${BASE_V1}/customer-sources/${encodeURIComponent(code)}`, { method: 'DELETE' }),
+
+  dynamicFields: (params = {}) => req(`${BASE_V1}/customer-dynamic-fields${qs(params)}`),
+  createDynamicField: (b) => req(`${BASE_V1}/customer-dynamic-fields`, { method: 'POST', body: b }),
+  updateDynamicField: (code, b) => req(`${BASE_V1}/customer-dynamic-fields/${encodeURIComponent(code)}`, { method: 'PUT', body: b }),
+  deleteDynamicField: (code) => req(`${BASE_V1}/customer-dynamic-fields/${encodeURIComponent(code)}`, { method: 'DELETE' }),
+
+  // Province / District / Ward / GovIDType
+  provinces: (params = {}) => req(`${BASE_V1}/provinces${qs(params)}`),
+  createProvince: (b) => req(`${BASE_V1}/provinces`, { method: 'POST', body: b }),
+  updateProvince: (code, b) => req(`${BASE_V1}/provinces/${encodeURIComponent(code)}`, { method: 'PUT', body: b }),
+  deleteProvince: (code) => req(`${BASE_V1}/provinces/${encodeURIComponent(code)}`, { method: 'DELETE' }),
+
+  districts: (params = {}) => req(`${BASE_V1}/districts${qs(params)}`),
+  createDistrict: (b) => req(`${BASE_V1}/districts`, { method: 'POST', body: b }),
+  updateDistrict: (code, b) => req(`${BASE_V1}/districts/${encodeURIComponent(code)}`, { method: 'PUT', body: b }),
+  deleteDistrict: (code) => req(`${BASE_V1}/districts/${encodeURIComponent(code)}`, { method: 'DELETE' }),
+
+  wards: (params = {}) => req(`${BASE_V1}/wards${qs(params)}`),
+  createWard: (b) => req(`${BASE_V1}/wards`, { method: 'POST', body: b }),
+  updateWard: (code, b) => req(`${BASE_V1}/wards/${encodeURIComponent(code)}`, { method: 'PUT', body: b }),
+  deleteWard: (code) => req(`${BASE_V1}/wards/${encodeURIComponent(code)}`, { method: 'DELETE' }),
+
+  govIdTypes: (params = {}) => req(`${BASE_V1}/gov-id-types${qs(params)}`),
+  createGovIdType: (b) => req(`${BASE_V1}/gov-id-types`, { method: 'POST', body: b }),
+  updateGovIdType: (code, b) => req(`${BASE_V1}/gov-id-types/${encodeURIComponent(code)}`, { method: 'PUT', body: b }),
+  deleteGovIdType: (code) => req(`${BASE_V1}/gov-id-types/${encodeURIComponent(code)}`, { method: 'DELETE' })
+}
+
+export const fmtMoney = (n) => Number(n ?? 0).toLocaleString('vi-VN') + ' ₫'
+export const fmtNumber = (n) => Number(n ?? 0).toLocaleString('vi-VN')
 export const fmtDate = (s) => s ? new Date(s).toLocaleDateString('vi-VN') : '—'
+export const fmtDateTime = (s) => s ? new Date(s).toLocaleString('vi-VN') : '—'
+export function parseJsonSafe(s, fallback) {
+  if (!s) return fallback
+  try { return JSON.parse(s) } catch { return fallback }
+}
+
+export const MASTER_BRANDS = [
+  { code: 'MOBIS', name: 'Hyundai Mobis' },
+  { code: 'CASTROL', name: 'Castrol' },
+  { code: 'DENSO', name: 'Denso' },
+  { code: 'GS', name: 'GS Battery' },
+  { code: 'OSRAM', name: 'Osram' },
+  { code: 'BREMBO', name: 'Brembo' },
+  { code: 'GATES', name: 'Gates' },
+  { code: 'MICHELIN', name: 'Michelin' },
+  { code: 'BOSCH', name: 'Bosch' },
+  { code: 'NGK', name: 'NGK' }
+]
+
+export const MASTER_UOMS = [
+  { code: 'cái', name: 'Cái / Chiếc' },
+  { code: 'bộ', name: 'Bộ' },
+  { code: 'lít', name: 'Lít' },
+  { code: 'gói', name: 'Gói / Combo' },
+  { code: 'hộp', name: 'Hộp' },
+  { code: 'thùng', name: 'Thùng' },
+  { code: 'can 4L', name: 'Can 4 Lít' },
+  { code: 'kg', name: 'Kilogram' },
+  { code: 'lần', name: 'Lần (Dịch vụ)' }
+]
+
+export const MASTER_VAT_RATES = [
+  { code: 'VAT10', name: 'VAT 10%' },
+  { code: 'VAT8', name: 'VAT 8%' },
+  { code: 'VAT5', name: 'VAT 5%' },
+  { code: 'VAT0', name: 'VAT 0%' },
+  { code: 'KCT', name: 'Không chịu thuế' }
+]

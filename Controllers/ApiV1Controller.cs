@@ -45,8 +45,41 @@ public class ApiV1Controller(IProductService svc, AppDbContext db, ICache cache,
     public async Task<IActionResult> CreateGroup([FromBody] GroupReq r)
     {
         if (string.IsNullOrWhiteSpace(r.Name)) return BadRequest(new { error = "Cần tên nhóm." });
-        var id = await svc.CreateGroupAsync(new ProductGroup { Name = r.Name.Trim(), Code = r.Code ?? "" });
+        var code = string.IsNullOrWhiteSpace(r.Code) ? "" : r.Code.Trim().ToUpperInvariant();
+        if (!string.IsNullOrWhiteSpace(code) && await db.Groups.AnyAsync(g => g.Code == code))
+            return BadRequest(new { error = $"Mã nhóm \"{code}\" đã tồn tại!" });
+        var id = await svc.CreateGroupAsync(new ProductGroup { Name = r.Name.Trim(), Code = code });
         return Ok(new { id });
+    }
+
+    [HttpPut("groups/{id:int}")]
+    public async Task<IActionResult> UpdateGroup(int id, [FromBody] GroupReq r)
+    {
+        var g = await db.Groups.FirstOrDefaultAsync(x => x.Id == id);
+        if (g == null) return NotFound(new { error = "Không tìm thấy nhóm sản phẩm." });
+        if (string.IsNullOrWhiteSpace(r.Name)) return BadRequest(new { error = "Cần tên nhóm." });
+        if (!string.IsNullOrWhiteSpace(r.Code))
+        {
+            var code = r.Code.Trim().ToUpperInvariant();
+            if (await db.Groups.AnyAsync(x => x.Id != id && x.Code == code))
+                return BadRequest(new { error = $"Mã nhóm \"{code}\" đã tồn tại!" });
+            g.Code = code;
+        }
+        g.Name = r.Name.Trim();
+        await db.SaveChangesAsync();
+        return Ok(new { g.Id, g.Code, g.Name });
+    }
+
+    [HttpDelete("groups/{id:int}")]
+    public async Task<IActionResult> DeleteGroup(int id)
+    {
+        var g = await db.Groups.FirstOrDefaultAsync(x => x.Id == id);
+        if (g == null) return NotFound(new { error = "Không tìm thấy nhóm sản phẩm." });
+        if (await db.Products.AnyAsync(p => p.GroupId == id))
+            return BadRequest(new { error = $"Nhóm \"{g.Name}\" đang có sản phẩm sử dụng, không thể xóa!" });
+        db.Groups.Remove(g);
+        await db.SaveChangesAsync();
+        return Ok(new { deleted = 1 });
     }
 
     // ==================== Mst_Product ====================

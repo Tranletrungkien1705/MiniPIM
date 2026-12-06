@@ -1,0 +1,411 @@
+import React, { useEffect, useState } from 'react'
+import { api, fmtMoney } from '../api'
+import { Field, Flash, Modal, PopupPickerModal, ProductTypeBadge } from '../components/UiKit'
+
+export default function ProductHierarchyPage() {
+  const [tab, setTab] = useState('tree') // tree | bom | other
+  const [msg, setMsg] = useState(null)
+
+  // Tab 1: LoadData Hierarchy
+  const [prcode, setPrcode] = useState('')
+  const [treeItems, setTreeItems] = useState([])
+  const [unitModalProd, setUnitModalProd] = useState(null)
+  const [unitForm, setUnitForm] = useState({ unitCode: '', valConvert: 1, upBuy: 0, upSell: 0, flagSell: '1', flagBuy: '1' })
+
+  // Tab 2: BOM Editor & GetBOM Lookup
+  const [allProds, setAllProds] = useState([])
+  const [selectedBomProdId, setSelectedBomProdId] = useState('')
+  const [bomInfo, setBomInfo] = useState(null)
+  const [bomRows, setBomRows] = useState([])
+  const [ingPickerOpen, setIngPickerOpen] = useState(false)
+  const [ingRows, setIngRows] = useState([])
+  const [bomLookupKw, setBomLookupKw] = useState('')
+  const [bomLookupData, setBomLookupData] = useState([])
+
+  // Tab 3: OtherInfo
+  const [selectedOtherProdId, setSelectedOtherProdId] = useState('')
+  const [otherInfo, setOtherInfo] = useState(null)
+
+  const loadHierarchy = async (code = prcode) => {
+    try {
+      const r = await api.loadProductHierarchy(code)
+      setTreeItems(r.data?.lstPrdBase || [])
+    } catch (e) { setMsg({ ok: false, text: e.message }) }
+  }
+
+  const loadAllProds = async () => {
+    const r = await api.products()
+    const list = r.data || []
+    setAllProds(list)
+    if (list.length > 0) {
+      const combo = list.find(x => x.productType === 'COMBO') || list[0]
+      setSelectedBomProdId(String(combo.id))
+      setSelectedOtherProdId(String(list[0].id))
+    }
+  }
+
+  useEffect(() => { loadHierarchy(''); loadAllProds() }, [])
+
+  useEffect(() => {
+    if (!selectedBomProdId) return
+    api.getBom(selectedBomProdId)
+      .then(r => { setBomInfo(r.data); setBomRows(r.data?.items || []) })
+      .catch(e => setMsg({ ok: false, text: e.message }))
+  }, [selectedBomProdId])
+
+  useEffect(() => {
+    if (!selectedOtherProdId) return
+    api.getOtherInfo(selectedOtherProdId)
+      .then(r => setOtherInfo(r.data))
+      .catch(e => setMsg({ ok: false, text: e.message }))
+  }, [selectedOtherProdId])
+
+  const addUnit = async () => {
+    if (!unitModalProd) return
+    try {
+      await api.addProductUnit(unitModalProd.id, {
+        ...unitForm,
+        valConvert: Number(unitForm.valConvert) || 1,
+        upBuy: Number(unitForm.upBuy) || 0,
+        upSell: Number(unitForm.upSell) || 0
+      })
+      setMsg({ ok: true, text: `Đã thêm ĐVT quy đổi "${unitForm.unitCode}" cho ${unitModalProd.productCodeUser}!` })
+      setUnitModalProd(null)
+      setUnitForm({ unitCode: '', valConvert: 1, upBuy: 0, upSell: 0, flagSell: '1', flagBuy: '1' })
+      loadHierarchy()
+    } catch (e) { setMsg({ ok: false, text: e.message }) }
+  }
+
+  const deleteUnit = async (prodId, unitId) => {
+    try {
+      await api.deleteProductUnit(prodId, unitId)
+      setMsg({ ok: true, text: 'Đã xóa ĐVT quy đổi!' })
+      loadHierarchy()
+    } catch (e) { setMsg({ ok: false, text: e.message }) }
+  }
+
+  const saveBom = async () => {
+    try {
+      const r = await api.saveBom(selectedBomProdId, bomRows.map(b => ({
+        componentCode: b.componentCode || b.productCode,
+        componentCodeUser: b.productCodeUser || b.componentCode,
+        componentName: b.componentName || b.productName,
+        quantity: Number(b.qty ?? b.quantity) || 1,
+        uom: b.uom || 'cái',
+        upBuy: Number(b.upBuy) || 0,
+        upSell: Number(b.upSell) || 0
+      })))
+      setBomInfo(r.data)
+      setBomRows(r.data?.items || [])
+      setMsg({ ok: true, text: r.data?.message || 'Đã lưu định mức BOM!' })
+    } catch (e) { setMsg({ ok: false, text: e.message }) }
+  }
+
+  const runBomLookup = async () => {
+    try {
+      const r = await api.bomLookup(bomLookupKw)
+      setBomLookupData(r.data?.data || [])
+    } catch (e) { setMsg({ ok: false, text: e.message }) }
+  }
+
+  const saveOtherInfo = async () => {
+    if (!otherInfo) return
+    try {
+      const r = await api.updateOtherInfo(selectedOtherProdId, {
+        productNameEn: otherInfo.productNameEn,
+        productStd: otherInfo.productStd,
+        flagSerial: otherInfo.flagSerial,
+        flagLot: otherInfo.flagLot,
+        productOrigin: otherInfo.productOrigin,
+        productExpiry: otherInfo.productExpiry,
+        productQuyCach: otherInfo.productQuyCach,
+        productMnfUrl: otherInfo.productMnfUrl,
+        productIntro: otherInfo.productIntro,
+        productUserGuide: otherInfo.productUserGuide,
+        productDrawing: otherInfo.productDrawing
+      })
+      setOtherInfo(r.data.otherInfo)
+      setMsg({ ok: true, text: r.data?.message || 'Đã cập nhật thông tin khác!' })
+    } catch (e) { setMsg({ ok: false, text: e.message }) }
+  }
+
+  return (
+    <>
+      <div className="toolbar">
+        <div>
+          <h1 style={{ margin: 0 }}>Cấu trúc Phân cấp, BOM & Kỹ thuật SP</h1>
+          <div className="muted" style={{ fontSize: 12 }}>port 1:1 LoadData.cshtml, ProductIngredient.cshtml, GetBOM.cshtml & ProductOtherInformation.cshtml</div>
+        </div>
+      </div>
+
+      <Flash msg={msg} onClose={() => setMsg(null)} />
+
+      <div className="tabs">
+        <button className={`tab-btn ${tab === 'tree' ? 'active' : ''}`} onClick={() => setTab('tree')}>1. Cây phân cấp & ĐVT L2PRD (LoadData)</button>
+        <button className={`tab-btn ${tab === 'bom' ? 'active' : ''}`} onClick={() => setTab('bom')}>2. Định mức BOM & Tra cứu (ProductIngredient / GetBOM)</button>
+        <button className={`tab-btn ${tab === 'other' ? 'active' : ''}`} onClick={() => setTab('other')}>3. Thông tin khác & Kỹ thuật (ProductOtherInformation)</button>
+      </div>
+
+      {tab === 'tree' && (
+        <>
+          <div className="card">
+            <div className="toolbar" style={{ marginBottom: 0 }}>
+              <input
+                style={{ maxWidth: 320 }}
+                placeholder="Lọc theo mã sản phẩm gốc (VD: PT-LOC-DAU)…"
+                value={prcode}
+                onChange={e => setPrcode(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && loadHierarchy(prcode)}
+              />
+              <button className="btn sm" onClick={() => loadHierarchy(prcode)}>Tải cây phân cấp</button>
+              <button className="btn gray sm" onClick={() => { setPrcode(''); loadHierarchy('') }}>Tất cả</button>
+            </div>
+          </div>
+
+          <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Mã hàng</th>
+                    <th>Tên hàng hóa / Quy đổi</th>
+                    <th>Cấp hệ thống</th>
+                    <th>ĐVT</th>
+                    <th className="right">Hệ số</th>
+                    <th className="right">Giá mua</th>
+                    <th className="right">Giá bán</th>
+                    <th className="right">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {treeItems.map(base => (
+                    <React.Fragment key={base.id}>
+                      <tr style={{ background: '#f8fafc', fontWeight: 600 }}>
+                        <td className="mono">{base.productCodeUser}</td>
+                        <td>
+                          {base.productName}
+                          <span className="muted" style={{ fontSize: 11.5, marginLeft: 8 }}>Root: {base.productCodeRoot}</span>
+                        </td>
+                        <td><span className="badge primary">{base.productDelType}</span></td>
+                        <td>{base.unitCode}</td>
+                        <td className="right">{base.valConvert}</td>
+                        <td className="right">{fmtMoney(base.upBuy)}</td>
+                        <td className="right">{fmtMoney(base.upSell)}</td>
+                        <td className="right">
+                          <button className="btn ghost sm" onClick={() => setUnitModalProd(base)}>+ ĐVT L2PRD</button>
+                        </td>
+                      </tr>
+                      {(base.level2 || []).map(l2 => (
+                        <tr key={`u-${l2.id}`}>
+                          <td className="mono" style={{ paddingLeft: 26 }}>↳ {l2.productCodeUser}</td>
+                          <td style={{ paddingLeft: 26 }}>{l2.productName}</td>
+                          <td><span className="badge soft">L2PRD</span></td>
+                          <td>{l2.unitCode}</td>
+                          <td className="right">{l2.valConvert}</td>
+                          <td className="right">{fmtMoney(l2.upBuy)}</td>
+                          <td className="right">{fmtMoney(l2.upSell)}</td>
+                          <td className="right">
+                            <button className="btn gray sm" onClick={() => deleteUnit(base.id, l2.id)}>Xóa ĐVT</button>
+                          </td>
+                        </tr>
+                      ))}
+                    </React.Fragment>
+                  ))}
+                  {treeItems.length === 0 && <tr><td colSpan={8} className="muted center" style={{ padding: 20 }}>Không có dữ liệu phân cấp.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+
+      {tab === 'bom' && (
+        <div className="split-2">
+          <div className="card">
+            <div className="toolbar">
+              <Field label="Chọn sản phẩm cấu hình BOM">
+                <select value={selectedBomProdId} onChange={e => setSelectedBomProdId(e.target.value)}>
+                  {allProds.map(x => <option key={x.id} value={x.id}>{x.productCodeUser || x.code} — {x.name} ({x.productType})</option>)}
+                </select>
+              </Field>
+              <div style={{ flex: 'none', alignSelf: 'flex-end', display: 'flex', gap: 6 }}>
+                <button className="btn ghost sm" onClick={async () => {
+                  setIngPickerOpen(true)
+                  const r = await api.searchIngredients({ excludeProductId: selectedBomProdId })
+                  setIngRows(r.data || [])
+                }}>+ Chọn thành phần</button>
+                <button className="btn sm" onClick={saveBom}>Lưu BOM</button>
+              </div>
+            </div>
+
+            {bomInfo && (
+              <div style={{ marginBottom: 10 }} className="row">
+                <span className="pill">Mã: <b>{bomInfo.productCodeUser}</b></span>
+                <ProductTypeBadge type={bomInfo.productType} />
+                <span className="pill">Tổng mua: <b>{fmtMoney(bomInfo.totalBuyAmount)}</b></span>
+                <span className="pill">Tổng bán: <b>{fmtMoney(bomInfo.totalSellAmount)}</b></span>
+              </div>
+            )}
+
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>Mã TP</th><th>Tên thành phần</th><th>SL</th><th>ĐVT</th><th className="right">TT Bán</th><th></th></tr></thead>
+                <tbody>
+                  {bomRows.map((b, idx) => (
+                    <tr key={idx}>
+                      <td className="mono">{b.componentCode || b.productCode}</td>
+                      <td>{b.componentName || b.productName}</td>
+                      <td style={{ width: 85 }}>
+                        <input
+                          type="number"
+                          min="0.01"
+                          step="any"
+                          value={b.qty ?? b.quantity ?? 1}
+                          onChange={e => setBomRows(bomRows.map((x, j) => j === idx ? { ...x, qty: e.target.value, quantity: e.target.value } : x))}
+                        />
+                      </td>
+                      <td>{b.uom}</td>
+                      <td className="right">{fmtMoney((Number(b.qty ?? b.quantity) || 0) * (Number(b.upSell) || 0))}</td>
+                      <td><button className="btn gray sm" onClick={() => setBomRows(bomRows.filter((_, j) => j !== idx))}>×</button></td>
+                    </tr>
+                  ))}
+                  {bomRows.length === 0 && <tr><td colSpan={6} className="muted center">Sản phẩm chưa có dòng BOM.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="card">
+            <h2>Tra cứu nhanh BOM (GetBOM)</h2>
+            <div className="toolbar">
+              <input placeholder="Nhập mã hoặc tên SP (VD: COMBO-BD1)…" value={bomLookupKw} onChange={e => setBomLookupKw(e.target.value)} onKeyDown={e => e.key === 'Enter' && runBomLookup()} />
+              <button className="btn sm" onClick={runBomLookup}>Tra cứu GetBOM</button>
+            </div>
+            {bomLookupData.map(item => (
+              <div key={item.id} className="card" style={{ background: '#f8fafc', padding: 12, marginBottom: 10 }}>
+                <div className="row">
+                  <b>{item.productCodeUser} — {item.productName}</b>
+                  <span className="pill" style={{ flex: 'none' }}>{item.bomCount} thành phần · Bán: {fmtMoney(item.totalSellAmount)}</span>
+                </div>
+                {item.lstPrdBom?.length > 0 && (
+                  <table style={{ marginTop: 8 }}>
+                    <thead><tr><th>Mã</th><th>Tên</th><th className="right">SL</th><th className="right">TT Bán</th></tr></thead>
+                    <tbody>
+                      {item.lstPrdBom.map((l, idx) => (
+                        <tr key={idx}><td className="mono">{l.productCodeUser}</td><td>{l.productName}</td><td className="right">{l.qty} {l.uom}</td><td className="right">{fmtMoney(l.amountSell)}</td></tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            ))}
+            {bomLookupData.length === 0 && <p className="muted">Nhập từ khóa và bấm "Tra cứu GetBOM" để xem thành phần.</p>}
+          </div>
+        </div>
+      )}
+
+      {tab === 'other' && (
+        <div className="card">
+          <div className="toolbar">
+            <Field label="Chọn hàng hóa">
+              <select value={selectedOtherProdId} onChange={e => setSelectedOtherProdId(e.target.value)}>
+                {allProds.map(x => <option key={x.id} value={x.id}>{x.productCodeUser || x.code} — {x.name}</option>)}
+              </select>
+            </Field>
+            <div style={{ flex: 'none', alignSelf: 'flex-end' }}>
+              <button className="btn" onClick={saveOtherInfo} disabled={!otherInfo}>Lưu thông tin khác</button>
+            </div>
+          </div>
+
+          {otherInfo && (
+            <>
+              <div className="toolbar" style={{ marginBottom: 10 }}>
+                <label className={`check-chip ${otherInfo.flagSerial === '1' ? 'on' : ''}`}>
+                  <input type="checkbox" checked={otherInfo.flagSerial === '1'} onChange={e => setOtherInfo(prev => ({ ...prev, flagSerial: e.target.checked ? '1' : '0', flagLot: e.target.checked ? '0' : prev.flagLot }))} /> Quản lý Serial
+                </label>
+                <label className={`check-chip ${otherInfo.flagLot === '1' ? 'on' : ''}`}>
+                  <input type="checkbox" checked={otherInfo.flagLot === '1'} onChange={e => setOtherInfo(prev => ({ ...prev, flagLot: e.target.checked ? '1' : '0', flagSerial: e.target.checked ? '0' : prev.flagSerial }))} /> Quản lý Lô (LOT)
+                </label>
+              </div>
+              <div className="form-grid-3">
+                <Field label="Tên tiếng Anh"><input value={otherInfo.productNameEn || ''} onChange={e => setOtherInfo({ ...otherInfo, productNameEn: e.target.value })} /></Field>
+                <Field label="Xuất xứ"><input value={otherInfo.productOrigin || ''} onChange={e => setOtherInfo({ ...otherInfo, productOrigin: e.target.value })} /></Field>
+                <Field label="Tiêu chuẩn chất lượng"><input value={otherInfo.productStd || ''} onChange={e => setOtherInfo({ ...otherInfo, productStd: e.target.value })} /></Field>
+                <Field label="Hạn sử dụng"><input value={otherInfo.productExpiry || ''} onChange={e => setOtherInfo({ ...otherInfo, productExpiry: e.target.value })} /></Field>
+                <Field label="Quy cách đóng gói"><input value={otherInfo.productQuyCach || ''} onChange={e => setOtherInfo({ ...otherInfo, productQuyCach: e.target.value })} /></Field>
+                <Field label="Link quy trình SX"><input value={otherInfo.productMnfUrl || ''} onChange={e => setOtherInfo({ ...otherInfo, productMnfUrl: e.target.value })} /></Field>
+              </div>
+              <div className="form-grid-3" style={{ marginTop: 10 }}>
+                <Field label="Giới thiệu chi tiết"><textarea rows={3} value={otherInfo.productIntro || ''} onChange={e => setOtherInfo({ ...otherInfo, productIntro: e.target.value })} /></Field>
+                <Field label="Hướng dẫn sử dụng"><textarea rows={3} value={otherInfo.productUserGuide || ''} onChange={e => setOtherInfo({ ...otherInfo, productUserGuide: e.target.value })} /></Field>
+                <Field label="Bản vẽ kỹ thuật"><textarea rows={3} value={otherInfo.productDrawing || ''} onChange={e => setOtherInfo({ ...otherInfo, productDrawing: e.target.value })} /></Field>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {unitModalProd && (
+        <Modal
+          title={`Thêm ĐVT quy đổi L2PRD cho: ${unitModalProd.productCodeUser}`}
+          onClose={() => setUnitModalProd(null)}
+          footer={
+            <>
+              <button className="btn gray" onClick={() => setUnitModalProd(null)}>Hủy</button>
+              <button className="btn" onClick={addUnit}>Thêm ĐVT</button>
+            </>
+          }
+        >
+          <div className="form-grid-2">
+            <Field label="Tên ĐVT quy đổi *"><input value={unitForm.unitCode} onChange={e => setUnitForm({ ...unitForm, unitCode: e.target.value })} placeholder="VD: thùng 24 cái" /></Field>
+            <Field label="Hệ số quy đổi *"><input type="number" min="0.01" step="any" value={unitForm.valConvert} onChange={e => setUnitForm({ ...unitForm, valConvert: e.target.value })} /></Field>
+            <Field label="Giá mua (UPBuy)"><input type="number" min="0" value={unitForm.upBuy} onChange={e => setUnitForm({ ...unitForm, upBuy: e.target.value })} /></Field>
+            <Field label="Giá bán (UPSell)"><input type="number" min="0" value={unitForm.upSell} onChange={e => setUnitForm({ ...unitForm, upSell: e.target.value })} /></Field>
+          </div>
+        </Modal>
+      )}
+
+      {ingPickerOpen && (
+        <PopupPickerModal
+          title="Chọn hàng hóa thành phần (SearchProduct)"
+          rows={ingRows}
+          multi
+          selectedKeys={bomRows.map(b => b.componentCode || b.productCode)}
+          rowKey={r => r.productCode}
+          onSearch={async kw => {
+            const r = await api.searchIngredients({ q: kw, excludeProductId: selectedBomProdId })
+            setIngRows(r.data || [])
+          }}
+          columns={[
+            { label: 'Mã hàng', key: 'productCodeUser', mono: true },
+            { label: 'Tên hàng hóa', key: 'productName' },
+            { label: 'ĐVT', key: 'unitCode' },
+            { label: 'Giá bán', right: true, render: r => fmtMoney(r.upSell) }
+          ]}
+          onPickMany={chosen => {
+            const map = new Map(bomRows.map(b => [b.componentCode || b.productCode, b]))
+            chosen.forEach(c => {
+              if (!map.has(c.productCode)) {
+                map.set(c.productCode, {
+                  componentCode: c.productCode,
+                  productCode: c.productCode,
+                  productCodeUser: c.productCodeUser,
+                  componentName: c.productName,
+                  productName: c.productName,
+                  qty: 1,
+                  quantity: 1,
+                  uom: c.unitCode,
+                  upBuy: c.upBuy,
+                  upSell: c.upSell
+                })
+              }
+            })
+            setBomRows(Array.from(map.values()))
+            setIngPickerOpen(false)
+          }}
+          onClose={() => setIngPickerOpen(false)}
+        />
+      )}
+    </>
+  )
+}

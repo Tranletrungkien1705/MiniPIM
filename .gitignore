@@ -3,7 +3,9 @@ obj/
 *.db
 *.db-shm
 *.db-wal
+*.log
 .vs/
 
 node_modules/
+clientapp/node_modules/
 clientapp/dist/

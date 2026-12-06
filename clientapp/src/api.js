@@ -175,11 +175,21 @@ export const api = {
   updateMediaAsset: (id, b) => req(`${BASE_V1}/media/${id}`, { method: 'PUT', body: b }),
   deleteMediaAsset: (id) => req(`${BASE_V1}/media/${id}`, { method: 'DELETE' }),
 
-  // Wave 5: System Portal (About.cshtml / Contact.cshtml / ProductCenter.Biz.Web/Home/Index.cshtml)
+  // Wave 5: System Portal
   portalAbout: () => req(`${BASE_V1}/portal/about`),
   portalContact: () => req(`${BASE_V1}/portal/contact`),
   portalBizIndex: () => req(`${BASE_V1}/portal/biz-index`),
-  tryRawGet: (path) => req(path)
+  tryRawGet: (path) => req(path),
+
+  // Wave 6: Bảng giá quy cách (Mst_SpecPrice) & Nhãn trường mở rộng (Product_CustomField)
+  specPrices: (params = {}) => req(`${BASE_V1}/spec-prices${qs(params)}`),
+  specPrice: (id) => req(`${BASE_V1}/spec-prices/${id}`),
+  resolveSpecPrice: (params = {}) => req(`${BASE_V1}/spec-prices/resolve${qs(params)}`),
+  saveSpecPrice: (b) => req(`${BASE_V1}/spec-prices`, { method: 'POST', body: b }),
+  updateSpecPrice: (id, b) => req(`${BASE_V1}/spec-prices/${id}`, { method: 'PUT', body: b }),
+  deleteSpecPrice: (id) => req(`${BASE_V1}/spec-prices/${id}`, { method: 'DELETE' }),
+  productCustomFields: () => req(`${BASE_V1}/product-custom-fields`),
+  updateProductCustomField: (code, b) => req(`${BASE_V1}/product-custom-fields/${encodeURIComponent(code)}`, { method: 'PUT', body: b })
 }
 
 export const fmtMoney = (n) => Number(n ?? 0).toLocaleString('vi-VN') + ' ₫'

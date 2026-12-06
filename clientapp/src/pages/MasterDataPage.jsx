@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api } from '../api'
-import { Field, Flash, Modal, StatusBadge } from '../components/UiKit'
+import { DetailDrawer, Field, Flash, Modal, StatusBadge } from '../components/UiKit'
 
 const MASTER_TABS = ['areas', 'cgroups', 'csources', 'dfields', 'geo', 'gov']
 
@@ -35,8 +35,9 @@ export default function MasterDataPage() {
   const [geoProv, setGeoProv] = useState('')
   const [geoDist, setGeoDist] = useState('')
 
-  // Generic modal form: { kind, isNew, data }
+  // Generic modal form & Detail drawer
   const [modal, setModal] = useState(null)
+  const [detailItem, setDetailItem] = useState(null) // { kind, title, subtitle, active, fields, data, code }
 
   const loadAll = async () => {
     try {
@@ -99,8 +100,8 @@ export default function MasterDataPage() {
     <>
       <div className="toolbar">
         <div>
-          <h1 style={{ margin: 0 }}>Danh mục nền & Địa giới hành chính</h1>
-          <div className="muted" style={{ fontSize: 12 }}>port 1:1 LoadMst_Area, LoadMst_CustomerGroup, LoadMst_CustomerSource, AdditionalInformation, Province/District/Ward & GovIDType</div>
+          <h1 style={{ margin: 0 }}>Danh mục nền &amp; Địa giới hành chính</h1>
+          <div className="muted" style={{ fontSize: 12 }}>Quản lý cây khu vực địa bàn, nhóm &amp; nguồn khách hàng, trường động bổ sung, tỉnh/quận/phường và loại giấy tờ</div>
         </div>
       </div>
 
@@ -118,7 +119,7 @@ export default function MasterDataPage() {
       {tab === 'areas' && (
         <div className="card">
           <div className="toolbar">
-            <h2 style={{ margin: 0 }}>Cây Khu vực / Địa bàn (Mst_Area)</h2>
+            <h2 style={{ margin: 0 }}>Cây Khu vực / Địa bàn</h2>
             <div className="sp" />
             <button className="btn sm" onClick={() => setModal({ kind: 'area', isNew: true, data: { areaCode: '', areaName: '', areaCodeParent: '', areaDesc: '', flagActive: '1' } })}>+ Thêm khu vực</button>
           </div>
@@ -126,13 +127,16 @@ export default function MasterDataPage() {
             <thead><tr><th>Mã</th><th>Cấu trúc cây</th><th>Cấp</th><th>Mô tả</th><th>Trạng thái</th><th className="right">Thao tác</th></tr></thead>
             <tbody>
               {areas.map(a => (
-                <tr key={a.areaCode}>
+                <tr key={a.areaCode} className="tr-click" onClick={() => setDetailItem({
+                  kind: 'area', code: a.areaCode, title: `${a.areaCode} — ${a.areaName}`, subtitle: 'Chi tiết khu vực / địa bàn', active: a.flagActive === '1', data: a,
+                  fields: [['Mã khu vực', a.areaCode], ['Tên khu vực', a.areaName], ['Cấp độ', `Cấp ${a.areaLevel}`], ['Khu vực cha', a.areaCodeParent || 'Cấp gốc'], ['Mô tả', a.areaDesc || '—']]
+                })}>
                   <td className="mono">{a.areaCode}</td>
                   <td style={{ fontWeight: a.areaLevel === 1 ? 700 : 400 }}>{a.hlevelTitle}</td>
                   <td><span className="pill">Cấp {a.areaLevel}</span></td>
                   <td>{a.areaDesc || '—'}</td>
                   <td><StatusBadge active={a.flagActive === '1'} /></td>
-                  <td className="right">
+                  <td className="right" onClick={e => e.stopPropagation()}>
                     <button className="btn ghost sm" onClick={() => setModal({ kind: 'area', isNew: false, data: { ...a } })}>Sửa</button>{' '}
                     <button className="btn gray sm" onClick={() => removeItem('area', a.areaCode)}>Xóa</button>
                   </td>
@@ -146,7 +150,7 @@ export default function MasterDataPage() {
       {tab === 'cgroups' && (
         <div className="card">
           <div className="toolbar">
-            <h2 style={{ margin: 0 }}>Nhóm khách hàng (Mst_CustomerGroup)</h2>
+            <h2 style={{ margin: 0 }}>Nhóm khách hàng</h2>
             <div className="sp" />
             <button className="btn sm" onClick={() => setModal({ kind: 'cgroup', isNew: true, data: { customerGrpCode: '', customerGrpName: '', customerGrpDesc: '', flagActive: '1' } })}>+ Thêm nhóm KH</button>
           </div>
@@ -154,12 +158,15 @@ export default function MasterDataPage() {
             <thead><tr><th>Mã</th><th>Tên nhóm</th><th>Mô tả</th><th>Trạng thái</th><th className="right">Thao tác</th></tr></thead>
             <tbody>
               {cgroups.map(g => (
-                <tr key={g.customerGrpCode}>
+                <tr key={g.customerGrpCode} className="tr-click" onClick={() => setDetailItem({
+                  kind: 'cgroup', code: g.customerGrpCode, title: `${g.customerGrpCode} — ${g.customerGrpName}`, subtitle: 'Chi tiết nhóm khách hàng', active: g.flagActive === '1', data: g,
+                  fields: [['Mã nhóm KH', g.customerGrpCode], ['Tên nhóm KH', g.customerGrpName], ['Cấp nhóm', `Cấp ${g.customerGrpLevel}`], ['Mô tả', g.customerGrpDesc || '—']]
+                })}>
                   <td className="mono">{g.customerGrpCode}</td>
                   <td style={{ fontWeight: 600 }}>{g.customerGrpName}</td>
                   <td>{g.customerGrpDesc || '—'}</td>
                   <td><StatusBadge active={g.flagActive === '1'} /></td>
-                  <td className="right">
+                  <td className="right" onClick={e => e.stopPropagation()}>
                     <button className="btn ghost sm" onClick={() => setModal({ kind: 'cgroup', isNew: false, data: { ...g } })}>Sửa</button>{' '}
                     <button className="btn gray sm" onClick={() => removeItem('cgroup', g.customerGrpCode)}>Xóa</button>
                   </td>
@@ -173,7 +180,7 @@ export default function MasterDataPage() {
       {tab === 'csources' && (
         <div className="card">
           <div className="toolbar">
-            <h2 style={{ margin: 0 }}>Nguồn khách hàng (Mst_CustomerSource)</h2>
+            <h2 style={{ margin: 0 }}>Nguồn khách hàng</h2>
             <div className="sp" />
             <button className="btn sm" onClick={() => setModal({ kind: 'csource', isNew: true, data: { customerSourceCode: '', customerSourceName: '', customerSourceDesc: '', flagActive: '1' } })}>+ Thêm nguồn KH</button>
           </div>
@@ -181,12 +188,15 @@ export default function MasterDataPage() {
             <thead><tr><th>Mã</th><th>Tên nguồn</th><th>Mô tả</th><th>Trạng thái</th><th className="right">Thao tác</th></tr></thead>
             <tbody>
               {csources.map(s => (
-                <tr key={s.customerSourceCode}>
+                <tr key={s.customerSourceCode} className="tr-click" onClick={() => setDetailItem({
+                  kind: 'csource', code: s.customerSourceCode, title: `${s.customerSourceCode} — ${s.customerSourceName}`, subtitle: 'Chi tiết nguồn khách hàng', active: s.flagActive === '1', data: s,
+                  fields: [['Mã nguồn KH', s.customerSourceCode], ['Tên nguồn KH', s.customerSourceName], ['Cấp nguồn', `Cấp ${s.customerSourceLevel}`], ['Mô tả', s.customerSourceDesc || '—']]
+                })}>
                   <td className="mono">{s.customerSourceCode}</td>
                   <td style={{ fontWeight: 600 }}>{s.customerSourceName}</td>
                   <td>{s.customerSourceDesc || '—'}</td>
                   <td><StatusBadge active={s.flagActive === '1'} /></td>
-                  <td className="right">
+                  <td className="right" onClick={e => e.stopPropagation()}>
                     <button className="btn ghost sm" onClick={() => setModal({ kind: 'csource', isNew: false, data: { ...s } })}>Sửa</button>{' '}
                     <button className="btn gray sm" onClick={() => removeItem('csource', s.customerSourceCode)}>Xóa</button>
                   </td>
@@ -200,7 +210,7 @@ export default function MasterDataPage() {
       {tab === 'dfields' && (
         <div className="card">
           <div className="toolbar">
-            <h2 style={{ margin: 0 }}>Trường động bổ sung KH (Customer_DynamicField)</h2>
+            <h2 style={{ margin: 0 }}>Trường động bổ sung Khách hàng</h2>
             <div className="sp" />
             <button className="btn sm" onClick={() => setModal({ kind: 'dfield', isNew: true, data: { code: '', title: '', dataType: 1, controlType: 1, defaultValue: '', flagActive: '1' } })}>+ Thêm trường động</button>
           </div>
@@ -208,14 +218,17 @@ export default function MasterDataPage() {
             <thead><tr><th>Mã</th><th>Tiêu đề</th><th>Kiểu dữ liệu</th><th>Control</th><th>Mặc định</th><th>Trạng thái</th><th className="right">Thao tác</th></tr></thead>
             <tbody>
               {dfields.map(f => (
-                <tr key={f.code}>
+                <tr key={f.code} className="tr-click" onClick={() => setDetailItem({
+                  kind: 'dfield', code: f.code, title: `${f.code} — ${f.title}`, subtitle: 'Cấu hình trường dữ liệu bổ sung', active: f.flagActive === '1', data: f,
+                  fields: [['Mã trường', f.code], ['Tiêu đề hiển thị', f.title], ['Kiểu dữ liệu', f.dataTypeName], ['Loại điều khiển', f.controlTypeName], ['Giá trị mặc định', f.defaultValue || '—']]
+                })}>
                   <td className="mono">{f.code}</td>
                   <td style={{ fontWeight: 600 }}>{f.title}</td>
                   <td><span className="pill">{f.dataTypeName}</span></td>
                   <td>{f.controlTypeName}</td>
                   <td>{f.defaultValue || '—'}</td>
                   <td><StatusBadge active={f.flagActive === '1'} /></td>
-                  <td className="right">
+                  <td className="right" onClick={e => e.stopPropagation()}>
                     <button className="btn ghost sm" onClick={() => setModal({ kind: 'dfield', isNew: false, data: { ...f } })}>Sửa</button>{' '}
                     <button className="btn gray sm" onClick={() => removeItem('dfield', f.code)}>Xóa</button>
                   </td>
@@ -256,11 +269,14 @@ export default function MasterDataPage() {
                 <thead><tr><th>Mã</th><th>Tên Tỉnh/TP</th><th>Quận</th><th className="right">Thao tác</th></tr></thead>
                 <tbody>
                   {provinces.map(p => (
-                    <tr key={p.provinceCode}>
+                    <tr key={p.provinceCode} className="tr-click" onClick={() => setDetailItem({
+                      kind: 'province', code: p.provinceCode, title: `${p.provinceCode} — ${p.provinceName}`, subtitle: 'Đơn vị hành chính cấp Tỉnh / Thành phố', active: p.flagActive === '1', data: p,
+                      fields: [['Mã Tỉnh/TP', p.provinceCode], ['Tên Tỉnh/TP', p.provinceName], ['Số Quận/Huyện', String(p.districtCount ?? 0)]]
+                    })}>
                       <td className="mono">{p.provinceCode}</td>
                       <td>{p.provinceName}</td>
                       <td><span className="pill">{p.districtCount}</span></td>
-                      <td className="right">
+                      <td className="right" onClick={e => e.stopPropagation()}>
                         <button className="btn ghost sm" onClick={() => setModal({ kind: 'province', isNew: false, data: { ...p } })}>Sửa</button>{' '}
                         <button className="btn gray sm" onClick={() => removeItem('province', p.provinceCode)}>Xóa</button>
                       </td>
@@ -280,11 +296,14 @@ export default function MasterDataPage() {
                 <thead><tr><th>Mã</th><th>Tỉnh</th><th>Tên Quận/Huyện</th><th className="right">Thao tác</th></tr></thead>
                 <tbody>
                   {districts.map(d => (
-                    <tr key={d.districtCode}>
+                    <tr key={d.districtCode} className="tr-click" onClick={() => setDetailItem({
+                      kind: 'district', code: d.districtCode, title: `${d.districtCode} — ${d.districtName}`, subtitle: 'Đơn vị hành chính cấp Quận / Huyện', active: d.flagActive === '1', data: d,
+                      fields: [['Mã Quận/Huyện', d.districtCode], ['Tên Quận/Huyện', d.districtName], ['Thuộc Tỉnh/TP', d.provinceCode]]
+                    })}>
                       <td className="mono">{d.districtCode}</td>
                       <td className="mono">{d.provinceCode}</td>
                       <td>{d.districtName}</td>
-                      <td className="right">
+                      <td className="right" onClick={e => e.stopPropagation()}>
                         <button className="btn ghost sm" onClick={() => setModal({ kind: 'district', isNew: false, data: { ...d } })}>Sửa</button>{' '}
                         <button className="btn gray sm" onClick={() => removeItem('district', d.districtCode)}>Xóa</button>
                       </td>
@@ -304,11 +323,14 @@ export default function MasterDataPage() {
                 <thead><tr><th>Mã</th><th>Quận</th><th>Tên Phường/Xã</th><th className="right">Thao tác</th></tr></thead>
                 <tbody>
                   {wards.map(w => (
-                    <tr key={w.wardCode}>
+                    <tr key={w.wardCode} className="tr-click" onClick={() => setDetailItem({
+                      kind: 'ward', code: w.wardCode, title: `${w.wardCode} — ${w.wardName}`, subtitle: 'Đơn vị hành chính cấp Phường / Xã', active: w.flagActive === '1', data: w,
+                      fields: [['Mã Phường/Xã', w.wardCode], ['Tên Phường/Xã', w.wardName], ['Mã Quận/Huyện', w.districtCode], ['Mã Tỉnh/TP', w.provinceCode]]
+                    })}>
                       <td className="mono">{w.wardCode}</td>
                       <td className="mono">{w.districtCode}</td>
                       <td>{w.wardName}</td>
-                      <td className="right">
+                      <td className="right" onClick={e => e.stopPropagation()}>
                         <button className="btn ghost sm" onClick={() => setModal({ kind: 'ward', isNew: false, data: { ...w } })}>Sửa</button>{' '}
                         <button className="btn gray sm" onClick={() => removeItem('ward', w.wardCode)}>Xóa</button>
                       </td>
@@ -324,7 +346,7 @@ export default function MasterDataPage() {
       {tab === 'gov' && (
         <div className="card">
           <div className="toolbar">
-            <h2 style={{ margin: 0 }}>Loại giấy tờ tùy thân / pháp lý (Mst_GovIDType)</h2>
+            <h2 style={{ margin: 0 }}>Loại giấy tờ tùy thân / pháp lý</h2>
             <div className="sp" />
             <button className="btn sm" onClick={() => setModal({ kind: 'gov', isNew: true, data: { govIdType: '', govIdTypeName: '', remark: '', flagActive: '1' } })}>+ Thêm loại giấy tờ</button>
           </div>
@@ -332,13 +354,16 @@ export default function MasterDataPage() {
             <thead><tr><th>Mã</th><th>Tên loại giấy tờ</th><th>Ghi chú</th><th>KH dùng</th><th>Trạng thái</th><th className="right">Thao tác</th></tr></thead>
             <tbody>
               {govTypes.map(g => (
-                <tr key={g.govIdType}>
+                <tr key={g.govIdType} className="tr-click" onClick={() => setDetailItem({
+                  kind: 'gov', code: g.govIdType, title: `${g.govIdType} — ${g.govIdTypeName}`, subtitle: 'Loại giấy tờ pháp lý khách hàng', active: g.flagActive === '1', data: g,
+                  fields: [['Mã loại giấy tờ', g.govIdType], ['Tên loại giấy tờ', g.govIdTypeName], ['Số KH sử dụng', String(g.customerCount ?? 0)], ['Ghi chú', g.remark || '—']]
+                })}>
                   <td className="mono">{g.govIdType}</td>
                   <td style={{ fontWeight: 600 }}>{g.govIdTypeName}</td>
                   <td>{g.remark || '—'}</td>
                   <td><span className="pill">{g.customerCount}</span></td>
                   <td><StatusBadge active={g.flagActive === '1'} /></td>
-                  <td className="right">
+                  <td className="right" onClick={e => e.stopPropagation()}>
                     <button className="btn ghost sm" onClick={() => setModal({ kind: 'gov', isNew: false, data: { ...g } })}>Sửa</button>{' '}
                     <button className="btn gray sm" onClick={() => removeItem('gov', g.govIdType)}>Xóa</button>
                   </td>
@@ -348,6 +373,32 @@ export default function MasterDataPage() {
           </table>
         </div>
       )}
+
+      <DetailDrawer
+        open={!!detailItem}
+        title={detailItem?.title || ''}
+        subtitle={detailItem?.subtitle || ''}
+        badges={detailItem && <StatusBadge active={detailItem.active} />}
+        onClose={() => setDetailItem(null)}
+        footer={detailItem && (
+          <>
+            <button className="btn gray" onClick={() => setDetailItem(null)}>Đóng</button>
+            <button className="btn danger" onClick={() => { const cur = detailItem; setDetailItem(null); removeItem(cur.kind, cur.code) }}>Xóa</button>
+            <button className="btn" onClick={() => { const cur = detailItem; setDetailItem(null); setModal({ kind: cur.kind, isNew: false, data: { ...cur.data } }) }}>Chỉnh sửa</button>
+          </>
+        )}
+      >
+        {detailItem && (
+          <div className="dl">
+            {detailItem.fields.map(([k, v], idx) => (
+              <div className="dl-item" key={idx}>
+                <span className="k">{k}</span>
+                <span className="v">{v}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </DetailDrawer>
 
       {modal && (
         <Modal

@@ -453,7 +453,7 @@ public class ApiV1Wave2Controller(AppDbContext db) : ControllerBase
         [FromQuery] string? ordStatus,
         [FromQuery] string? dealerCode)
     {
-        var query = db.OrderPos.AsQueryable();
+        var query = db.OrderPos.Include(o => o.Items).AsQueryable();
         if (!string.IsNullOrWhiteSpace(areaCode))
             query = query.Where(o => o.AreaCode == areaCode.Trim());
         if (!string.IsNullOrWhiteSpace(ordStatus))
@@ -485,7 +485,7 @@ public class ApiV1Wave2Controller(AppDbContext db) : ControllerBase
     [HttpGet("order-pos/{id:int}")]
     public async Task<IActionResult> GetOrderPo(int id)
     {
-        var o = await db.OrderPos.FirstOrDefaultAsync(x => x.Id == id);
+        var o = await db.OrderPos.Include(x => x.Items).FirstOrDefaultAsync(x => x.Id == id);
         return o == null
             ? NotFound(new { errorCode = "Ord_Ord_OrderPO_NotFound", error = "Không tìm thấy đơn đặt hàng PO." })
             : Ok(ToOrderPoDto(o));
@@ -504,14 +504,18 @@ public class ApiV1Wave2Controller(AppDbContext db) : ControllerBase
         if (r.TotalValOrdActual < 0 || r.TotalValDiscountActual < 0 || r.TotalValPaid < 0)
             return BadRequest(new { errorCode = "Ord_Ord_OrderPO_InvalidAmount", error = "Tổng tiền, tiền chiết khấu và tiền đã trả không được âm!" });
 
-        if (r.TotalValDiscountActual > r.TotalValOrdActual)
+        var inputLines = (r.Items ?? [])
+            .Where(x => !string.IsNullOrWhiteSpace(x.ProductCode) || !string.IsNullOrWhiteSpace(x.ProductName))
+            .ToList();
+
+        if (inputLines.Count == 0 && r.TotalValDiscountActual > r.TotalValOrdActual)
             return BadRequest(new { errorCode = "Ord_Ord_OrderPO_DiscountExceedsTotal", error = "Tiền chiết khấu (TotalValDiscountActual) không được lớn hơn tổng tiền đơn hàng (TotalValOrdActual)!" });
 
         var poNo = r.OrderPoNo.Trim();
         OrderPo entity;
         if (r.Id > 0)
         {
-            var found = await db.OrderPos.FirstOrDefaultAsync(x => x.Id == r.Id);
+            var found = await db.OrderPos.Include(x => x.Items).FirstOrDefaultAsync(x => x.Id == r.Id);
             if (found == null)
                 return NotFound(new { errorCode = "Ord_Ord_OrderPO_NotFound", error = "Không tìm thấy đơn đặt hàng PO để cập nhật." });
             if (await db.OrderPos.AnyAsync(x => x.Id != r.Id && x.OrderPoNo == poNo))
@@ -534,24 +538,87 @@ public class ApiV1Wave2Controller(AppDbContext db) : ControllerBase
             areaName = area?.AreaName;
         }
 
-        var (afterDiscount, remain) = ProductCenterBiz.ComputeOrderPoAmounts(r.TotalValOrdActual, r.TotalValDiscountActual, r.TotalValPaid);
         entity.OrderPoNo = poNo;
         entity.AreaCode = r.AreaCode?.Trim();
         entity.AreaName = areaName;
         entity.DealerCode = r.DealerCode?.Trim();
         entity.DealerSubName = r.DealerSubName?.Trim();
         entity.CustomerCode = r.CustomerCode?.Trim();
-        entity.ProductCode = r.ProductCode?.Trim();
-        entity.ProductName = r.ProductName?.Trim();
-        entity.TotalValOrdActual = r.TotalValOrdActual;
-        entity.TotalValDiscountActual = r.TotalValDiscountActual;
-        entity.TotalPriceAfterDiscount = afterDiscount;
-        entity.TotalValPaid = r.TotalValPaid;
-        entity.TotalValRemain = remain;
         entity.OrdStatus = status;
         entity.OrderDate = string.IsNullOrWhiteSpace(r.OrderDate) ? DateTime.UtcNow.ToString("yyyy-MM-dd") : r.OrderDate.Trim();
         entity.Remark = r.Remark?.Trim();
         entity.UpdatedAt = DateTime.UtcNow;
+
+        if (inputLines.Count > 0)
+        {
+            var skuCodes = inputLines.Where(l => !string.IsNullOrWhiteSpace(l.ProductCode))
+                .Select(l => l.ProductCode!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var prodMap = await db.Products.Where(p => skuCodes.Contains(p.Code))
+                .ToDictionaryAsync(p => p.Code, p => p, StringComparer.OrdinalIgnoreCase);
+
+            var builtLines = new List<OrderPoDtl>();
+            var lineNo = 1;
+            foreach (var li in inputLines)
+            {
+                if (li.Qty <= 0)
+                    return BadRequest(new { errorCode = "Ord_Ord_OrderPODtl_InvalidQty", error = $"Số lượng tại dòng {lineNo} phải lớn hơn 0!" });
+                if (li.UnitPrice < 0 || li.DiscountAmount < 0 || li.VatRate < 0)
+                    return BadRequest(new { errorCode = "Ord_Ord_OrderPODtl_InvalidAmount", error = $"Đơn giá, chiết khấu và thuế VAT tại dòng {lineNo} không được âm!" });
+
+                var code = (li.ProductCode ?? "").Trim();
+                prodMap.TryGetValue(code, out var prd);
+                var dtl = new OrderPoDtl
+                {
+                    OrderPoNo = poNo,
+                    LineNo = lineNo++,
+                    ProductCode = !string.IsNullOrWhiteSpace(code) ? code : (prd?.Code ?? ""),
+                    ProductName = !string.IsNullOrWhiteSpace(li.ProductName) ? li.ProductName.Trim() : (prd?.Name ?? code),
+                    UnitCode = !string.IsNullOrWhiteSpace(li.UnitCode) ? li.UnitCode.Trim() : (prd?.Uom ?? "cái"),
+                    Qty = li.Qty,
+                    UnitPrice = li.UnitPrice,
+                    DiscountAmount = li.DiscountAmount,
+                    VatRate = li.VatRate,
+                    Remark = li.Remark?.Trim()
+                };
+                ProductCenterBiz.ComputeOrderPoLine(dtl);
+                builtLines.Add(dtl);
+            }
+
+            // Thay thế danh sách dòng chi tiết
+            if (entity.Items.Count > 0)
+                db.OrderPoDtls.RemoveRange(entity.Items);
+            entity.Items = builtLines;
+
+            var headerExtraDiscount = Math.Max(0m, r.HeaderDiscountAmount ?? 0m);
+            var (totOrd, totDisc, totVat, afterDiscount, remain) =
+                ProductCenterBiz.ComputeOrderPoFromLines(builtLines, headerExtraDiscount, r.TotalValPaid);
+
+            if (totDisc > totOrd)
+                return BadRequest(new { errorCode = "Ord_Ord_OrderPO_DiscountExceedsTotal", error = "Tổng tiền chiết khấu không được lớn hơn tổng giá trị đơn hàng!" });
+
+            entity.ProductCode = !string.IsNullOrWhiteSpace(r.ProductCode) ? r.ProductCode.Trim() : builtLines[0].ProductCode;
+            entity.ProductName = !string.IsNullOrWhiteSpace(r.ProductName)
+                ? r.ProductName.Trim()
+                : (builtLines.Count == 1 ? builtLines[0].ProductName : $"{builtLines[0].ProductName} (+{builtLines.Count - 1} SKU)");
+            entity.TotalValOrdActual = totOrd;
+            entity.TotalValDiscountActual = totDisc;
+            entity.TotalVatAmount = totVat;
+            entity.TotalPriceAfterDiscount = afterDiscount;
+            entity.TotalValPaid = r.TotalValPaid;
+            entity.TotalValRemain = remain;
+        }
+        else
+        {
+            var (afterDiscount, remain) = ProductCenterBiz.ComputeOrderPoAmounts(r.TotalValOrdActual, r.TotalValDiscountActual, r.TotalValPaid);
+            entity.ProductCode = r.ProductCode?.Trim();
+            entity.ProductName = r.ProductName?.Trim();
+            entity.TotalValOrdActual = r.TotalValOrdActual;
+            entity.TotalValDiscountActual = r.TotalValDiscountActual;
+            entity.TotalVatAmount = r.TotalVatAmount ?? 0m;
+            entity.TotalPriceAfterDiscount = afterDiscount;
+            entity.TotalValPaid = r.TotalValPaid;
+            entity.TotalValRemain = remain;
+        }
 
         await db.SaveChangesAsync();
         return Ok(new { id = entity.Id, order = ToOrderPoDto(entity) });
@@ -568,7 +635,7 @@ public class ApiV1Wave2Controller(AppDbContext db) : ControllerBase
     [HttpPost("order-pos/{id:int}/approve")]
     public async Task<IActionResult> ApproveOrderPo(int id)
     {
-        var o = await db.OrderPos.FirstOrDefaultAsync(x => x.Id == id);
+        var o = await db.OrderPos.Include(x => x.Items).FirstOrDefaultAsync(x => x.Id == id);
         if (o == null)
             return NotFound(new { errorCode = "Ord_Ord_OrderPO_NotFound", error = "Không tìm thấy đơn đặt hàng PO." });
         if (o.OrdStatus is "APPROVE" or "CANCEL" or "FINISH")
@@ -585,7 +652,7 @@ public class ApiV1Wave2Controller(AppDbContext db) : ControllerBase
     [HttpPost("order-pos/{id:int}/status")]
     public async Task<IActionResult> ChangeOrderPoStatus(int id, [FromBody] OrderStatusReq r)
     {
-        var o = await db.OrderPos.FirstOrDefaultAsync(x => x.Id == id);
+        var o = await db.OrderPos.Include(x => x.Items).FirstOrDefaultAsync(x => x.Id == id);
         if (o == null)
             return NotFound(new { errorCode = "Ord_Ord_OrderPO_NotFound", error = "Không tìm thấy đơn đặt hàng PO." });
         var target = (r.OrdStatus ?? "").Trim().ToUpperInvariant();
@@ -698,6 +765,7 @@ public class ApiV1Wave2Controller(AppDbContext db) : ControllerBase
         o.ProductName,
         o.TotalValOrdActual,
         o.TotalValDiscountActual,
+        o.TotalVatAmount,
         o.TotalPriceAfterDiscount,
         o.TotalValPaid,
         o.TotalValRemain,
@@ -717,7 +785,24 @@ public class ApiV1Wave2Controller(AppDbContext db) : ControllerBase
         o.ApprovedBy,
         o.ApprovedDTimeUtc,
         o.CreatedAt,
-        o.UpdatedAt
+        o.UpdatedAt,
+        itemCount = o.Items.Count,
+        items = o.Items.OrderBy(i => i.LineNo).Select(i => new
+        {
+            i.Id,
+            i.LineNo,
+            i.ProductCode,
+            i.ProductName,
+            i.UnitCode,
+            i.Qty,
+            i.UnitPrice,
+            i.DiscountAmount,
+            i.VatRate,
+            i.VatAmount,
+            i.LineSubtotal,
+            i.LineTotal,
+            i.Remark
+        }).ToList()
     };
 }
 
@@ -781,11 +866,26 @@ public class OrderPoReq
     public string? ProductName { get; set; }
     public decimal TotalValOrdActual { get; set; }
     public decimal TotalValDiscountActual { get; set; }
+    public decimal? TotalVatAmount { get; set; }
+    public decimal? HeaderDiscountAmount { get; set; }
     public decimal TotalValPaid { get; set; }
     public string? OrdStatus { get; set; }
     public string? OrderDate { get; set; }
     public string? Remark { get; set; }
     public string? CreateBy { get; set; }
+    public List<OrderPoDtlReq>? Items { get; set; }
+}
+
+public class OrderPoDtlReq
+{
+    public string? ProductCode { get; set; }
+    public string? ProductName { get; set; }
+    public string? UnitCode { get; set; }
+    public decimal Qty { get; set; } = 1;
+    public decimal UnitPrice { get; set; }
+    public decimal DiscountAmount { get; set; }
+    public decimal VatRate { get; set; } = 10;
+    public string? Remark { get; set; }
 }
 
 public class OrderStatusReq { public string OrdStatus { get; set; } = ""; }

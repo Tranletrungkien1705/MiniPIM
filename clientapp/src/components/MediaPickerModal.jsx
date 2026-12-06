@@ -59,7 +59,7 @@ export default function MediaPickerModal({
     if (!file) return
     setErr('')
     try {
-      await api.uploadMediaFile(file, rType, '/', `Tải lên từ ${multi ? 'popups.aspx' : 'popup.aspx'}`)
+      await api.uploadMediaFile(file, rType, '/', 'Tải lên từ trình chọn Media')
       await load(rType, q)
     } catch (ex) {
       setErr(ex.message)
@@ -75,7 +75,7 @@ export default function MediaPickerModal({
 
   return (
     <Modal
-      title={title || (multi ? 'Chọn nhiều tài nguyên Media (port 1:1 popups.aspx)' : 'Chọn tài nguyên Media (port 1:1 popup.aspx)')}
+      title={title || (multi ? 'Chọn nhiều tài nguyên Media' : 'Chọn tài nguyên Media')}
       onClose={onClose}
       wide
       top

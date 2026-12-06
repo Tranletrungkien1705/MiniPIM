@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { api, fmtMoney, fmtDateTime, MASTER_BRANDS, MASTER_UOMS, MASTER_VAT_RATES, parseJsonSafe } from '../api'
 import {
-  Field, Flash, Modal, Pagination, PopupPickerModal, ProductStatusBadge, ProductTypeBadge
+  DetailDrawer, Field, Flash, Modal, Pagination, PopupPickerModal, ProductStatusBadge, ProductTypeBadge, StatusBadge
 } from '../components/UiKit'
 import MediaPickerModal from '../components/MediaPickerModal'
 
@@ -83,8 +83,12 @@ export default function ProductsPage() {
   const [page, setPage] = useState(1)
   const pageSize = 10
 
-  // Modal state
+  // Modal & Quick Detail Drawer state
   const [editingId, setEditingId] = useState(null) // null = closed, 0 = new, >0 = edit
+  const [detailProd, setDetailProd] = useState(null)
+  const [detailPrices, setDetailPrices] = useState([])
+  const [detailLoading, setDetailLoading] = useState(false)
+  const [customFields, setCustomFields] = useState([])
 
   const loadGroups = async () => {
     const r = await api.groups()
@@ -114,7 +118,42 @@ export default function ProductsPage() {
     }
   }
 
-  useEffect(() => { loadGroups(); loadProducts() }, [])
+  useEffect(() => {
+    loadGroups()
+    loadProducts()
+    api.productCustomFields().then(r => setCustomFields(r.data || [])).catch(() => {})
+  }, [])
+
+  const customFieldMap = useMemo(() => {
+    const m = {
+      CustomField1: 'Mã OEM / Part Number',
+      CustomField2: 'Dòng xe tương thích',
+      CustomField3: 'Nhà máy / Xuất xứ lô',
+      CustomField4: 'Chính sách bảo hành',
+      CustomField5: 'Quy cách đóng gói chuẩn'
+    }
+    ;(customFields || []).forEach(cf => {
+      if (cf.productCustomFieldCode && cf.productCustomFieldName) {
+        m[cf.productCustomFieldCode] = cf.productCustomFieldName
+      }
+    })
+    return m
+  }, [customFields])
+
+  const openQuickDetail = async (row) => {
+    setDetailProd(row)
+    setDetailPrices([])
+    setDetailLoading(true)
+    try {
+      const [pRes, spRes] = await Promise.all([
+        api.product(row.id),
+        api.specPrices({ specCode: row.code })
+      ])
+      if (pRes.data) setDetailProd(pRes.data)
+      setDetailPrices(spRes.data?.items || [])
+    } catch { /* fallback to row */ }
+    finally { setDetailLoading(false) }
+  }
 
   const pagedRows = useMemo(() => {
     const start = (page - 1) * pageSize
@@ -155,8 +194,8 @@ export default function ProductsPage() {
     <>
       <div className="toolbar">
         <div>
-          <h1 style={{ margin: 0 }}>Danh mục Hàng hóa (Mst_Product)</h1>
-          <div className="muted" style={{ fontSize: 12 }}>port 1:1 BindDataMst_Product.cshtml / ProductInformation.cshtml — Mst_Product</div>
+          <h1 style={{ margin: 0 }}>Danh mục Hàng hóa (SKU)</h1>
+          <div className="muted" style={{ fontSize: 12 }}>Quản trị thông tin sản phẩm, đơn vị tính quy đổi, định mức BOM, bảng giá và thông số kỹ thuật</div>
         </div>
         <div className="sp" />
         <button className="btn ghost sm" onClick={() => runBulkAction('active')} disabled={selectedIds.length === 0}>Kích hoạt bán</button>
@@ -244,10 +283,10 @@ export default function ProductsPage() {
             <tbody>
               {loading && <tr><td colSpan={13} className="muted center" style={{ padding: 24 }}>Đang tải danh sách hàng hóa…</td></tr>}
               {!loading && pagedRows.map(p => (
-                <tr key={p.id}>
-                  <td><input type="checkbox" checked={selectedIds.includes(p.id)} onChange={() => toggleRow(p.id)} /></td>
+                <tr key={p.id} className="tr-click" onClick={() => openQuickDetail(p)}>
+                  <td onClick={e => e.stopPropagation()}><input type="checkbox" checked={selectedIds.includes(p.id)} onChange={() => toggleRow(p.id)} /></td>
                   <td className="mono">
-                    <a href="#edit" onClick={e => { e.preventDefault(); setEditingId(p.id) }} style={{ fontWeight: 700 }}>{p.productCodeUser || p.code}</a>
+                    <span style={{ fontWeight: 700, color: 'var(--brand)' }}>{p.productCodeUser || p.code}</span>
                     {p.barcode && <div className="muted" style={{ fontSize: 11 }}>{p.barcode}</div>}
                   </td>
                   <td>
@@ -270,8 +309,8 @@ export default function ProductsPage() {
                     {p.flagSerial !== '1' && p.flagLot !== '1' && <span className="muted">Thường</span>}
                   </td>
                   <td><ProductStatusBadge status={p.status} /></td>
-                  <td className="right">
-                    <button className="btn ghost sm" onClick={() => setEditingId(p.id)}>Chi tiết / Sửa</button>
+                  <td className="right" onClick={e => e.stopPropagation()}>
+                    <button className="btn ghost sm" onClick={() => setEditingId(p.id)}>Sửa</button>
                   </td>
                 </tr>
               ))}
@@ -284,11 +323,159 @@ export default function ProductsPage() {
         <Pagination total={rows.length} page={page} pageSize={pageSize} onPageChange={setPage} />
       </div>
 
+      <DetailDrawer
+        open={!!detailProd}
+        wide
+        title={detailProd ? `${detailProd.productCodeUser || detailProd.code} — ${detailProd.name}` : ''}
+        subtitle={detailProd ? [detailProd.productNameEn, detailProd.group, detailProd.brandName || detailProd.brandCode].filter(Boolean).join(' · ') : ''}
+        badges={detailProd && (
+          <>
+            <ProductTypeBadge type={detailProd.productType} />
+            <ProductStatusBadge status={detailProd.status} />
+          </>
+        )}
+        onClose={() => setDetailProd(null)}
+        footer={detailProd && (
+          <>
+            <button className="btn gray" onClick={() => setDetailProd(null)}>Đóng</button>
+            <button className="btn" onClick={() => { const id = detailProd.id; setDetailProd(null); setEditingId(id) }}>
+              Chỉnh sửa sản phẩm
+            </button>
+          </>
+        )}
+      >
+        {detailProd && (
+          <>
+            {detailLoading && <p className="muted">Đang đồng bộ thông tin chi tiết, BOM &amp; bảng giá…</p>}
+
+            <div className="dl">
+              <div className="dl-item"><span className="k">Mã SKU hệ thống</span><span className="v mono">{detailProd.code}</span></div>
+              <div className="dl-item"><span className="k">Barcode / GTIN</span><span className="v mono">{detailProd.barcode || detailProd.gtin || '—'}</span></div>
+              <div className="dl-item"><span className="k">Đơn vị tính gốc</span><span className="v">{detailProd.uom}</span></div>
+              <div className="dl-item"><span className="k">Thuế suất VAT</span><span className="v">{detailProd.vatRateCode || 'VAT10'}</span></div>
+              <div className="dl-item"><span className="k">Giá nhập / vốn</span><span className="v tnum">{fmtMoney(detailProd.costPrice)}</span></div>
+              <div className="dl-item"><span className="k">Giá bán niêm yết</span><span className="v tnum" style={{ color: 'var(--brand)' }}>{fmtMoney(detailProd.salePrice)}</span></div>
+              <div className="dl-item"><span className="k">Định mức tồn kho (Min/Eff/Max)</span><span className="v tnum">{detailProd.qtyMinSt ?? 0} / {detailProd.qtyEffSt ?? 0} / {detailProd.qtyMaxSt ?? 0}</span></div>
+              <div className="dl-item"><span className="k">Quản lý kho</span><span className="v">{detailProd.flagSerial === '1' ? 'Theo Serial' : detailProd.flagLot === '1' ? 'Theo Lô (LOT)' : 'Hàng thường'}</span></div>
+            </div>
+
+            <div className="section-h">Thông tin mở rộng</div>
+            <div className="dl">
+              {[1, 2, 3, 4, 5].map(n => (
+                <div className="dl-item" key={n}>
+                  <span className="k">{customFieldMap[`CustomField${n}`] || `Trường mở rộng ${n}`}</span>
+                  <span className="v">{detailProd[`customField${n}`] || '—'}</span>
+                </div>
+              ))}
+            </div>
+
+            <div className="section-h">Bảng giá theo phiên bản &amp; quy cách ({detailPrices.length})</div>
+            {detailPrices.length > 0 ? (
+              <div className="table-wrap" style={{ marginBottom: 14 }}>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>ĐVT</th>
+                      <th>Khu vực</th>
+                      <th>Nhóm KH</th>
+                      <th className="right">Giá bán</th>
+                      <th className="right">Chiết khấu</th>
+                      <th>Hiệu lực</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {detailPrices.map(sp => (
+                      <tr key={sp.id}>
+                        <td><span className="pill">{sp.unitCode}</span></td>
+                        <td>{sp.areaCode || 'ALL'}</td>
+                        <td>{sp.customerGrpCode || 'ALL'}</td>
+                        <td className="right tnum" style={{ fontWeight: 700, color: 'var(--brand)' }}>{fmtMoney(sp.sellPrice)}</td>
+                        <td className="right tnum">{fmtMoney(sp.discountVnd)}</td>
+                        <td><StatusBadge active={sp.flagActive === '1'} textOn="Áp dụng" textOff="Ngừng" /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="muted" style={{ marginBottom: 14 }}>Chưa có cấu hình giá riêng; sử dụng giá niêm yết gốc {fmtMoney(detailProd.salePrice)}.</p>
+            )}
+
+            <div className="split-2">
+              <div>
+                <div className="section-h">Đơn vị tính quy đổi ({(detailProd.units || []).length})</div>
+                {(detailProd.units || []).length > 0 ? (
+                  <div className="table-wrap">
+                    <table>
+                      <thead><tr><th>ĐVT</th><th className="right">Hệ số</th><th className="right">Giá bán</th></tr></thead>
+                      <tbody>
+                        {detailProd.units.map(u => (
+                          <tr key={u.id}>
+                            <td><span className="pill">{u.unitCode}</span></td>
+                            <td className="right tnum">×{u.valConvert}</td>
+                            <td className="right tnum">{fmtMoney(u.upSell)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : <p className="muted">Chỉ dùng ĐVT cơ bản ({detailProd.uom}).</p>}
+              </div>
+
+              <div>
+                <div className="section-h">Thuộc tính kỹ thuật ({(detailProd.attributes || []).length})</div>
+                {(detailProd.attributes || []).length > 0 ? (
+                  <div className="table-wrap">
+                    <table>
+                      <thead><tr><th>Thuộc tính</th><th>Giá trị</th></tr></thead>
+                      <tbody>
+                        {detailProd.attributes.map((a, i) => (
+                          <tr key={i}><td style={{ fontWeight: 600 }}>{a.name}</td><td>{a.value}</td></tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : <p className="muted">Chưa khai báo thuộc tính.</p>}
+              </div>
+            </div>
+
+            <div className="section-h">Định mức BOM &amp; Thành phần ({(detailProd.bom || []).length})</div>
+            {(detailProd.bom || []).length > 0 ? (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Mã thành phần</th>
+                      <th>Tên thành phần</th>
+                      <th>ĐVT</th>
+                      <th className="right">SL</th>
+                      <th className="right">Thành tiền bán</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {detailProd.bom.map((b, i) => (
+                      <tr key={b.id || i}>
+                        <td className="mono">{b.componentCodeUser || b.componentCode}</td>
+                        <td>{b.componentName}</td>
+                        <td>{b.uom}</td>
+                        <td className="right tnum">{b.quantity}</td>
+                        <td className="right tnum" style={{ fontWeight: 600 }}>{fmtMoney(b.amountSell ?? (Number(b.quantity) * Number(b.upSell || 0)))}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : <p className="muted" style={{ margin: 0 }}>Sản phẩm không cấu hình thành phần BOM.</p>}
+          </>
+        )}
+      </DetailDrawer>
+
       {editingId !== null && (
         <ProductEditorModal
           id={editingId}
           groups={groups}
           allProducts={rows}
+          customFieldMap={customFieldMap}
           onGroupsChanged={loadGroups}
           onClose={() => setEditingId(null)}
           onSaved={(savedMsg) => {
@@ -302,7 +489,7 @@ export default function ProductsPage() {
   )
 }
 
-export function ProductEditorModal({ id, groups, allProducts, onGroupsChanged, onClose, onSaved }) {
+export function ProductEditorModal({ id, groups, allProducts, customFieldMap = {}, onGroupsChanged, onClose, onSaved }) {
   const isNew = id === 0
   const [tab, setTab] = useState('general') // general | units_attrs | bom | other
   const [p, setP] = useState(() => EMPTY_PRODUCT())
@@ -784,7 +971,7 @@ export function ProductEditorModal({ id, groups, allProducts, onGroupsChanged, o
                     setP(prev => ({ ...prev, flagLot: on ? '1' : '0', flagSerial: on ? '0' : prev.flagSerial }))
                   }} /> Quản lý theo Lô LOT (FlagLot)
                 </label>
-                <span className="muted" style={{ fontSize: 12 }}>(Serial và LOT loại trừ lẫn nhau theo chuẩn Mst_Product)</span>
+                <span className="muted" style={{ fontSize: 12 }}>(Serial và LOT loại trừ lẫn nhau theo quy chuẩn quản lý kho)</span>
               </div>
 
               <div className="form-grid-3">
@@ -816,7 +1003,7 @@ export function ProductEditorModal({ id, groups, allProducts, onGroupsChanged, o
                   </div>
                   <Field label="Ảnh đại diện chính (ImageUrl)">
                     <div className="input-group">
-                      <input value={p.imageUrl || ''} onChange={e => up('imageUrl', e.target.value)} placeholder="/api/v1/media/content/..." />
+                      <input value={p.imageUrl || ''} onChange={e => up('imageUrl', e.target.value)} placeholder="URL ảnh đại diện sản phẩm…" />
                       <button type="button" className="btn ghost sm" onClick={() => setPicker('media_thumb')}>Chọn Media…</button>
                     </div>
                   </Field>
@@ -846,10 +1033,10 @@ export function ProductEditorModal({ id, groups, allProducts, onGroupsChanged, o
                 </div>
               </div>
 
-              <div className="section-t">Trường mở rộng (CustomField 1–5)</div>
+              <div className="section-t">Thông tin mở rộng theo cấu hình</div>
               <div className="form-grid">
                 {[1, 2, 3, 4, 5].map(n => (
-                  <Field key={n} label={`CustomField${n}`}>
+                  <Field key={n} label={customFieldMap[`CustomField${n}`] || `Trường mở rộng ${n}`}>
                     <input value={p[`customField${n}`] || ''} onChange={e => up(`customField${n}`, e.target.value)} />
                   </Field>
                 ))}
@@ -987,7 +1174,7 @@ export function ProductEditorModal({ id, groups, allProducts, onGroupsChanged, o
       <MediaPickerModal
         open={picker === 'media_thumb'}
         resourceType="Images"
-        title="Chọn ảnh đại diện chính (CKFinder Popup)"
+        title="Chọn ảnh đại diện chính"
         onPick={a => { up('imageUrl', a.urlPath); setPicker(null) }}
         onClose={() => setPicker(null)}
       />
@@ -995,7 +1182,7 @@ export function ProductEditorModal({ id, groups, allProducts, onGroupsChanged, o
       <MediaPickerModal
         open={picker === 'media_drawing'}
         resourceType="Images"
-        title="Chọn bản vẽ kỹ thuật (CKFinder Popup)"
+        title="Chọn bản vẽ kỹ thuật"
         onPick={a => { up('productDrawing', a.urlPath); setPicker(null) }}
         onClose={() => setPicker(null)}
       />
@@ -1004,7 +1191,7 @@ export function ProductEditorModal({ id, groups, allProducts, onGroupsChanged, o
         open={picker === 'media_images'}
         multi
         resourceType="Images"
-        title="Chọn nhiều ảnh sản phẩm (CKFinder Popups — tối đa 5)"
+        title="Chọn nhiều ảnh sản phẩm (tối đa 5)"
         onPickMany={chosen => {
           const merged = Array.from(new Set([...imageList.filter(Boolean), ...chosen.map(c => c.urlPath)])).slice(0, 5)
           setImageList(merged)
@@ -1017,7 +1204,7 @@ export function ProductEditorModal({ id, groups, allProducts, onGroupsChanged, o
         open={picker === 'media_files'}
         multi
         resourceType="Files"
-        title="Chọn tài liệu đính kèm / Catalogue (CKFinder Popups)"
+        title="Chọn tài liệu đính kèm / Catalogue"
         onPickMany={chosen => {
           const next = [...fileList, ...chosen.map(c => ({ name: c.fileName, path: c.urlPath, type: (c.extension || 'FILE').toUpperCase() }))]
           setFileList(next)

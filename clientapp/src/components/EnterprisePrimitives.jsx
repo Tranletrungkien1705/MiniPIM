@@ -189,7 +189,7 @@ export function CommandPalette({ open, onClose, items = [], onNavigate }) {
             if (e.key === 'Escape') onClose()
             if (e.key === 'Enter' && filtered.length > 0) { onNavigate(filtered[0].path); onClose() }
           }}
-          placeholder="Tìm nhanh phân hệ, chức năng, CKFinder, API Portal... (Esc để đóng)" />
+          placeholder="Tìm nhanh phân hệ, chức năng, sản phẩm, bảng giá, đơn PO… (Esc để đóng)" />
         <div className="cmd-list">
           {filtered.length === 0 && <div className="muted center" style={{ padding: 20 }}>Không có kết quả phù hợp.</div>}
           {filtered.map((it, idx) => (

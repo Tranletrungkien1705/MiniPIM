@@ -707,6 +707,134 @@ public static class Seeder
         }
         if (addedPos) await db.SaveChangesAsync();
 
+        // 5b. Chi tiết dòng hàng OrderPoDtl (cho phép đơn đặt hàng nhiều dòng SKU + tính VAT tự động)
+        var allOrderPos = await db.OrderPos.Include(o => o.Items).ToListAsync();
+        var ordersWithoutLines = allOrderPos.Where(o => o.Items.Count == 0).ToList();
+        if (ordersWithoutLines.Count > 0)
+        {
+            var prodMap = await db.Products.ToDictionaryAsync(p => p.Code, p => p, StringComparer.OrdinalIgnoreCase);
+            var lineTemplates = new Dictionary<string, (string code, string unit, decimal qty, decimal unitPrice, decimal disc, decimal vat)[]>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["PO-2026-0001"] = new[] { ("PT-LOC-DAU", "cái", 100m, 150_000m, 500_000m, 10m), ("PT-DAU-NHOT", "can 4L", 30m, 780_000m, 1_500_000m, 10m), ("PT-LOC-GIO", "cái", 20m, 220_000m, 250_000m, 10m) },
+                ["PO-2026-0002"] = new[] { ("PT-ACQUY", "cái", 25m, 1_950_000m, 2_500_000m, 10m), ("PT-BONG-DEN", "cái", 40m, 200_000m, 500_000m, 10m) },
+                ["PO-2026-0003"] = new[] { ("PT-MA-PHANH-TR", "bộ", 20m, 780_000m, 600_000m, 10m), ("PT-DIA-PHANH", "cái", 10m, 1_450_000m, 1_000_000m, 10m) },
+                ["PO-2026-0004"] = new[] { ("COMBO-BD1", "gói", 20m, 1_150_000m, 1_000_000m, 10m), ("PT-DAU-PHANH", "cái", 10m, 165_000m, 0m, 10m) },
+                ["PO-2026-0005"] = new[] { ("PT-LOP", "cái", 8m, 2_650_000m, 0m, 10m) },
+                ["PO-2026-0006"] = new[] { ("COMBO-PHANH", "bộ", 12m, 4_350_000m, 2_250_000m, 10m), ("PT-MA-PHANH-SAU", "bộ", 10m, 680_000m, 500_000m, 10m) },
+                ["PO-2026-0007"] = new[] { ("COMBO-BD2", "gói", 20m, 1_990_000m, 2_000_000m, 10m), ("PT-BUGI", "cái", 32m, 160_000m, 450_000m, 10m) },
+                ["PO-2026-0008"] = new[] { ("PT-GIAM-XOC-TR", "cái", 16m, 1_790_000m, 900_000m, 10m), ("PT-ROTUYN-LAI", "cái", 12m, 560_000m, 500_000m, 10m) },
+                ["PO-2026-0009"] = new[] { ("PT-CAM-HANH-TRINH", "bộ", 18m, 3_250_000m, 4_000_000m, 10m), ("PT-GAT-MUA-24", "cái", 20m, 220_000m, 500_000m, 10m) },
+                ["PO-2026-0010"] = new[] { ("PT-LOP-BASE-18", "cái", 20m, 3_250_000m, 3_500_000m, 10m), ("PT-LOP", "cái", 4m, 2_650_000m, 500_000m, 10m) }
+            };
+
+            foreach (var po in ordersWithoutLines)
+            {
+                var specs = lineTemplates.TryGetValue(po.OrderPoNo, out var foundSpecs)
+                    ? foundSpecs
+                    : new (string code, string unit, decimal qty, decimal unitPrice, decimal disc, decimal vat)[] { (po.ProductCode ?? "PT-LOC-DAU", "cái", 10m, 150_000m, 0m, 10m) };
+
+                var lineNo = 1;
+                var newLines = new List<OrderPoDtl>();
+                foreach (var sp in specs)
+                {
+                    prodMap.TryGetValue(sp.code, out var prd);
+                    var dtl = new OrderPoDtl
+                    {
+                        OrderPoId = po.Id,
+                        OrderPoNo = po.OrderPoNo,
+                        LineNo = lineNo++,
+                        ProductCode = prd?.Code ?? sp.code,
+                        ProductName = prd?.Name ?? po.ProductName ?? sp.code,
+                        UnitCode = sp.unit,
+                        Qty = sp.qty,
+                        UnitPrice = sp.unitPrice,
+                        DiscountAmount = sp.disc,
+                        VatRate = sp.vat
+                    };
+                    Services.ProductCenterBiz.ComputeOrderPoLine(dtl);
+                    newLines.Add(dtl);
+                    po.Items.Add(dtl);
+                }
+
+                var (totOrd, totDisc, totVat, afterDisc, remain) = Services.ProductCenterBiz.ComputeOrderPoFromLines(newLines, 0m, po.TotalValPaid);
+                po.TotalValOrdActual = totOrd;
+                po.TotalValDiscountActual = totDisc;
+                po.TotalVatAmount = totVat;
+                po.TotalPriceAfterDiscount = afterDisc;
+                po.TotalValRemain = remain;
+                if (newLines.Count > 0)
+                {
+                    po.ProductCode = newLines[0].ProductCode;
+                    po.ProductName = newLines.Count == 1 ? newLines[0].ProductName : $"{newLines[0].ProductName} (+{newLines.Count - 1} SKU)";
+                }
+            }
+            await db.SaveChangesAsync();
+        }
+
+        // 5c. Định nghĩa nhãn trường mở rộng sản phẩm (Product_CustomField) & giá trị mẫu trên SKU
+        var seedCustomFields = new (string code, string name)[]
+        {
+            ("CustomField1", "Mã OEM / Part Number"),
+            ("CustomField2", "Dòng xe tương thích"),
+            ("CustomField3", "Nhà máy / Xuất xứ lô"),
+            ("CustomField4", "Chính sách bảo hành"),
+            ("CustomField5", "Quy cách đóng gói chuẩn")
+        };
+        var existCfCodes = (await db.ProductCustomFields.Select(f => f.ProductCustomFieldCode).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var addedCf = false;
+        foreach (var (cfCode, cfName) in seedCustomFields)
+        {
+            if (existCfCodes.Add(cfCode))
+            {
+                db.ProductCustomFields.Add(new ProductCustomField
+                {
+                    ProductCustomFieldCode = cfCode,
+                    ProductCustomFieldName = cfName,
+                    DbPhysicalType = "NVARCHAR(250)",
+                    FlagActive = "1",
+                    LogLUBy = "system"
+                });
+                addedCf = true;
+            }
+        }
+        if (addedCf) await db.SaveChangesAsync();
+
+        var prodsNeedCf = await db.Products.Where(p => p.CustomField1 == null && p.CustomField2 == null).ToListAsync();
+        if (prodsNeedCf.Count > 0)
+        {
+            foreach (var pr in prodsNeedCf)
+            {
+                pr.CustomField1 = $"OEM-{pr.Code}";
+                pr.CustomField2 = pr.ProductType == "SERVICE" ? "Tất cả dòng xe du lịch" : "Hyundai / Kia / Toyota / Mazda";
+                pr.CustomField3 = pr.ProductOrigin ?? "Việt Nam";
+                pr.CustomField4 = pr.ProductType == "SERVICE" ? "Bảo hành dịch vụ 3 tháng / 5.000km" : "12 tháng chính hãng 1 đổi 1";
+                pr.CustomField5 = $"ĐVT chuẩn: {pr.Uom} ({pr.ProductStd ?? "OEM"})";
+            }
+            await db.SaveChangesAsync();
+        }
+
+        // 5d. Bảng giá theo phiên bản / quy cách (Mst_SpecPrice)
+        if (!await db.SpecPrices.AnyAsync())
+        {
+            var seedSpecPrices = new SpecPrice[]
+            {
+                new() { SpecCode = "PT-LOC-DAU", SpecName = "Lọc dầu động cơ", UnitCode = "cái", AreaCode = "ALL", CustomerGrpCode = "ALL", BuyPrice = 85_000, SellPrice = 150_000, DiscountVnd = 0, VatRateCode = "VAT10", EffectDTimeStart = "2026-01-01", EffectDTimeEnd = "2026-12-31", Remark = "Giá niêm yết toàn quốc", FlagActive = "1", LogLUBy = "system" },
+                new() { SpecCode = "PT-LOC-DAU", SpecName = "Lọc dầu động cơ", UnitCode = "hộp 10 cái", AreaCode = "MB-HN", CustomerGrpCode = "DAILY", BuyPrice = 820_000, SellPrice = 1_380_000, DiscountVnd = 40_000, VatRateCode = "VAT10", EffectDTimeStart = "2026-01-01", EffectDTimeEnd = "2026-12-31", Remark = "Giá sỉ Đại lý cấp 1 Hà Nội", FlagActive = "1", LogLUBy = "system" },
+                new() { SpecCode = "PT-DAU-NHOT", SpecName = "Dầu nhớt 5W-30 (1L)", UnitCode = "lít", AreaCode = "ALL", CustomerGrpCode = "ALL", BuyPrice = 130_000, SellPrice = 210_000, DiscountVnd = 0, VatRateCode = "VAT10", EffectDTimeStart = "2026-01-01", EffectDTimeEnd = "2026-12-31", Remark = "Giá bán lẻ tiêu chuẩn", FlagActive = "1", LogLUBy = "system" },
+                new() { SpecCode = "PT-DAU-NHOT", SpecName = "Dầu nhớt 5W-30 (1L)", UnitCode = "can 4L", AreaCode = "ALL", CustomerGrpCode = "DAILY", BuyPrice = 500_000, SellPrice = 780_000, DiscountVnd = 20_000, VatRateCode = "VAT10", EffectDTimeStart = "2026-01-01", EffectDTimeEnd = "2026-12-31", Remark = "Giá đại lý quy cách Can 4L", FlagActive = "1", LogLUBy = "system" },
+                new() { SpecCode = "PT-DAU-NHOT", SpecName = "Dầu nhớt 5W-30 (1L)", UnitCode = "thùng 12L", AreaCode = "MN-HCM", CustomerGrpCode = "DAILY", BuyPrice = 1_450_000, SellPrice = 2_220_000, DiscountVnd = 80_000, VatRateCode = "VAT10", EffectDTimeStart = "2026-01-01", EffectDTimeEnd = "2026-12-31", Remark = "Giá đại lý khu vực TP.HCM", FlagActive = "1", LogLUBy = "system" },
+                new() { SpecCode = "PT-ACQUY", SpecName = "Ắc quy 12V-60Ah", UnitCode = "cái", AreaCode = "MB-HP", CustomerGrpCode = "DAILY", BuyPrice = 1_350_000, SellPrice = 1_890_000, DiscountVnd = 50_000, VatRateCode = "VAT10", EffectDTimeStart = "2026-01-01", EffectDTimeEnd = "2026-12-31", Remark = "Ưu đãi đại lý Duyên hải Bắc Bộ", FlagActive = "1", LogLUBy = "system" },
+                new() { SpecCode = "PT-MA-PHANH-TR", SpecName = "Má phanh trước Ceramic", UnitCode = "bộ", AreaCode = "MT-DN", CustomerGrpCode = "DAILY", BuyPrice = 480_000, SellPrice = 760_000, DiscountVnd = 20_000, VatRateCode = "VAT10", EffectDTimeStart = "2026-01-01", EffectDTimeEnd = "2026-12-31", Remark = "Chính sách giá miền Trung", FlagActive = "1", LogLUBy = "system" },
+                new() { SpecCode = "PT-LOP", SpecName = "Lốp Michelin 215/60R17", UnitCode = "cái", AreaCode = "ALL", CustomerGrpCode = "ALL", BuyPrice = 1_850_000, SellPrice = 2_650_000, DiscountVnd = 0, VatRateCode = "VAT10", EffectDTimeStart = "2026-01-01", EffectDTimeEnd = "2026-12-31", Remark = "Giá niêm yết Michelin R17", FlagActive = "1", LogLUBy = "system" },
+                new() { SpecCode = "PT-LOP-BASE-18", SpecName = "Lốp Michelin Primacy 4 225/55R18", UnitCode = "cái", AreaCode = "MN-CT", CustomerGrpCode = "DAILY", BuyPrice = 2_350_000, SellPrice = 3_150_000, DiscountVnd = 100_000, VatRateCode = "VAT10", EffectDTimeStart = "2026-01-01", EffectDTimeEnd = "2026-12-31", Remark = "Giá đại lý Tây Nam Bộ R18", FlagActive = "1", LogLUBy = "system" },
+                new() { SpecCode = "COMBO-BD1", SpecName = "Gói bảo dưỡng cấp 1 (5.000km)", UnitCode = "gói", AreaCode = "ALL", CustomerGrpCode = "DAILY", BuyPrice = 725_000, SellPrice = 1_120_000, DiscountVnd = 30_000, VatRateCode = "VAT10", EffectDTimeStart = "2026-01-01", EffectDTimeEnd = "2026-12-31", Remark = "Gói combo đại lý tiêu chuẩn", FlagActive = "1", LogLUBy = "system" },
+                new() { SpecCode = "COMBO-PHANH", SpecName = "Bộ đại tu hệ thống phanh Brembo", UnitCode = "bộ", AreaCode = "MN-HCM", CustomerGrpCode = "DAILY", BuyPrice = 2_885_000, SellPrice = 4_250_000, DiscountVnd = 100_000, VatRateCode = "VAT10", EffectDTimeStart = "2026-01-01", EffectDTimeEnd = "2026-12-31", Remark = "Gói đại tu phanh khu vực miền Nam", FlagActive = "1", LogLUBy = "system" },
+                new() { SpecCode = "PT-CAM-HANH-TRINH", SpecName = "Camera hành trình 4K GPS", UnitCode = "bộ", AreaCode = "ALL", CustomerGrpCode = "ALL", BuyPrice = 2_100_000, SellPrice = 3_250_000, DiscountVnd = 0, VatRateCode = "VAT8", EffectDTimeStart = "2026-01-01", EffectDTimeEnd = "2026-12-31", Remark = "Áp dụng thuế VAT 8% thiết bị điện tử", FlagActive = "1", LogLUBy = "system" }
+            };
+            db.SpecPrices.AddRange(seedSpecPrices);
+            await db.SaveChangesAsync();
+        }
+
         // 6. Kho tài nguyên Media & CKFinder Connector (Images + Files + Folders)
         if (!await db.MediaAssets.AnyAsync())
         {
@@ -1053,7 +1181,64 @@ public static class Seeder
                 "UpdatedAt" TEXT NOT NULL DEFAULT '2026-01-01 00:00:00'
             )
             """,
-            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_MediaAssets_OrgId_ResourceType_FolderPath_FileName_IsFolder" ON "MediaAssets" ("OrgId", "ResourceType", "FolderPath", "FileName", "IsFolder")"""
+            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_MediaAssets_OrgId_ResourceType_FolderPath_FileName_IsFolder" ON "MediaAssets" ("OrgId", "ResourceType", "FolderPath", "FileName", "IsFolder")""",
+            """
+            CREATE TABLE IF NOT EXISTS "OrderPoDtls" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_OrderPoDtls" PRIMARY KEY AUTOINCREMENT,
+                "OrgId" TEXT NOT NULL,
+                "OrderPoId" INTEGER NOT NULL,
+                "OrderPoNo" TEXT NOT NULL DEFAULT '',
+                "LineNo" INTEGER NOT NULL DEFAULT 1,
+                "ProductCode" TEXT NOT NULL DEFAULT '',
+                "ProductName" TEXT NOT NULL DEFAULT '',
+                "UnitCode" TEXT NOT NULL DEFAULT 'cái',
+                "Qty" TEXT NOT NULL DEFAULT '1',
+                "UnitPrice" TEXT NOT NULL DEFAULT '0',
+                "DiscountAmount" TEXT NOT NULL DEFAULT '0',
+                "VatRate" TEXT NOT NULL DEFAULT '10',
+                "VatAmount" TEXT NOT NULL DEFAULT '0',
+                "LineSubtotal" TEXT NOT NULL DEFAULT '0',
+                "LineTotal" TEXT NOT NULL DEFAULT '0',
+                "Remark" TEXT NULL,
+                CONSTRAINT "FK_OrderPoDtls_OrderPos_OrderPoId" FOREIGN KEY ("OrderPoId") REFERENCES "OrderPos" ("Id") ON DELETE CASCADE
+            )
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS "SpecPrices" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_SpecPrices" PRIMARY KEY AUTOINCREMENT,
+                "OrgId" TEXT NOT NULL,
+                "SpecCode" TEXT NOT NULL DEFAULT '',
+                "SpecName" TEXT NULL,
+                "UnitCode" TEXT NOT NULL DEFAULT 'cái',
+                "AreaCode" TEXT NULL DEFAULT 'ALL',
+                "CustomerGrpCode" TEXT NULL DEFAULT 'ALL',
+                "BuyPrice" TEXT NOT NULL DEFAULT '0',
+                "SellPrice" TEXT NOT NULL DEFAULT '0',
+                "CurrencyCode" TEXT NOT NULL DEFAULT 'VND',
+                "DiscountVnd" TEXT NOT NULL DEFAULT '0',
+                "VatRateCode" TEXT NULL DEFAULT 'VAT10',
+                "EffectDTimeStart" TEXT NULL,
+                "EffectDTimeEnd" TEXT NULL,
+                "Remark" TEXT NULL,
+                "FlagActive" TEXT NOT NULL DEFAULT '1',
+                "LogLUDTimeUtc" TEXT NOT NULL DEFAULT '2026-01-01 00:00:00',
+                "LogLUBy" TEXT NULL
+            )
+            """,
+            """CREATE INDEX IF NOT EXISTS "IX_SpecPrices_OrgId_SpecCode_UnitCode_AreaCode_CustomerGrpCode" ON "SpecPrices" ("OrgId", "SpecCode", "UnitCode", "AreaCode", "CustomerGrpCode")""",
+            """
+            CREATE TABLE IF NOT EXISTS "ProductCustomFields" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_ProductCustomFields" PRIMARY KEY AUTOINCREMENT,
+                "OrgId" TEXT NOT NULL,
+                "ProductCustomFieldCode" TEXT NOT NULL DEFAULT '',
+                "ProductCustomFieldName" TEXT NOT NULL DEFAULT '',
+                "DbPhysicalType" TEXT NOT NULL DEFAULT 'NVARCHAR(250)',
+                "FlagActive" TEXT NOT NULL DEFAULT '1',
+                "LogLUDTimeUtc" TEXT NOT NULL DEFAULT '2026-01-01 00:00:00',
+                "LogLUBy" TEXT NULL
+            )
+            """,
+            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_ProductCustomFields_OrgId_ProductCustomFieldCode" ON "ProductCustomFields" ("OrgId", "ProductCustomFieldCode")"""
         };
         foreach (var s in createTables)
             await db.Database.ExecuteSqlRawAsync(s);
@@ -1153,6 +1338,12 @@ public static class Seeder
                 await db.Database.ExecuteSqlRawAsync(alterSql);
             }
         }
+
+        var poCols = await GetSqliteColumnsAsync(db, "OrderPos");
+        if (!poCols.Contains("TotalVatAmount"))
+        {
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"OrderPos\" ADD COLUMN \"TotalVatAmount\" TEXT NOT NULL DEFAULT '0'");
+        }
     }
 
     private static async Task<HashSet<string>> GetSqliteColumnsAsync(AppDbContext db, string tableName)
@@ -1180,7 +1371,7 @@ public static class Seeder
     {
         if (!db.Database.IsNpgsql()) return;
         var def = TenantContext.DefaultOrgId;
-        var tables = new[] { "Groups", "Products", "Attributes", "BomLines", "ProductUnits", "Customers", "MstAreas", "CustomerGroups", "CustomerSources", "CustomerDynamicFields", "OrderPos", "MstProvinces", "MstDistricts", "MstWards", "MstGovIdTypes", "MediaAssets" };
+        var tables = new[] { "Groups", "Products", "Attributes", "BomLines", "ProductUnits", "Customers", "MstAreas", "CustomerGroups", "CustomerSources", "CustomerDynamicFields", "OrderPos", "OrderPoDtls", "SpecPrices", "ProductCustomFields", "MstProvinces", "MstDistricts", "MstWards", "MstGovIdTypes", "MediaAssets" };
         var sql = new List<string>
         {
             "CREATE TABLE IF NOT EXISTS minipim.\"Orgs\" (\"Id\" uuid PRIMARY KEY, \"Name\" text NOT NULL DEFAULT '', \"ApiKey\" text NOT NULL DEFAULT '', \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
@@ -1264,7 +1455,12 @@ public static class Seeder
             "CREATE TABLE IF NOT EXISTS minipim.\"MstGovIdTypes\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"GovIdType\" text NOT NULL DEFAULT '', \"GovIdTypeName\" text NOT NULL DEFAULT '', \"Remark\" text NULL, \"FlagActive\" text NOT NULL DEFAULT '1', \"LogLUDTimeUtc\" timestamp NOT NULL DEFAULT now(), \"LogLUBy\" text NULL)",
             "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_MstGovIdTypes_OrgId_GovIdType\" ON minipim.\"MstGovIdTypes\" (\"OrgId\", \"GovIdType\")",
             "CREATE TABLE IF NOT EXISTS minipim.\"MediaAssets\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"ResourceType\" text NOT NULL DEFAULT 'Images', \"FolderPath\" text NOT NULL DEFAULT '/', \"FileName\" text NOT NULL DEFAULT '', \"Extension\" text NOT NULL DEFAULT '', \"ContentType\" text NOT NULL DEFAULT 'application/octet-stream', \"SizeBytes\" bigint NOT NULL DEFAULT 0, \"IsFolder\" boolean NOT NULL DEFAULT false, \"UrlPath\" text NOT NULL DEFAULT '', \"ThumbUrl\" text NULL, \"DataBase64\" text NULL, \"Description\" text NULL, \"FlagActive\" text NOT NULL DEFAULT '1', \"CreateBy\" text NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now(), \"UpdatedAt\" timestamp NOT NULL DEFAULT now())",
-            "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_MediaAssets_OrgId_ResourceType_FolderPath_FileName_IsFolder\" ON minipim.\"MediaAssets\" (\"OrgId\", \"ResourceType\", \"FolderPath\", \"FileName\", \"IsFolder\")"
+            "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_MediaAssets_OrgId_ResourceType_FolderPath_FileName_IsFolder\" ON minipim.\"MediaAssets\" (\"OrgId\", \"ResourceType\", \"FolderPath\", \"FileName\", \"IsFolder\")",
+            "ALTER TABLE minipim.\"OrderPos\" ADD COLUMN IF NOT EXISTS \"TotalVatAmount\" numeric(18,2) NOT NULL DEFAULT 0",
+            "CREATE TABLE IF NOT EXISTS minipim.\"OrderPoDtls\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"OrderPoId\" int NOT NULL REFERENCES minipim.\"OrderPos\"(\"Id\") ON DELETE CASCADE, \"OrderPoNo\" text NOT NULL DEFAULT '', \"LineNo\" int NOT NULL DEFAULT 1, \"ProductCode\" text NOT NULL DEFAULT '', \"ProductName\" text NOT NULL DEFAULT '', \"UnitCode\" text NOT NULL DEFAULT 'cái', \"Qty\" numeric(18,3) NOT NULL DEFAULT 1, \"UnitPrice\" numeric(18,2) NOT NULL DEFAULT 0, \"DiscountAmount\" numeric(18,2) NOT NULL DEFAULT 0, \"VatRate\" numeric(5,2) NOT NULL DEFAULT 10, \"VatAmount\" numeric(18,2) NOT NULL DEFAULT 0, \"LineSubtotal\" numeric(18,2) NOT NULL DEFAULT 0, \"LineTotal\" numeric(18,2) NOT NULL DEFAULT 0, \"Remark\" text NULL)",
+            "CREATE TABLE IF NOT EXISTS minipim.\"SpecPrices\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"SpecCode\" text NOT NULL DEFAULT '', \"SpecName\" text NULL, \"UnitCode\" text NOT NULL DEFAULT 'cái', \"AreaCode\" text NULL DEFAULT 'ALL', \"CustomerGrpCode\" text NULL DEFAULT 'ALL', \"BuyPrice\" numeric(18,2) NOT NULL DEFAULT 0, \"SellPrice\" numeric(18,2) NOT NULL DEFAULT 0, \"CurrencyCode\" text NOT NULL DEFAULT 'VND', \"DiscountVnd\" numeric(18,2) NOT NULL DEFAULT 0, \"VatRateCode\" text NULL DEFAULT 'VAT10', \"EffectDTimeStart\" text NULL, \"EffectDTimeEnd\" text NULL, \"Remark\" text NULL, \"FlagActive\" text NOT NULL DEFAULT '1', \"LogLUDTimeUtc\" timestamp NOT NULL DEFAULT now(), \"LogLUBy\" text NULL)",
+            "CREATE TABLE IF NOT EXISTS minipim.\"ProductCustomFields\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"ProductCustomFieldCode\" text NOT NULL DEFAULT '', \"ProductCustomFieldName\" text NOT NULL DEFAULT '', \"DbPhysicalType\" text NOT NULL DEFAULT 'NVARCHAR(250)', \"FlagActive\" text NOT NULL DEFAULT '1', \"LogLUDTimeUtc\" timestamp NOT NULL DEFAULT now(), \"LogLUBy\" text NULL)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_ProductCustomFields_OrgId_ProductCustomFieldCode\" ON minipim.\"ProductCustomFields\" (\"OrgId\", \"ProductCustomFieldCode\")"
         };
         foreach (var t in tables) sql.Add($"ALTER TABLE minipim.\"{t}\" ADD COLUMN IF NOT EXISTS \"OrgId\" uuid NOT NULL DEFAULT '{def}'");
         foreach (var s in sql) try { await db.Database.ExecuteSqlRawAsync(s); } catch { }

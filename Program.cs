@@ -157,6 +157,7 @@ app.MapPost("/api/import/products", async (List<ImportProdDto> rows, AppDbContex
 });
 
 app.MapControllerRoute(name: "default", pattern: "{controller=Home}/{action=Index}/{id?}");
+app.MapFallbackToFile("index.html");
 app.Run();
 
 record RegisterOrgDto(string Name);

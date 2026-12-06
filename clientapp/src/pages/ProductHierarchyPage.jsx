@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api, fmtMoney } from '../api'
-import { Field, Flash, Modal, PopupPickerModal, ProductTypeBadge } from '../components/UiKit'
+import { DetailDrawer, Field, Flash, Modal, PopupPickerModal, ProductTypeBadge } from '../components/UiKit'
 
 const HIERARCHY_TABS = ['tree', 'bom', 'other']
 
@@ -35,6 +35,7 @@ export default function ProductHierarchyPage() {
   const [bomRows, setBomRows] = useState([])
   const [ingPickerOpen, setIngPickerOpen] = useState(false)
   const [ingRows, setIngRows] = useState([])
+  const [detailNode, setDetailNode] = useState(null) // { kind: 'tree'|'unit'|'bom', item }
   const [bomLookupKw, setBomLookupKw] = useState('')
   const [bomLookupData, setBomLookupData] = useState([])
 
@@ -149,17 +150,17 @@ export default function ProductHierarchyPage() {
     <>
       <div className="toolbar">
         <div>
-          <h1 style={{ margin: 0 }}>Cấu trúc Phân cấp, BOM & Kỹ thuật SP</h1>
-          <div className="muted" style={{ fontSize: 12 }}>port 1:1 LoadData.cshtml, ProductIngredient.cshtml, GetBOM.cshtml & ProductOtherInformation.cshtml</div>
+          <h1 style={{ margin: 0 }}>Cấu trúc Phân cấp, BOM &amp; Kỹ thuật SP</h1>
+          <div className="muted" style={{ fontSize: 12 }}>Quản lý cây phân cấp sản phẩm, đơn vị quy đổi, định mức BOM thành phần và thông số kỹ thuật</div>
         </div>
       </div>
 
       <Flash msg={msg} onClose={() => setMsg(null)} />
 
       <div className="tabs">
-        <button className={`tab-btn ${tab === 'tree' ? 'active' : ''}`} onClick={() => setTab('tree')}>1. Cây phân cấp & ĐVT L2PRD (LoadData)</button>
-        <button className={`tab-btn ${tab === 'bom' ? 'active' : ''}`} onClick={() => setTab('bom')}>2. Định mức BOM & Tra cứu (ProductIngredient / GetBOM)</button>
-        <button className={`tab-btn ${tab === 'other' ? 'active' : ''}`} onClick={() => setTab('other')}>3. Thông tin khác & Kỹ thuật (ProductOtherInformation)</button>
+        <button className={`tab-btn ${tab === 'tree' ? 'active' : ''}`} onClick={() => setTab('tree')}>1. Cây phân cấp &amp; ĐVT quy đổi</button>
+        <button className={`tab-btn ${tab === 'bom' ? 'active' : ''}`} onClick={() => setTab('bom')}>2. Định mức BOM &amp; Tra cứu</button>
+        <button className={`tab-btn ${tab === 'other' ? 'active' : ''}`} onClick={() => setTab('other')}>3. Thông tin khác &amp; Kỹ thuật</button>
       </div>
 
       {tab === 'tree' && (
@@ -196,7 +197,7 @@ export default function ProductHierarchyPage() {
                 <tbody>
                   {treeItems.map(base => (
                     <React.Fragment key={base.id}>
-                      <tr style={{ background: '#f8fafc', fontWeight: 600 }}>
+                      <tr className="tr-click" style={{ background: '#f8fafc', fontWeight: 600 }} onClick={() => setDetailNode({ kind: 'tree', item: base })}>
                         <td className="mono">{base.productCodeUser}</td>
                         <td>
                           {base.productName}
@@ -207,20 +208,20 @@ export default function ProductHierarchyPage() {
                         <td className="right">{base.valConvert}</td>
                         <td className="right">{fmtMoney(base.upBuy)}</td>
                         <td className="right">{fmtMoney(base.upSell)}</td>
-                        <td className="right">
-                          <button className="btn ghost sm" onClick={() => setUnitModalProd(base)}>+ ĐVT L2PRD</button>
+                        <td className="right" onClick={e => e.stopPropagation()}>
+                          <button className="btn ghost sm" onClick={() => setUnitModalProd(base)}>+ ĐVT quy đổi</button>
                         </td>
                       </tr>
                       {(base.level2 || []).map(l2 => (
-                        <tr key={`u-${l2.id}`}>
+                        <tr key={`u-${l2.id}`} className="tr-click" onClick={() => setDetailNode({ kind: 'unit', item: l2, parent: base })}>
                           <td className="mono" style={{ paddingLeft: 26 }}>↳ {l2.productCodeUser}</td>
                           <td style={{ paddingLeft: 26 }}>{l2.productName}</td>
-                          <td><span className="badge soft">L2PRD</span></td>
+                          <td><span className="badge soft">ĐVT quy đổi</span></td>
                           <td>{l2.unitCode}</td>
                           <td className="right">{l2.valConvert}</td>
                           <td className="right">{fmtMoney(l2.upBuy)}</td>
                           <td className="right">{fmtMoney(l2.upSell)}</td>
-                          <td className="right">
+                          <td className="right" onClick={e => e.stopPropagation()}>
                             <button className="btn gray sm" onClick={() => deleteUnit(base.id, l2.id)}>Xóa ĐVT</button>
                           </td>
                         </tr>
@@ -268,10 +269,10 @@ export default function ProductHierarchyPage() {
                 <thead><tr><th>Mã TP</th><th>Tên thành phần</th><th>SL</th><th>ĐVT</th><th className="right">TT Bán</th><th></th></tr></thead>
                 <tbody>
                   {bomRows.map((b, idx) => (
-                    <tr key={idx}>
+                    <tr key={idx} className="tr-click" onClick={() => setDetailNode({ kind: 'bom', item: b })}>
                       <td className="mono">{b.componentCode || b.productCode}</td>
                       <td>{b.componentName || b.productName}</td>
-                      <td style={{ width: 85 }}>
+                      <td style={{ width: 85 }} onClick={e => e.stopPropagation()}>
                         <input
                           type="number"
                           min="0.01"
@@ -282,7 +283,7 @@ export default function ProductHierarchyPage() {
                       </td>
                       <td>{b.uom}</td>
                       <td className="right">{fmtMoney((Number(b.qty ?? b.quantity) || 0) * (Number(b.upSell) || 0))}</td>
-                      <td><button className="btn gray sm" onClick={() => setBomRows(bomRows.filter((_, j) => j !== idx))}>×</button></td>
+                      <td onClick={e => e.stopPropagation()}><button className="btn gray sm" onClick={() => setBomRows(bomRows.filter((_, j) => j !== idx))}>×</button></td>
                     </tr>
                   ))}
                   {bomRows.length === 0 && <tr><td colSpan={6} className="muted center">Sản phẩm chưa có dòng BOM.</td></tr>}
@@ -292,10 +293,10 @@ export default function ProductHierarchyPage() {
           </div>
 
           <div className="card">
-            <h2>Tra cứu nhanh BOM (GetBOM)</h2>
+            <h2>Tra cứu nhanh định mức BOM</h2>
             <div className="toolbar">
               <input placeholder="Nhập mã hoặc tên SP (VD: COMBO-BD1)…" value={bomLookupKw} onChange={e => setBomLookupKw(e.target.value)} onKeyDown={e => e.key === 'Enter' && runBomLookup()} />
-              <button className="btn sm" onClick={runBomLookup}>Tra cứu GetBOM</button>
+              <button className="btn sm" onClick={runBomLookup}>Tra cứu BOM</button>
             </div>
             {bomLookupData.map(item => (
               <div key={item.id} className="card" style={{ background: '#f8fafc', padding: 12, marginBottom: 10 }}>
@@ -308,14 +309,14 @@ export default function ProductHierarchyPage() {
                     <thead><tr><th>Mã</th><th>Tên</th><th className="right">SL</th><th className="right">TT Bán</th></tr></thead>
                     <tbody>
                       {item.lstPrdBom.map((l, idx) => (
-                        <tr key={idx}><td className="mono">{l.productCodeUser}</td><td>{l.productName}</td><td className="right">{l.qty} {l.uom}</td><td className="right">{fmtMoney(l.amountSell)}</td></tr>
+                        <tr key={idx} className="tr-click" onClick={() => setDetailNode({ kind: 'bom', item: l })}><td className="mono">{l.productCodeUser}</td><td>{l.productName}</td><td className="right">{l.qty} {l.uom}</td><td className="right">{fmtMoney(l.amountSell)}</td></tr>
                       ))}
                     </tbody>
                   </table>
                 )}
               </div>
             ))}
-            {bomLookupData.length === 0 && <p className="muted">Nhập từ khóa và bấm "Tra cứu GetBOM" để xem thành phần.</p>}
+            {bomLookupData.length === 0 && <p className="muted">Nhập từ khóa và bấm "Tra cứu BOM" để xem thành phần.</p>}
           </div>
         </div>
       )}
@@ -363,7 +364,7 @@ export default function ProductHierarchyPage() {
 
       {unitModalProd && (
         <Modal
-          title={`Thêm ĐVT quy đổi L2PRD cho: ${unitModalProd.productCodeUser}`}
+          title={`Thêm ĐVT quy đổi cho: ${unitModalProd.productCodeUser}`}
           onClose={() => setUnitModalProd(null)}
           footer={
             <>
@@ -375,15 +376,15 @@ export default function ProductHierarchyPage() {
           <div className="form-grid-2">
             <Field label="Tên ĐVT quy đổi *"><input value={unitForm.unitCode} onChange={e => setUnitForm({ ...unitForm, unitCode: e.target.value })} placeholder="VD: thùng 24 cái" /></Field>
             <Field label="Hệ số quy đổi *"><input type="number" min="0.01" step="any" value={unitForm.valConvert} onChange={e => setUnitForm({ ...unitForm, valConvert: e.target.value })} /></Field>
-            <Field label="Giá mua (UPBuy)"><input type="number" min="0" value={unitForm.upBuy} onChange={e => setUnitForm({ ...unitForm, upBuy: e.target.value })} /></Field>
-            <Field label="Giá bán (UPSell)"><input type="number" min="0" value={unitForm.upSell} onChange={e => setUnitForm({ ...unitForm, upSell: e.target.value })} /></Field>
+            <Field label="Giá mua"><input type="number" min="0" value={unitForm.upBuy} onChange={e => setUnitForm({ ...unitForm, upBuy: e.target.value })} /></Field>
+            <Field label="Giá bán"><input type="number" min="0" value={unitForm.upSell} onChange={e => setUnitForm({ ...unitForm, upSell: e.target.value })} /></Field>
           </div>
         </Modal>
       )}
 
       {ingPickerOpen && (
         <PopupPickerModal
-          title="Chọn hàng hóa thành phần (SearchProduct)"
+          title="Chọn hàng hóa thành phần BOM"
           rows={ingRows}
           multi
           selectedKeys={bomRows.map(b => b.componentCode || b.productCode)}
@@ -422,6 +423,46 @@ export default function ProductHierarchyPage() {
           onClose={() => setIngPickerOpen(false)}
         />
       )}
+      <DetailDrawer
+        open={!!detailNode}
+        title={detailNode ? `${detailNode.item.productCodeUser || detailNode.item.componentCode || detailNode.item.productCode} — ${detailNode.item.productName || detailNode.item.componentName}` : ''}
+        subtitle={detailNode?.kind === 'bom' ? 'Chi tiết thành phần định mức BOM' : detailNode?.kind === 'unit' ? `Đơn vị tính quy đổi của ${detailNode.parent?.productName || ''}` : 'Thông tin nút phân cấp sản phẩm'}
+        onClose={() => setDetailNode(null)}
+        footer={detailNode && (
+          <>
+            <button className="btn gray" onClick={() => setDetailNode(null)}>Đóng</button>
+            {detailNode.kind === 'tree' && (
+              <button className="btn" onClick={() => { const it = detailNode.item; setDetailNode(null); setUnitModalProd(it) }}>+ Thêm ĐVT quy đổi</button>
+            )}
+          </>
+        )}
+      >
+        {detailNode && (
+          <div className="dl">
+            <div className="dl-item"><span className="k">Mã hàng / Thành phần</span><span className="v mono">{detailNode.item.productCodeUser || detailNode.item.componentCode || detailNode.item.productCode}</span></div>
+            <div className="dl-item"><span className="k">Tên hiển thị</span><span className="v">{detailNode.item.productName || detailNode.item.componentName}</span></div>
+            <div className="dl-item"><span className="k">Đơn vị tính</span><span className="v">{detailNode.item.unitCode || detailNode.item.uom || '—'}</span></div>
+            {detailNode.kind === 'bom' ? (
+              <>
+                <div className="dl-item"><span className="k">Số lượng định mức</span><span className="v tnum">{detailNode.item.qty ?? detailNode.item.quantity ?? 1}</span></div>
+                <div className="dl-item"><span className="k">Đơn giá mua</span><span className="v tnum">{fmtMoney(detailNode.item.upBuy)}</span></div>
+                <div className="dl-item"><span className="k">Đơn giá bán</span><span className="v tnum">{fmtMoney(detailNode.item.upSell)}</span></div>
+                <div className="dl-item"><span className="k">Thành tiền bán</span><span className="v tnum" style={{ color: 'var(--brand)' }}>{fmtMoney(detailNode.item.amountSell ?? ((Number(detailNode.item.qty ?? detailNode.item.quantity) || 0) * (Number(detailNode.item.upSell) || 0)))}</span></div>
+              </>
+            ) : (
+              <>
+                <div className="dl-item"><span className="k">Cấp phân loại</span><span className="v">{detailNode.item.productDelType || 'ĐVT quy đổi'}</span></div>
+                <div className="dl-item"><span className="k">Hệ số quy đổi</span><span className="v tnum">×{detailNode.item.valConvert ?? 1}</span></div>
+                <div className="dl-item"><span className="k">Giá mua</span><span className="v tnum">{fmtMoney(detailNode.item.upBuy)}</span></div>
+                <div className="dl-item"><span className="k">Giá bán</span><span className="v tnum" style={{ color: 'var(--brand)' }}>{fmtMoney(detailNode.item.upSell)}</span></div>
+                {detailNode.kind === 'tree' && (
+                  <div className="dl-item"><span className="k">Số ĐVT quy đổi</span><span className="v tnum">{(detailNode.item.level2 || []).length}</span></div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </DetailDrawer>
     </>
   )
 }

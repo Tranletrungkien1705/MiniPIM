@@ -20,6 +20,9 @@ public class AppDbContext : DbContext
     public DbSet<CustomerSource> CustomerSources => Set<CustomerSource>();
     public DbSet<CustomerDynamicField> CustomerDynamicFields => Set<CustomerDynamicField>();
     public DbSet<OrderPo> OrderPos => Set<OrderPo>();
+    public DbSet<OrderPoDtl> OrderPoDtls => Set<OrderPoDtl>();
+    public DbSet<SpecPrice> SpecPrices => Set<SpecPrice>();
+    public DbSet<ProductCustomField> ProductCustomFields => Set<ProductCustomField>();
     public DbSet<MstProvince> MstProvinces => Set<MstProvince>();
     public DbSet<MstDistrict> MstDistricts => Set<MstDistrict>();
     public DbSet<MstWard> MstWards => Set<MstWard>();
@@ -98,9 +101,35 @@ public class AppDbContext : DbContext
             e.HasIndex(x => new { x.OrgId, x.OrderPoNo }).IsUnique();
             e.Property(x => x.TotalValOrdActual).HasPrecision(18, 2);
             e.Property(x => x.TotalValDiscountActual).HasPrecision(18, 2);
+            e.Property(x => x.TotalVatAmount).HasPrecision(18, 2);
             e.Property(x => x.TotalPriceAfterDiscount).HasPrecision(18, 2);
             e.Property(x => x.TotalValPaid).HasPrecision(18, 2);
             e.Property(x => x.TotalValRemain).HasPrecision(18, 2);
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
+        b.Entity<OrderPoDtl>(e =>
+        {
+            e.Property(x => x.Qty).HasPrecision(18, 3);
+            e.Property(x => x.UnitPrice).HasPrecision(18, 2);
+            e.Property(x => x.DiscountAmount).HasPrecision(18, 2);
+            e.Property(x => x.VatRate).HasPrecision(5, 2);
+            e.Property(x => x.VatAmount).HasPrecision(18, 2);
+            e.Property(x => x.LineSubtotal).HasPrecision(18, 2);
+            e.Property(x => x.LineTotal).HasPrecision(18, 2);
+            e.HasOne(x => x.OrderPo).WithMany(x => x.Items).HasForeignKey(x => x.OrderPoId).OnDelete(DeleteBehavior.Cascade);
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
+        b.Entity<SpecPrice>(e =>
+        {
+            e.HasIndex(x => new { x.OrgId, x.SpecCode, x.UnitCode, x.AreaCode, x.CustomerGrpCode });
+            e.Property(x => x.BuyPrice).HasPrecision(18, 2);
+            e.Property(x => x.SellPrice).HasPrecision(18, 2);
+            e.Property(x => x.DiscountVnd).HasPrecision(18, 2);
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
+        b.Entity<ProductCustomField>(e =>
+        {
+            e.HasIndex(x => new { x.OrgId, x.ProductCustomFieldCode }).IsUnique();
             e.HasQueryFilter(x => x.OrgId == _orgId);
         });
         b.Entity<MstProvince>(e =>

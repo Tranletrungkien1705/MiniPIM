@@ -4,7 +4,7 @@
    - Clean Light White Collapsible Left Sub-Sidebar (236px) showing ONLY active module items
    - Crisp Workspace (#f6f8fb) + Executive KPI Cards, Charts, Data Grids & Modals
    ============================================================================ */
-@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+/* Typography stack uses native/installed Vietnamese-ready sans & monospace fonts (zero external font network blocking) */
 
 :root {
   --brand: #059669;
@@ -559,6 +559,53 @@ tbody tr.clickable { cursor: pointer; }
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* Slide-Over Detail Drawer (UI/UX Pro Max) */
+.drawer-bg {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
+  display: flex;
+  justify-content: flex-end;
+  z-index: 65;
+}
+.drawer {
+  width: min(680px, 100vw);
+  height: 100%;
+  background: #fff;
+  border-left: 1px solid var(--border);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  animation: drawerSlide .18s ease-out;
+}
+.drawer.wide { width: min(820px, 100vw); }
+@keyframes drawerSlide { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+.drawer-head {
+  padding: 16px 22px;
+  border-bottom: 1px solid var(--border);
+  background: #fafbfd;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.drawer-title { margin: 0; font-size: 16.5px; font-weight: 800; color: var(--text); letter-spacing: -0.015em; }
+.drawer-sub { margin-top: 3px; font-size: 12px; color: var(--text-muted); }
+.drawer-body { padding: 18px 22px; overflow-y: auto; flex: 1; }
+.drawer-foot {
+  padding: 13px 22px;
+  border-top: 1px solid var(--border);
+  background: #fafbfd;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tr-click { cursor: pointer; transition: background .12s; }
+.tr-click:hover { background: #ecfdf5 !important; }
 
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px 14px; }
 .form-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }

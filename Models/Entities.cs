@@ -342,6 +342,7 @@ public class OrderPo : IOrgOwned
     public string? ProductName { get; set; }                  // ProductName — Tên hàng hóa / tóm tắt đơn
     public decimal TotalValOrdActual { get; set; }            // TotalValOrdActual — Tổng tiền thực tế
     public decimal TotalValDiscountActual { get; set; }       // TotalValDiscountActual — Tiền chiết khấu thực tế
+    public decimal TotalVatAmount { get; set; }               // TotalVatAmount — Tổng tiền thuế VAT từ các dòng SKU
     public decimal TotalPriceAfterDiscount { get; set; }      // TotalPriceAfterDiscount = TotalValOrdActual - TotalValDiscountActual
     public decimal TotalValPaid { get; set; }                 // TotalValPaid — Tổng tiền đã thanh toán
     public decimal TotalValRemain { get; set; }               // TotalValRemain = Round(TotalPriceAfterDiscount - TotalValPaid)
@@ -353,6 +354,76 @@ public class OrderPo : IOrgOwned
     public DateTime? ApprovedDTimeUtc { get; set; }           // ApprovedDTimeUTC — Thời điểm duyệt UTC
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+
+    public List<OrderPoDtl> Items { get; set; } = [];
+}
+
+/// <summary>
+/// Chi tiết dòng hàng đơn đặt hàng đại lý (Ord_Ord_OrderPODtl) — hỗ trợ đơn nhiều dòng SKU,
+/// tự động lấy giá theo quy cách (Mst_SpecPrice) và tính VAT + thành tiền từng dòng.
+/// </summary>
+public class OrderPoDtl : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public int OrderPoId { get; set; }                        // Khóa ngoại tới OrderPos.Id
+    public string OrderPoNo { get; set; } = "";               // Số đơn hàng PO
+    public int LineNo { get; set; } = 1;                      // Thứ tự dòng (1..N)
+    public string ProductCode { get; set; } = "";             // Mã SKU hàng hóa
+    public string ProductName { get; set; } = "";             // Tên hàng hóa
+    public string UnitCode { get; set; } = "cái";             // Đơn vị tính (cái, can 4L, hộp...)
+    public decimal Qty { get; set; } = 1;                     // Số lượng đặt
+    public decimal UnitPrice { get; set; }                    // Đơn giá áp dụng
+    public decimal DiscountAmount { get; set; }               // Tiền chiết khấu dòng
+    public decimal VatRate { get; set; } = 10;                // Thuế suất VAT (%)
+    public decimal VatAmount { get; set; }                    // Tiền thuế VAT dòng
+    public decimal LineSubtotal { get; set; }                 // Thành tiền hàng chưa VAT = Qty * UnitPrice - DiscountAmount
+    public decimal LineTotal { get; set; }                    // Tổng thành tiền dòng gồm VAT = LineSubtotal + VatAmount
+    public string? Remark { get; set; }                       // Ghi chú dòng hàng
+
+    public OrderPo OrderPo { get; set; } = null!;
+}
+
+/// <summary>
+/// Bảng giá theo phiên bản / quy cách sản phẩm — port 1:1 từ Mst_SpecPrice (ProductCenter.Common.Models/Mst_SpecPrice.cs).
+/// Hỗ trợ thiết lập giá mua/giá bán theo ĐVT quy đổi, khu vực thị trường, nhóm khách hàng và hiệu lực thời gian.
+/// </summary>
+public class SpecPrice : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string SpecCode { get; set; } = "";                // SpecCode — Mã hàng hóa / quy cách (ProductCode)
+    public string? SpecName { get; set; }                     // SpecName — Tên hàng hóa hiển thị
+    public string UnitCode { get; set; } = "cái";             // UnitCode — Đơn vị tính áp dụng giá
+    public string? AreaCode { get; set; } = "ALL";            // AreaCode — Mã khu vực áp dụng (ALL = toàn quốc)
+    public string? CustomerGrpCode { get; set; } = "ALL";     // CustomerGrpCode — Nhóm khách hàng áp dụng (ALL = tất cả)
+    public decimal BuyPrice { get; set; }                     // BuyPrice — Giá nhập / giá vốn quy cách
+    public decimal SellPrice { get; set; }                    // SellPrice — Giá bán quy cách
+    public string CurrencyCode { get; set; } = "VND";         // CurrencyCode — Loại tiền tệ (VND/USD)
+    public decimal DiscountVnd { get; set; }                  // DiscountVND — Mức chiết khấu mặc định (VNĐ)
+    public string? VatRateCode { get; set; } = "VAT10";       // VATRateCode — Mã thuế suất VAT (VAT10, VAT8, VAT5, VAT0, KCT)
+    public string? EffectDTimeStart { get; set; }             // EffectDTimeStart — Ngày bắt đầu hiệu lực (yyyy-MM-dd)
+    public string? EffectDTimeEnd { get; set; }               // EffectDTimeEnd — Ngày kết thúc hiệu lực (yyyy-MM-dd)
+    public string? Remark { get; set; }                       // Remark — Ghi chú chính sách giá
+    public string FlagActive { get; set; } = "1";             // FlagActive — Trạng thái hiệu lực ('1'/'0')
+    public DateTime LogLUDTimeUtc { get; set; } = DateTime.UtcNow; // LogLUDTimeUTC — Thời điểm cập nhật UTC
+    public string? LogLUBy { get; set; }                      // LogLUBy — Người cập nhật
+}
+
+/// <summary>
+/// Định nghĩa nhãn hiển thị trường mở rộng sản phẩm — port 1:1 từ Product_CustomField (Product_CustomField.cs).
+/// Ánh xạ CustomField1..5 thành nhãn nghiệp vụ thực tế thay vì hiển thị tên cột thô.
+/// </summary>
+public class ProductCustomField : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string ProductCustomFieldCode { get; set; } = ""; // ProductCustomFieldCode — CustomField1..CustomField5
+    public string ProductCustomFieldName { get; set; } = ""; // ProductCustomFieldName — Tên nhãn hiển thị
+    public string DbPhysicalType { get; set; } = "NVARCHAR(250)"; // DBPhysicalType — Kiểu dữ liệu vật lý
+    public string FlagActive { get; set; } = "1";             // FlagActive — Trạng thái sử dụng ('1'/'0')
+    public DateTime LogLUDTimeUtc { get; set; } = DateTime.UtcNow;
+    public string? LogLUBy { get; set; }
 }
 
 /// <summary>

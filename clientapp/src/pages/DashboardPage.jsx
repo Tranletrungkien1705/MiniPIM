@@ -90,7 +90,7 @@ export default function DashboardPage() {
     ]
   }, [products, dash])
 
-  if (!dash && !err) return <p className="muted">Đang tải dữ liệu tổng quan ProductCenter PIM Pro…</p>
+  if (!dash && !err) return <p className="muted">Đang tải dữ liệu tổng quan hệ thống PIM…</p>
 
   const activePct = (dash?.products || products.length) > 0
     ? Math.round(((dash?.active ?? 0) / (dash?.products ?? products.length)) * 100)
@@ -100,11 +100,11 @@ export default function DashboardPage() {
     <>
       <div className="toolbar">
         <div>
-          <h1 style={{ margin: 0 }}>Bảng điều hành Master Data (ProductCenter PIM Pro)</h1>
-          <div className="muted">port 1:1 2019.4.ProductCenter · Quản trị tập trung SKU, L2PRD, BOM, Khách hàng &amp; OrderPO</div>
+          <h1 style={{ margin: 0 }}>Bảng điều hành Quản trị Danh mục (PIM)</h1>
+          <div className="muted">Quản trị tập trung SKU, đơn vị quy đổi, định mức BOM, bảng giá, khách hàng &amp; đơn đặt hàng đại lý</div>
         </div>
         <div className="sp" />
-        {cache && <span className="pill">Cache: {cache}</span>}
+        {cache && <span className="pill">Bộ nhớ đệm: {cache}</span>}
         <button className="btn ghost sm" onClick={load}><Icon name="refresh" size={14} /> Làm mới</button>
         <button className="btn sm" onClick={() => nav('/products')}><Icon name="plus" size={14} /> Quản lý hàng hóa</button>
       </div>
@@ -114,13 +114,13 @@ export default function DashboardPage() {
       <div className="kpi-grid">
         <div className="kpi">
           <div className="kpi-top">
-            <span className="kpi-label">Tổng hàng hóa (Mst_Product)</span>
+            <span className="kpi-label">Tổng hàng hóa (SKU)</span>
             <span className="kpi-icon"><Icon name="package" /></span>
           </div>
           <div className="kpi-val">{dash?.products ?? products.length}</div>
           <div className="kpi-sub">
             <span>Đang kinh doanh: <b>{dash?.active ?? 0}</b></span>
-            <span className="delta-up">{activePct}% Active</span>
+            <span className="delta-up">{activePct}% Hoạt động</span>
           </div>
         </div>
 
@@ -132,7 +132,7 @@ export default function DashboardPage() {
           <div className="kpi-val">{dash?.groups ?? 0}</div>
           <div className="kpi-sub">
             <span>Sản phẩm có BOM: <b>{dash?.withBom ?? 0}</b></span>
-            <span className="pill">100% 1:1</span>
+            <span className="pill">Chuẩn hóa</span>
           </div>
         </div>
 
@@ -162,7 +162,7 @@ export default function DashboardPage() {
 
         <div className="kpi">
           <div className="kpi-top">
-            <span className="kpi-label">Kho Media CKFinder</span>
+            <span className="kpi-label">Kho Media &amp; Tài liệu</span>
             <span className="kpi-icon"><Icon name="image" /></span>
           </div>
           <div className="kpi-val">{mediaCount}</div>
@@ -178,7 +178,7 @@ export default function DashboardPage() {
           <div className="card-header">
             <div>
               <h2 className="card-title">Phân bổ sản phẩm theo Nhóm hàng</h2>
-              <div className="muted">Số lượng SKU chuẩn hóa theo ProductGroup</div>
+              <div className="muted">Số lượng SKU chuẩn hóa theo từng nhóm sản phẩm</div>
             </div>
             <button className="btn xs ghost" onClick={() => nav('/groups')}>Quản lý nhóm</button>
           </div>
@@ -193,7 +193,7 @@ export default function DashboardPage() {
           <div className="card-header">
             <div>
               <h2 className="card-title">Cơ cấu phân cấp &amp; loại hàng</h2>
-              <div className="muted">ROOTPRD · BASEPRD · L2PRD · COMBO · BOM</div>
+              <div className="muted">Sản phẩm gốc · Biến thể · ĐVT quy đổi · Combo · BOM</div>
             </div>
             <button className="btn xs ghost" onClick={() => nav('/hierarchy')}>Xem cây</button>
           </div>
@@ -204,7 +204,7 @@ export default function DashboardPage() {
       <div className="card" style={{ marginTop: 18 }}>
         <div className="card-header">
           <div>
-            <h2 className="card-title">Đơn đặt hàng đại lý gần đây (Ord_Ord_OrderPO)</h2>
+            <h2 className="card-title">Đơn đặt hàng đại lý gần đây</h2>
             <div className="muted">Tổng sau CK: <b>{fmtMoney(orders.totals?.ttotalPriceAfterDiscount)}</b> · Đã thu: <b>{fmtMoney(orders.totals?.ttotalValPaid)}</b> · Còn phải thu: <b>{fmtMoney(orders.totals?.ttotalValRemain)}</b></div>
           </div>
           <button className="btn ghost sm" onClick={() => nav('/orders')}>Quản lý tất cả đơn PO</button>
@@ -224,7 +224,7 @@ export default function DashboardPage() {
             </thead>
             <tbody>
               {(orders.items || []).slice(0, 6).map(o => (
-                <tr key={o.id}>
+                <tr key={o.id} className="tr-click" onClick={() => nav('/orders')}>
                   <td className="mono"><b>{o.orderPoNo}</b></td>
                   <td>{o.dealerSubName || o.dealerCode || '—'}</td>
                   <td>{o.areaName || o.areaCode || '—'}</td>
@@ -245,8 +245,8 @@ export default function DashboardPage() {
       <div className="card">
         <div className="card-header">
           <div>
-            <h2 className="card-title">Kiểm tra Public Catalog API (cấp cho MiniDMS / MiniWMS / MiniStamp)</h2>
-            <div className="muted">Thử truy vấn nhanh chi tiết SKU chuẩn JSON</div>
+            <h2 className="card-title">Tra cứu nhanh Catalog Sản phẩm</h2>
+            <div className="muted">Kiểm tra thông tin SKU, thuộc tính và thành phần BOM theo mã hàng</div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <input
@@ -255,7 +255,7 @@ export default function DashboardPage() {
               onChange={e => setCatalogCode(e.target.value)}
               placeholder="Nhập mã SP (VD: PT-LOC-DAU)"
             />
-            <button className="btn sm" onClick={() => inspectCatalog(catalogCode)}>Kiểm tra /api/products/{catalogCode}</button>
+            <button className="btn sm" onClick={() => inspectCatalog(catalogCode)}>Tra cứu mã SKU</button>
           </div>
         </div>
         {catalogData ? (

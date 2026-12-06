@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { api, parseJsonSafe } from '../api'
-import { Field, Flash, Modal, Pagination, PopupPickerModal, StatusBadge } from '../components/UiKit'
+import { DetailDrawer, Field, Flash, Modal, Pagination, PopupPickerModal, StatusBadge } from '../components/UiKit'
 import MediaPickerModal from '../components/MediaPickerModal'
 
 const EMPTY_CUSTOMER = () => ({
@@ -78,8 +78,9 @@ export default function CustomersPage() {
   const [page, setPage] = useState(1)
   const pageSize = 10
 
-  // Modal
+  // Modal & Detail Drawer
   const [editingId, setEditingId] = useState(null)
+  const [detailCust, setDetailCust] = useState(null)
 
   const load = async () => {
     setLoading(true)
@@ -122,8 +123,8 @@ export default function CustomersPage() {
     <>
       <div className="toolbar">
         <div>
-          <h1 style={{ margin: 0 }}>Danh mục Khách hàng & Đối tác (Mst_Customer)</h1>
-          <div className="muted" style={{ fontSize: 12 }}>port 1:1 BindDataMst_Customer.cshtml / MainInformation.cshtml / AdditionalInformation.cshtml</div>
+          <h1 style={{ margin: 0 }}>Danh mục Khách hàng &amp; Đối tác</h1>
+          <div className="muted" style={{ fontSize: 12 }}>Quản lý hồ sơ khách hàng, đại lý, nhà cung cấp, địa bàn và thông tin xuất hóa đơn</div>
         </div>
         <div className="sp" />
         <button className="btn danger sm" disabled={selectedIds.length === 0} onClick={deleteSelected}>Xóa đã chọn ({selectedIds.length})</button>
@@ -189,10 +190,10 @@ export default function CustomersPage() {
             <tbody>
               {loading && <tr><td colSpan={10} className="muted center" style={{ padding: 20 }}>Đang tải…</td></tr>}
               {!loading && paged.map(c => (
-                <tr key={c.id}>
-                  <td><input type="checkbox" checked={selectedIds.includes(c.id)} onChange={() => setSelectedIds(prev => prev.includes(c.id) ? prev.filter(x => x !== c.id) : [...prev, c.id])} /></td>
+                <tr key={c.id} className="tr-click" onClick={() => setDetailCust(c)}>
+                  <td onClick={e => e.stopPropagation()}><input type="checkbox" checked={selectedIds.includes(c.id)} onChange={() => setSelectedIds(prev => prev.includes(c.id) ? prev.filter(x => x !== c.id) : [...prev, c.id])} /></td>
                   <td className="mono">
-                    <a href="#cust" onClick={e => { e.preventDefault(); setEditingId(c.id) }} style={{ fontWeight: 700 }}>{c.customerCode}</a>
+                    <span style={{ fontWeight: 700, color: 'var(--brand)' }}>{c.customerCode}</span>
                   </td>
                   <td>
                     <div style={{ fontWeight: 600 }}>{c.customerName}</div>
@@ -217,7 +218,7 @@ export default function CustomersPage() {
                     </div>
                   </td>
                   <td><StatusBadge active={c.flagActive === '1'} /></td>
-                  <td className="right">
+                  <td className="right" onClick={e => e.stopPropagation()}>
                     <button className="btn ghost sm" onClick={() => setEditingId(c.id)}>Sửa</button>
                   </td>
                 </tr>
@@ -228,6 +229,56 @@ export default function CustomersPage() {
         </div>
         <Pagination total={rows.length} page={page} pageSize={pageSize} onPageChange={setPage} />
       </div>
+
+      <DetailDrawer
+        open={!!detailCust}
+        wide
+        title={detailCust ? `${detailCust.customerCode} — ${detailCust.customerName}` : ''}
+        subtitle={detailCust ? `${detailCust.customerTypeName || detailCust.customerType}${detailCust.taxCode ? ` · MST: ${detailCust.taxCode}` : ''}` : ''}
+        badges={detailCust && (
+          <>
+            <StatusBadge active={detailCust.flagActive === '1'} />
+            {roleBadges(detailCust).map(rb => <span key={rb} className="badge soft">{rb}</span>)}
+          </>
+        )}
+        onClose={() => setDetailCust(null)}
+        footer={detailCust && (
+          <>
+            <button className="btn gray" onClick={() => setDetailCust(null)}>Đóng</button>
+            <button className="btn" onClick={() => { const id = detailCust.id; setDetailCust(null); setEditingId(id) }}>Chỉnh sửa hồ sơ</button>
+          </>
+        )}
+      >
+        {detailCust && (
+          <>
+            <div className="dl">
+              <div className="dl-item"><span className="k">Mã khách hàng</span><span className="v mono">{detailCust.customerCode}</span></div>
+              <div className="dl-item"><span className="k">Nhóm khách hàng</span><span className="v">{detailCust.customerGrpName || detailCust.customerGrpCode || '—'}</span></div>
+              <div className="dl-item"><span className="k">Nguồn khách hàng</span><span className="v">{detailCust.customerSourceName || detailCust.customerSourceCode || '—'}</span></div>
+              <div className="dl-item"><span className="k">Khu vực / Địa bàn</span><span className="v">{detailCust.areaName || detailCust.areaCode || '—'}</span></div>
+              <div className="dl-item"><span className="k">Điện thoại di động</span><span className="v mono">{detailCust.customerMobilePhone || detailCust.customerPhoneNo || '—'}</span></div>
+              <div className="dl-item"><span className="k">Email</span><span className="v">{detailCust.customerEmail || detailCust.contactEmail || '—'}</span></div>
+              <div className="dl-item"><span className="k">Người đại diện</span><span className="v">{detailCust.representName ? `${detailCust.representName} (${detailCust.representPosition || ''})` : '—'}</span></div>
+              <div className="dl-item"><span className="k">Người liên hệ</span><span className="v">{detailCust.contactName ? `${detailCust.contactName} · ${detailCust.contactPhone || ''}` : '—'}</span></div>
+            </div>
+
+            <div className="section-h">Địa chỉ &amp; Giấy tờ pháp lý</div>
+            <div className="dl">
+              <div className="dl-item"><span className="k">Địa chỉ đầy đủ</span><span className="v">{[detailCust.customerAddress, detailCust.wardName, detailCust.districtName, detailCust.provinceName].filter(Boolean).join(', ') || '—'}</span></div>
+              <div className="dl-item"><span className="k">Giấy tờ pháp lý</span><span className="v">{detailCust.govIdTypeName || detailCust.govIdType || '—'} {detailCust.govIdCardNo ? `· ${detailCust.govIdCardNo}` : ''}</span></div>
+              <div className="dl-item"><span className="k">Ngân hàng / Tài khoản</span><span className="v">{detailCust.bankName || detailCust.bankCode || '—'} {detailCust.bankAccountNo ? `· ${detailCust.bankAccountNo}` : ''}</span></div>
+              <div className="dl-item"><span className="k">Xuất hóa đơn</span><span className="v">{detailCust.invoiceOrgName || '—'} {detailCust.mst ? `(MST: ${detailCust.mst})` : ''}</span></div>
+            </div>
+
+            {detailCust.remark && (
+              <>
+                <div className="section-h">Ghi chú</div>
+                <p className="muted" style={{ margin: 0 }}>{detailCust.remark}</p>
+              </>
+            )}
+          </>
+        )}
+      </DetailDrawer>
 
       {editingId !== null && (
         <CustomerEditorModal
@@ -391,9 +442,9 @@ function CustomerEditorModal({ id, onClose, onSaved }) {
                   </div>
                 </Field>
                 <Field label="Tài khoản phụ trách (Owner)"><input value={c.userCodeOwner || ''} onChange={e => up('userCodeOwner', e.target.value)} /></Field>
-                <Field label="Ảnh đại diện KH (CKFinder Popup)">
+                <Field label="Ảnh đại diện khách hàng">
                   <div className="input-group">
-                    <input value={c.customerAvatarPath || ''} onChange={e => up('customerAvatarPath', e.target.value)} placeholder="/api/v1/media/content/..." />
+                    <input value={c.customerAvatarPath || ''} onChange={e => up('customerAvatarPath', e.target.value)} placeholder="URL ảnh đại diện khách hàng…" />
                     <button type="button" className="btn ghost sm" onClick={() => setPicker('media_avatar')}>Media…</button>
                   </div>
                 </Field>
@@ -530,7 +581,7 @@ function CustomerEditorModal({ id, onClose, onSaved }) {
 
       {picker === 'area' && (
         <PopupPickerModal
-          title="Chọn Khu vực / Địa bàn (Mst_Area)"
+          title="Chọn Khu vực / Địa bàn"
           rows={areas}
           rowKey={r => r.areaCode}
           columns={[
@@ -621,7 +672,7 @@ function CustomerEditorModal({ id, onClose, onSaved }) {
 
       {picker === 'gov' && (
         <PopupPickerModal
-          title="Chọn Loại giấy tờ (Mst_GovIDType)"
+          title="Chọn Loại giấy tờ"
           rows={govTypes}
           rowKey={r => r.govIdType}
           columns={[{ label: 'Mã', key: 'govIdType', mono: true }, { label: 'Tên loại giấy tờ', key: 'govIdTypeName' }]}
@@ -633,7 +684,7 @@ function CustomerEditorModal({ id, onClose, onSaved }) {
       <MediaPickerModal
         open={picker === 'media_avatar'}
         resourceType="Images"
-        title="Chọn ảnh đại diện Khách hàng (CKFinder Popup)"
+        title="Chọn ảnh đại diện Khách hàng"
         onPick={a => {
           setC(prev => ({ ...prev, customerAvatarName: a.fileName, customerAvatarPath: a.urlPath, flagCustomerAvatarPath: '1' }))
           setPicker(null)

@@ -139,12 +139,12 @@ export default function MediaManagerPage() {
     <>
       <div className="toolbar">
         <div>
-          <h1 style={{ margin: 0 }}>Kho Tài nguyên Media &amp; CKFinder</h1>
-          <div className="muted">port 1:1 standalone.aspx / connector.aspx / popup.aspx / popups.aspx — MediaAssets</div>
+          <h1 style={{ margin: 0 }}>Kho Tài nguyên Media &amp; Hình ảnh</h1>
+          <div className="muted">Quản lý thư mục, tải tệp lên và chọn ảnh đại diện hoặc tài liệu kỹ thuật sản phẩm</div>
         </div>
         <div className="sp" />
-        <button className="btn ghost sm" onClick={() => setPickerMode('single')}>Thử Popup (Đơn)</button>
-        <button className="btn ghost sm" onClick={() => setPickerMode('multi')}>Thử Popups (Đa tệp)</button>
+        <button className="btn ghost sm" onClick={() => setPickerMode('single')}>Chọn 1 tệp</button>
+        <button className="btn ghost sm" onClick={() => setPickerMode('multi')}>Chọn nhiều tệp</button>
         <label className="btn sm" style={{ margin: 0, cursor: 'pointer' }}>
           <Icon name="plus" size={14} /> Tải tệp lên
           <input type="file" style={{ display: 'none' }} onChange={handleFileUpload} />
@@ -154,9 +154,9 @@ export default function MediaManagerPage() {
       <Flash msg={msg} onClose={() => setMsg(null)} />
 
       <div className="tabs">
-        <button className={`tab-btn ${tab === 'standalone' ? 'active' : ''}`} onClick={() => setTab('standalone')}>1. Trình quản lý tệp (standalone.aspx)</button>
-        <button className={`tab-btn ${tab === 'popups' ? 'active' : ''}`} onClick={() => setTab('popups')}>2. Bộ chọn Popup &amp; Popups (popup.aspx / popups.aspx)</button>
-        <button className={`tab-btn ${tab === 'connector' ? 'active' : ''}`} onClick={() => { setTab('connector'); runConnector(connCmd) }}>3. CKFinder Connector API (connector.aspx)</button>
+        <button className={`tab-btn ${tab === 'standalone' ? 'active' : ''}`} onClick={() => setTab('standalone')}>1. Trình quản lý tệp</button>
+        <button className={`tab-btn ${tab === 'popups' ? 'active' : ''}`} onClick={() => setTab('popups')}>2. Bộ chọn đính kèm</button>
+        <button className={`tab-btn ${tab === 'connector' ? 'active' : ''}`} onClick={() => { setTab('connector'); runConnector(connCmd) }}>3. Kiểm tra Kết nối Kho tệp</button>
       </div>
 
       {tab === 'standalone' && (
@@ -255,9 +255,9 @@ export default function MediaManagerPage() {
       {tab === 'popups' && (
         <div className="split-2">
           <div className="card">
-            <h2 style={{ marginTop: 0 }}>Chế độ Popup Chọn Đơn (popup.aspx)</h2>
-            <p className="muted">Dùng khi chọn 1 ảnh đại diện cho Hàng hóa (Mst_Product) hoặc Ảnh đại diện Khách hàng (Mst_Customer).</p>
-            <button className="btn" onClick={() => setPickerMode('single')}>Mở CKFinder Popup (Chọn 1 ảnh)</button>
+            <h2 style={{ marginTop: 0 }}>Bộ chọn ảnh đại diện (1 tệp)</h2>
+            <p className="muted">Dùng khi chọn 1 ảnh đại diện cho Hàng hóa hoặc Ảnh đại diện Khách hàng.</p>
+            <button className="btn" onClick={() => setPickerMode('single')}>Mở bộ chọn (1 ảnh)</button>
             {pickedSingle && (
               <div style={{ marginTop: 14, padding: 12, borderRadius: 10, background: 'var(--brand-soft)', border: '1px solid var(--brand-border)' }}>
                 <div><b>Tệp đã chọn:</b> <span className="mono">{pickedSingle.fileName}</span></div>
@@ -267,9 +267,9 @@ export default function MediaManagerPage() {
           </div>
 
           <div className="card">
-            <h2 style={{ marginTop: 0 }}>Chế độ Popups Chọn Đa Tệp (popups.aspx)</h2>
-            <p className="muted">Dùng khi đính kèm nhiều ảnh sản phẩm (tối đa 5 ảnh ProductImagePathList) hoặc nhiều tài liệu kỹ thuật (ProductFilePathList).</p>
-            <button className="btn" onClick={() => setPickerMode('multi')}>Mở CKFinder Popups (Chọn nhiều tệp)</button>
+            <h2 style={{ marginTop: 0 }}>Bộ chọn đính kèm (Nhiều tệp)</h2>
+            <p className="muted">Dùng khi đính kèm nhiều ảnh sản phẩm (tối đa 5 ảnh) hoặc nhiều tài liệu kỹ thuật.</p>
+            <button className="btn" onClick={() => setPickerMode('multi')}>Mở bộ chọn (nhiều tệp)</button>
             {pickedMulti.length > 0 && (
               <ul style={{ marginTop: 12, paddingLeft: 18 }}>
                 {pickedMulti.map(x => (
@@ -284,7 +284,7 @@ export default function MediaManagerPage() {
       {tab === 'connector' && (
         <div className="card">
           <div className="toolbar">
-            <h2 style={{ margin: 0 }}>CKFinder Connector Diagnostics (connector.aspx)</h2>
+            <h2 style={{ margin: 0 }}>Kiểm tra Dịch vụ Kết nối Kho Media</h2>
             <div className="sp" />
             {['Init', 'GetFolders', 'GetFiles'].map(c => (
               <button key={c} className={`btn sm ${connCmd === c ? '' : 'ghost'}`} onClick={() => { setConnCmd(c); runConnector(c) }}>

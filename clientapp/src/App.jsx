@@ -16,6 +16,7 @@ import CustomersPage from './pages/CustomersPage'
 import OrderPosPage from './pages/OrderPosPage'
 import MasterDataPage from './pages/MasterDataPage'
 import MediaManagerPage from './pages/MediaManagerPage'
+import SpecPricesPage from './pages/SpecPricesPage'
 import SystemPortalPage from './pages/SystemPortalPage'
 
 const MODULES = [
@@ -37,9 +38,9 @@ const MODULES = [
         to: '/portal?tab=about',
         path: '/portal',
         tabs: ['about'],
-        label: 'Kiến trúc & Ma trận 1:1',
+        label: 'Thông tin Hệ thống',
         icon: 'info',
-        keywords: 'about gioi thieu kien truc ma tran 1:1'
+        keywords: 'about gioi thieu kien truc thong tin'
       }
     ]
   },
@@ -55,16 +56,16 @@ const MODULES = [
         label: 'Danh mục Hàng hóa (SKU)',
         icon: 'package',
         end: true,
-        keywords: 'san pham hang hoa sku gia mst_product'
+        keywords: 'san pham hang hoa sku gia'
       },
       {
         to: '/hierarchy?tab=tree',
         path: '/hierarchy',
         tabs: ['tree'],
         defaultForPath: true,
-        label: 'Cây phân cấp & L2PRD',
+        label: 'Cây phân cấp & ĐVT quy đổi',
         icon: 'layers',
-        keywords: 'bom dinh muc l2prd loaddata cay phan cap don vi tinh'
+        keywords: 'bom dinh muc l2prd cay phan cap don vi tinh'
       },
       {
         to: '/hierarchy?tab=bom',
@@ -72,7 +73,7 @@ const MODULES = [
         tabs: ['bom'],
         label: 'Định mức BOM & Thành phần',
         icon: 'wrench',
-        keywords: 'bom dinh muc thanh phan getbom searchproduct'
+        keywords: 'bom dinh muc thanh phan'
       },
       {
         to: '/hierarchy?tab=other',
@@ -80,7 +81,7 @@ const MODULES = [
         tabs: ['other'],
         label: 'Thông số Kỹ thuật SP',
         icon: 'file',
-        keywords: 'ky thuat thong tin khac productotherinformation'
+        keywords: 'ky thuat thong tin khac'
       }
     ]
   },
@@ -97,13 +98,13 @@ const MODULES = [
         defaultForPath: true,
         label: 'Nhóm sản phẩm',
         icon: 'folder',
-        keywords: 'nhom hang productgroup phan loai'
+        keywords: 'nhom hang phan loai'
       },
       {
         to: '/groups?tab=import_groups',
         path: '/groups',
         tabs: ['import_groups', 'import_products'],
-        label: 'Bulk Import Nhóm & SP',
+        label: 'Nhập dữ liệu hàng loạt',
         icon: 'warehouse',
         keywords: 'import hang loat nhom san pham'
       },
@@ -114,7 +115,7 @@ const MODULES = [
         defaultForPath: true,
         label: 'Địa bàn & Địa giới (Geo)',
         icon: 'globe',
-        keywords: 'khu vuc tinh quan phuong dia ban mst_area'
+        keywords: 'khu vuc tinh quan phuong dia ban'
       },
       {
         to: '/master-data?tab=cgroups',
@@ -122,15 +123,15 @@ const MODULES = [
         tabs: ['cgroups', 'csources', 'dfields', 'gov'],
         label: 'Phân loại & Trường động KH',
         icon: 'settings',
-        keywords: 'nhom kh nguon kh truong dong giay to gov'
+        keywords: 'nhom kh nguon kh truong dong giay to'
       },
       {
         to: '/media',
         path: '/media',
-        label: 'Kho Media & CKFinder',
+        label: 'Kho Media & Tài nguyên',
         icon: 'image',
         end: true,
-        keywords: 'ckfinder connector standalone popup popups upload anh file'
+        keywords: 'media upload anh tai lieu'
       }
     ]
   },
@@ -143,10 +144,18 @@ const MODULES = [
       {
         to: '/orders',
         path: '/orders',
-        label: 'Đơn đặt hàng (OrderPO)',
+        label: 'Đơn đặt hàng Đại lý (PO)',
         icon: 'order',
         end: true,
         keywords: 'don hang po duyet gia chiet khau cong no'
+      },
+      {
+        to: '/spec-prices',
+        path: '/spec-prices',
+        label: 'Bảng giá quy cách',
+        icon: 'finance',
+        end: true,
+        keywords: 'bang gia quy cach chiet khau dai ly'
       },
       {
         to: '/customers',
@@ -154,15 +163,15 @@ const MODULES = [
         label: 'Khách hàng & Đối tác',
         icon: 'users',
         end: true,
-        keywords: 'khach hang dai ly ncc mst_customer'
+        keywords: 'khach hang dai ly ncc'
       },
       {
         to: '/groups?tab=catalog_org',
         path: '/groups',
         tabs: ['catalog_org'],
-        label: 'Public Catalog & Tenant',
+        label: 'Danh mục Công khai & Tổ chức',
         icon: 'globe',
-        keywords: 'public catalog api multi tenant org x-api-key'
+        keywords: 'public catalog multi tenant org'
       }
     ]
   },
@@ -177,9 +186,9 @@ const MODULES = [
         path: '/portal',
         tabs: ['biz'],
         defaultForPath: true,
-        label: 'Biz Web API Explorer',
+        label: 'Cổng Kết nối & Tích hợp',
         icon: 'code',
-        keywords: 'biz web api explorer swagger'
+        keywords: 'ket noi tich hop dong bo'
       },
       {
         to: '/portal?tab=contact',
@@ -280,7 +289,7 @@ function Layout({ orgTick }) {
           <div className="ecore-brand-mark">P</div>
           <div>
             <div className="ecore-brand-name">MiniPIM</div>
-            <div className="ecore-brand-sub">ProductCenter PIM Pro</div>
+            <div className="ecore-brand-sub">Quản trị Danh mục Sản phẩm</div>
           </div>
         </Link>
 
@@ -369,7 +378,7 @@ function Layout({ orgTick }) {
               <div style={{ fontWeight: 600, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {orgName}
               </div>
-              <div style={{ fontSize: 11 }}>100% 1:1 ProductCenter</div>
+              <div style={{ fontSize: 11 }}>Quản trị Master Data</div>
             </div>
             <span className="badge primary" style={{ fontSize: 10 }}>PIM</span>
           </div>
@@ -386,14 +395,6 @@ function Layout({ orgTick }) {
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <span className="pill">Tổ chức: {orgName}</span>
-              <a
-                href="/Mst_Product/BindDataMst_Product"
-                className="btn ghost xs"
-                target="_blank"
-                rel="noreferrer"
-              >
-                MVC Legacy
-              </a>
             </div>
           </div>
 
@@ -427,6 +428,7 @@ export default function App() {
         <Route path="groups" element={<GroupsImportPage onOrgChanged={() => setOrgTick(t => t + 1)} />} />
         <Route path="customers" element={<CustomersPage />} />
         <Route path="orders" element={<OrderPosPage />} />
+        <Route path="spec-prices" element={<SpecPricesPage />} />
         <Route path="master-data" element={<MasterDataPage />} />
         <Route path="media" element={<MediaManagerPage />} />
         <Route path="portal" element={<SystemPortalPage />} />

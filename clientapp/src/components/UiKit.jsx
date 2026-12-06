@@ -37,6 +37,35 @@ export function Modal({ title, onClose, wide, xl, top, children, footer }) {
   )
 }
 
+export function DetailDrawer({ open, title, subtitle, badges, wide, onClose, footer, children }) {
+  React.useEffect(() => {
+    if (!open) return
+    const onKey = (e) => { if (e.key === 'Escape') onClose?.() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, onClose])
+
+  if (!open) return null
+  return (
+    <div className="drawer-bg" onClick={onClose} role="dialog" aria-modal="true" aria-label={title || 'Chi tiết'}>
+      <div className={`drawer${wide ? ' wide' : ''}`} onClick={e => e.stopPropagation()}>
+        <div className="drawer-head">
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <h2 className="drawer-title">{title}</h2>
+              {badges}
+            </div>
+            {subtitle && <div className="drawer-sub">{subtitle}</div>}
+          </div>
+          <button type="button" className="btn gray sm" onClick={onClose} aria-label="Đóng ngăn chi tiết">Đóng</button>
+        </div>
+        <div className="drawer-body">{children}</div>
+        {footer && <div className="drawer-foot">{footer}</div>}
+      </div>
+    </div>
+  )
+}
+
 export function Pagination({ total, page, pageSize = 10, onPageChange }) {
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
   const cur = Math.min(Math.max(1, page), totalPages)

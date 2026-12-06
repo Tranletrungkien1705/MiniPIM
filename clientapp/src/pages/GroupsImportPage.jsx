@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api, fmtMoney, getApiKey, getOrgName, setApiKey } from '../api'
-import { Field, Flash, Modal, PopupPickerModal } from '../components/UiKit'
+import { DetailDrawer, Field, Flash, Modal, PopupPickerModal } from '../components/UiKit'
 
 const GROUP_TABS = ['groups', 'import_groups', 'import_products', 'catalog_org']
 
@@ -27,6 +27,8 @@ export default function GroupsImportPage({ onOrgChanged }) {
   const [gCode, setGCode] = useState('')
   const [gName, setGName] = useState('')
   const [editG, setEditG] = useState(null)
+  const [detailG, setDetailG] = useState(null)
+  const [detailPub, setDetailPub] = useState(null)
 
   // Bulk Import Groups
   const [grpRows, setGrpRows] = useState([
@@ -144,8 +146,8 @@ export default function GroupsImportPage({ onOrgChanged }) {
     <>
       <div className="toolbar">
         <div>
-          <h1 style={{ margin: 0 }}>Nhóm hàng hóa, Bulk Import & Catalog API</h1>
-          <div className="muted" style={{ fontSize: 12 }}>Quản lý ProductGroup, nhập hàng loạt qua API /api/import/* & Multi-tenant Org</div>
+          <h1 style={{ margin: 0 }}>Nhóm hàng hóa, Nhập liệu &amp; Danh mục Công khai</h1>
+          <div className="muted" style={{ fontSize: 12 }}>Quản lý nhóm sản phẩm, nhập dữ liệu hàng loạt, tổ chức và danh mục công khai</div>
         </div>
       </div>
 
@@ -153,9 +155,9 @@ export default function GroupsImportPage({ onOrgChanged }) {
 
       <div className="tabs">
         <button className={`tab-btn ${tab === 'groups' ? 'active' : ''}`} onClick={() => setTab('groups')}>1. Nhóm sản phẩm ({groups.length})</button>
-        <button className={`tab-btn ${tab === 'import_groups' ? 'active' : ''}`} onClick={() => setTab('import_groups')}>2. Import Nhóm hàng loạt</button>
-        <button className={`tab-btn ${tab === 'import_products' ? 'active' : ''}`} onClick={() => setTab('import_products')}>3. Import Sản phẩm hàng loạt</button>
-        <button className={`tab-btn ${tab === 'catalog_org' ? 'active' : ''}`} onClick={() => setTab('catalog_org')}>4. Public Catalog & Multi-Tenant</button>
+        <button className={`tab-btn ${tab === 'import_groups' ? 'active' : ''}`} onClick={() => setTab('import_groups')}>2. Nhập Nhóm hàng loạt</button>
+        <button className={`tab-btn ${tab === 'import_products' ? 'active' : ''}`} onClick={() => setTab('import_products')}>3. Nhập Sản phẩm hàng loạt</button>
+        <button className={`tab-btn ${tab === 'catalog_org' ? 'active' : ''}`} onClick={() => setTab('catalog_org')}>4. Danh mục Công khai &amp; Tổ chức</button>
       </div>
 
       {tab === 'groups' && (
@@ -175,11 +177,11 @@ export default function GroupsImportPage({ onOrgChanged }) {
               <thead><tr><th>ID</th><th>Mã nhóm</th><th>Tên nhóm sản phẩm</th><th className="right">Thao tác</th></tr></thead>
               <tbody>
                 {groups.map(g => (
-                  <tr key={g.id}>
+                  <tr key={g.id} className="tr-click" onClick={() => setDetailG(g)}>
                     <td className="mono">{g.id}</td>
                     <td className="mono" style={{ fontWeight: 700 }}>{g.code}</td>
                     <td>{g.name}</td>
-                    <td className="right">
+                    <td className="right" onClick={e => e.stopPropagation()}>
                       <button className="btn ghost sm" onClick={() => setEditG({ ...g })}>Sửa</button>{' '}
                       <button className="btn gray sm" onClick={() => removeGroup(g)}>Xóa</button>
                     </td>
@@ -196,8 +198,8 @@ export default function GroupsImportPage({ onOrgChanged }) {
         <div className="card">
           <div className="toolbar">
             <div>
-              <h2 style={{ margin: 0 }}>Import Nhóm sản phẩm (/api/import/groups)</h2>
-              <span className="muted" style={{ fontSize: 12 }}>Tự động dedupe theo mã Code.</span>
+              <h2 style={{ margin: 0 }}>Nhập Nhóm sản phẩm hàng loạt</h2>
+              <span className="muted" style={{ fontSize: 12 }}>Tự động bỏ qua mã nhóm đã tồn tại.</span>
             </div>
             <div className="sp" />
             <button className="btn ghost sm" onClick={() => setGrpRows([...grpRows, { code: '', name: '' }])}>+ Thêm dòng</button>
@@ -222,8 +224,8 @@ export default function GroupsImportPage({ onOrgChanged }) {
         <div className="card">
           <div className="toolbar">
             <div>
-              <h2 style={{ margin: 0 }}>Import Sản phẩm hàng loạt (/api/import/products)</h2>
-              <span className="muted" style={{ fontSize: 12 }}>Dedupe theo Code, tự ánh xạ GroupCode → GroupId.</span>
+              <h2 style={{ margin: 0 }}>Nhập Sản phẩm hàng loạt</h2>
+              <span className="muted" style={{ fontSize: 12 }}>Tự động kiểm tra trùng mã SKU và ánh xạ nhóm hàng hóa.</span>
             </div>
             <div className="sp" />
             <button className="btn ghost sm" onClick={() => setProdRows([...prodRows, { code: '', name: '', groupCode: '', uom: 'cái', costPrice: 0, salePrice: 0 }])}>+ Thêm dòng</button>
@@ -258,10 +260,10 @@ export default function GroupsImportPage({ onOrgChanged }) {
       {tab === 'catalog_org' && (
         <div className="split-2">
           <div className="card">
-            <h2>Tổ chức / Tenant (Multi-Tenant X-Api-Key)</h2>
-            <p className="muted">Tenant hiện tại: <b>{curOrgLabel}</b> {curApiKey && <span className="pill mono">{curApiKey}</span>}</p>
+            <h2>Tổ chức / Đơn vị vận hành</h2>
+            <p className="muted">Đơn vị hiện tại: <b>{curOrgLabel}</b> {curApiKey && <span className="pill mono">{curApiKey}</span>}</p>
             <div className="row">
-              <Field label="Đăng ký tổ chức mới (/api/orgs/register)">
+              <Field label="Đăng ký tổ chức mới">
                 <input value={orgNameInput} onChange={e => setOrgNameInput(e.target.value)} placeholder="VD: Công ty TNHH Phụ tùng ABC" />
               </Field>
               <div style={{ flex: 'none', alignSelf: 'flex-end', display: 'flex', gap: 6 }}>
@@ -273,7 +275,7 @@ export default function GroupsImportPage({ onOrgChanged }) {
 
           <div className="card">
             <div className="toolbar">
-              <h2 style={{ margin: 0 }}>Danh mục Public (/api/products)</h2>
+              <h2 style={{ margin: 0 }}>Danh mục Hàng hóa Công khai</h2>
               <div className="sp" />
               <input style={{ maxWidth: 180 }} value={pubQ} onChange={e => setPubQ(e.target.value)} placeholder="Lọc…" />
               <button className="btn sm" onClick={() => loadPublic(pubQ)}>Tải</button>
@@ -283,20 +285,61 @@ export default function GroupsImportPage({ onOrgChanged }) {
                 <thead><tr><th>Code</th><th>Tên</th><th>Nhóm</th><th className="right">Giá bán</th></tr></thead>
                 <tbody>
                   {pubRows.map(p => (
-                    <tr key={p.code}>
+                    <tr key={p.code} className="tr-click" onClick={() => setDetailPub(p)}>
                       <td className="mono">{p.code}</td>
                       <td>{p.name}</td>
                       <td>{p.group || '—'}</td>
                       <td className="right">{fmtMoney(p.salePrice)}</td>
                     </tr>
                   ))}
-                  {pubRows.length === 0 && <tr><td colSpan={4} className="muted center">Không có sản phẩm Active.</td></tr>}
+                  {pubRows.length === 0 && <tr><td colSpan={4} className="muted center">Không có sản phẩm đang kinh doanh.</td></tr>}
                 </tbody>
               </table>
             </div>
           </div>
         </div>
       )}
+
+      <DetailDrawer
+        open={!!detailG}
+        title={detailG ? `${detailG.code} — ${detailG.name}` : ''}
+        subtitle="Chi tiết nhóm sản phẩm"
+        onClose={() => setDetailG(null)}
+        footer={detailG && (
+          <>
+            <button className="btn gray" onClick={() => setDetailG(null)}>Đóng</button>
+            <button className="btn danger" onClick={() => { const cur = detailG; setDetailG(null); removeGroup(cur) }}>Xóa</button>
+            <button className="btn" onClick={() => { const cur = detailG; setDetailG(null); setEditG({ ...cur }) }}>Chỉnh sửa</button>
+          </>
+        )}
+      >
+        {detailG && (
+          <div className="dl">
+            <div className="dl-item"><span className="k">ID hệ thống</span><span className="v mono">{detailG.id}</span></div>
+            <div className="dl-item"><span className="k">Mã nhóm</span><span className="v mono">{detailG.code}</span></div>
+            <div className="dl-item"><span className="k">Tên nhóm sản phẩm</span><span className="v">{detailG.name}</span></div>
+          </div>
+        )}
+      </DetailDrawer>
+
+      <DetailDrawer
+        open={!!detailPub}
+        title={detailPub ? `${detailPub.code} — ${detailPub.name}` : ''}
+        subtitle="Thông tin sản phẩm trong danh mục công khai"
+        onClose={() => setDetailPub(null)}
+        footer={<button className="btn gray" onClick={() => setDetailPub(null)}>Đóng</button>}
+      >
+        {detailPub && (
+          <div className="dl">
+            <div className="dl-item"><span className="k">Mã SKU</span><span className="v mono">{detailPub.code}</span></div>
+            <div className="dl-item"><span className="k">Tên hàng hóa</span><span className="v">{detailPub.name}</span></div>
+            <div className="dl-item"><span className="k">Nhóm hàng</span><span className="v">{detailPub.group || '—'}</span></div>
+            <div className="dl-item"><span className="k">Đơn vị tính</span><span className="v">{detailPub.uom || '—'}</span></div>
+            <div className="dl-item"><span className="k">Barcode</span><span className="v mono">{detailPub.barcode || '—'}</span></div>
+            <div className="dl-item"><span className="k">Giá bán</span><span className="v tnum" style={{ color: 'var(--brand)' }}>{fmtMoney(detailPub.salePrice)}</span></div>
+          </div>
+        )}
+      </DetailDrawer>
 
       {editG && (
         <Modal

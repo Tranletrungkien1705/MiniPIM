@@ -154,4 +154,51 @@ public static class ProductCenterBiz
         }
         return (buy, sell);
     }
+
+    /// <summary>Quy đổi mã thuế suất VAT (VAT10, VAT8, VAT5, VAT0, KCT) sang phần trăm số.</summary>
+    public static decimal ParseVatPercent(string? vatRateCode) => (vatRateCode ?? "VAT10").Trim().ToUpperInvariant() switch
+    {
+        "VAT10" or "10" => 10m,
+        "VAT8" or "8" => 8m,
+        "VAT5" or "5" => 5m,
+        "VAT0" or "0" or "KCT" => 0m,
+        _ => 10m
+    };
+
+    /// <summary>
+    /// Tính toán chi tiết 1 dòng OrderPoDtl và tổng hợp cho toàn đơn PO nhiều dòng SKU:
+    /// LineSubtotal = Round(Qty * UnitPrice - DiscountAmount, 0)
+    /// VatAmount = Round(LineSubtotal * VatRate / 100, 0)
+    /// LineTotal = LineSubtotal + VatAmount
+    /// </summary>
+    public static void ComputeOrderPoLine(OrderPoDtl line)
+    {
+        var gross = Math.Round(line.Qty * line.UnitPrice, 0, MidpointRounding.AwayFromZero);
+        var disc = Math.Max(0m, line.DiscountAmount);
+        if (disc > gross) disc = gross;
+        line.DiscountAmount = disc;
+        line.LineSubtotal = gross - disc;
+        line.VatAmount = Math.Round(line.LineSubtotal * (line.VatRate / 100m), 0, MidpointRounding.AwayFromZero);
+        line.LineTotal = line.LineSubtotal + line.VatAmount;
+    }
+
+    /// <summary>Tổng hợp header OrderPo từ danh sách dòng OrderPoDtl và chiết khấu/thanh toán bổ sung.</summary>
+    public static (decimal totalOrdActual, decimal totalDiscountActual, decimal totalVatAmount, decimal afterDiscount, decimal remain)
+        ComputeOrderPoFromLines(IEnumerable<OrderPoDtl> lines, decimal headerExtraDiscount, decimal totalPaid)
+    {
+        decimal sumGrossPlusVat = 0m;
+        decimal sumLineDiscount = 0m;
+        decimal sumVat = 0m;
+        foreach (var l in lines)
+        {
+            ComputeOrderPoLine(l);
+            var gross = Math.Round(l.Qty * l.UnitPrice, 0, MidpointRounding.AwayFromZero);
+            sumGrossPlusVat += gross + l.VatAmount;
+            sumLineDiscount += l.DiscountAmount;
+            sumVat += l.VatAmount;
+        }
+        var totalDiscount = sumLineDiscount + Math.Max(0m, headerExtraDiscount);
+        var (afterDiscount, remain) = ComputeOrderPoAmounts(sumGrossPlusVat, totalDiscount, totalPaid);
+        return (sumGrossPlusVat, totalDiscount, sumVat, afterDiscount, remain);
+    }
 }

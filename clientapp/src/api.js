@@ -151,7 +151,35 @@ export const api = {
   govIdTypes: (params = {}) => req(`${BASE_V1}/gov-id-types${qs(params)}`),
   createGovIdType: (b) => req(`${BASE_V1}/gov-id-types`, { method: 'POST', body: b }),
   updateGovIdType: (code, b) => req(`${BASE_V1}/gov-id-types/${encodeURIComponent(code)}`, { method: 'PUT', body: b }),
-  deleteGovIdType: (code) => req(`${BASE_V1}/gov-id-types/${encodeURIComponent(code)}`, { method: 'DELETE' })
+  deleteGovIdType: (code) => req(`${BASE_V1}/gov-id-types/${encodeURIComponent(code)}`, { method: 'DELETE' }),
+
+  // Wave 5: CKFinder Media Connector & Repository (connector.aspx / standalone.aspx / popup.aspx / popups.aspx)
+  mediaConnector: (params = {}) => req(`${BASE_V1}/media/connector${qs(params)}`),
+  mediaList: (params = {}) => req(`${BASE_V1}/media${qs(params)}`),
+  createMediaFolder: (b) => req(`${BASE_V1}/media/folders`, { method: 'POST', body: b }),
+  uploadMediaJson: (b) => req(`${BASE_V1}/media/upload`, { method: 'POST', body: b }),
+  uploadMediaFile: async (file, resourceType = 'Images', folderPath = '/', description = '') => {
+    const fd = new FormData()
+    fd.append('file', file)
+    fd.append('resourceType', resourceType)
+    fd.append('folderPath', folderPath)
+    if (description) fd.append('description', description)
+    const headers = {}
+    const apiKey = getApiKey()
+    if (apiKey) headers['X-Api-Key'] = apiKey
+    const res = await fetch(`${BASE_V1}/media/upload-file`, { method: 'POST', credentials: 'same-origin', headers, body: fd })
+    const data = await res.json().catch(() => null)
+    if (!res.ok) throw new Error(data?.error || `Lỗi upload HTTP ${res.status}`)
+    return { data }
+  },
+  updateMediaAsset: (id, b) => req(`${BASE_V1}/media/${id}`, { method: 'PUT', body: b }),
+  deleteMediaAsset: (id) => req(`${BASE_V1}/media/${id}`, { method: 'DELETE' }),
+
+  // Wave 5: System Portal (About.cshtml / Contact.cshtml / ProductCenter.Biz.Web/Home/Index.cshtml)
+  portalAbout: () => req(`${BASE_V1}/portal/about`),
+  portalContact: () => req(`${BASE_V1}/portal/contact`),
+  portalBizIndex: () => req(`${BASE_V1}/portal/biz-index`),
+  tryRawGet: (path) => req(path)
 }
 
 export const fmtMoney = (n) => Number(n ?? 0).toLocaleString('vi-VN') + ' ₫'

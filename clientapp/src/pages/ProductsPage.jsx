@@ -3,6 +3,7 @@ import { api, fmtMoney, fmtDateTime, MASTER_BRANDS, MASTER_UOMS, MASTER_VAT_RATE
 import {
   Field, Flash, Modal, Pagination, PopupPickerModal, ProductStatusBadge, ProductTypeBadge
 } from '../components/UiKit'
+import MediaPickerModal from '../components/MediaPickerModal'
 
 const EMPTY_PRODUCT = () => ({
   id: 0,
@@ -792,7 +793,12 @@ export function ProductEditorModal({ id, groups, allProducts, onGroupsChanged, o
                 <Field label="Hạn sử dụng (ProductExpiry)"><input value={p.productExpiry || ''} onChange={e => up('productExpiry', e.target.value)} /></Field>
                 <Field label="Quy cách đóng gói (ProductQuyCach)"><input value={p.productQuyCach || ''} onChange={e => up('productQuyCach', e.target.value)} /></Field>
                 <Field label="Link quy trình SX (ProductMnfUrl)"><input value={p.productMnfUrl || ''} onChange={e => up('productMnfUrl', e.target.value)} /></Field>
-                <Field label="Bản vẽ kỹ thuật (ProductDrawing)"><input value={p.productDrawing || ''} onChange={e => up('productDrawing', e.target.value)} /></Field>
+                <Field label="Bản vẽ kỹ thuật (ProductDrawing)">
+                  <div className="input-group">
+                    <input value={p.productDrawing || ''} onChange={e => up('productDrawing', e.target.value)} />
+                    <button type="button" className="btn ghost sm" onClick={() => setPicker('media_drawing')}>Media…</button>
+                  </div>
+                </Field>
               </div>
 
               <div className="form-grid-2" style={{ marginTop: 10 }}>
@@ -805,10 +811,14 @@ export function ProductEditorModal({ id, groups, allProducts, onGroupsChanged, o
                   <div className="toolbar" style={{ marginBottom: 6 }}>
                     <h3 style={{ margin: 0 }}>Danh sách ảnh SP (tối đa 5)</h3>
                     <div className="sp" />
-                    <button type="button" className="btn ghost sm" disabled={imageList.length >= 5} onClick={() => setImageList([...imageList, ''])}>+ Ảnh</button>
+                    <button type="button" className="btn ghost sm" disabled={imageList.length >= 5} onClick={() => setPicker('media_images')}>+ Chọn từ Media (Popups)</button>
+                    <button type="button" className="btn gray sm" disabled={imageList.length >= 5} onClick={() => setImageList([...imageList, ''])}>+ URL</button>
                   </div>
                   <Field label="Ảnh đại diện chính (ImageUrl)">
-                    <input value={p.imageUrl || ''} onChange={e => up('imageUrl', e.target.value)} placeholder="https://.../thumb.jpg" />
+                    <div className="input-group">
+                      <input value={p.imageUrl || ''} onChange={e => up('imageUrl', e.target.value)} placeholder="/api/v1/media/content/..." />
+                      <button type="button" className="btn ghost sm" onClick={() => setPicker('media_thumb')}>Chọn Media…</button>
+                    </div>
                   </Field>
                   {imageList.map((url, idx) => (
                     <div className="input-group" key={idx} style={{ marginTop: 6 }}>
@@ -822,7 +832,8 @@ export function ProductEditorModal({ id, groups, allProducts, onGroupsChanged, o
                   <div className="toolbar" style={{ marginBottom: 6 }}>
                     <h3 style={{ margin: 0 }}>Tệp đính kèm / Catalogue</h3>
                     <div className="sp" />
-                    <button type="button" className="btn ghost sm" onClick={() => setFileList([...fileList, { name: '', path: '', type: 'PDF' }])}>+ Tệp</button>
+                    <button type="button" className="btn ghost sm" onClick={() => setPicker('media_files')}>+ Chọn từ Media (Popups)</button>
+                    <button type="button" className="btn gray sm" onClick={() => setFileList([...fileList, { name: '', path: '', type: 'PDF' }])}>+ Tệp</button>
                   </div>
                   {fileList.map((f, idx) => (
                     <div className="row" key={idx} style={{ marginTop: 6 }}>
@@ -972,6 +983,48 @@ export function ProductEditorModal({ id, groups, allProducts, onGroupsChanged, o
           onClose={() => setPicker(null)}
         />
       )}
+
+      <MediaPickerModal
+        open={picker === 'media_thumb'}
+        resourceType="Images"
+        title="Chọn ảnh đại diện chính (CKFinder Popup)"
+        onPick={a => { up('imageUrl', a.urlPath); setPicker(null) }}
+        onClose={() => setPicker(null)}
+      />
+
+      <MediaPickerModal
+        open={picker === 'media_drawing'}
+        resourceType="Images"
+        title="Chọn bản vẽ kỹ thuật (CKFinder Popup)"
+        onPick={a => { up('productDrawing', a.urlPath); setPicker(null) }}
+        onClose={() => setPicker(null)}
+      />
+
+      <MediaPickerModal
+        open={picker === 'media_images'}
+        multi
+        resourceType="Images"
+        title="Chọn nhiều ảnh sản phẩm (CKFinder Popups — tối đa 5)"
+        onPickMany={chosen => {
+          const merged = Array.from(new Set([...imageList.filter(Boolean), ...chosen.map(c => c.urlPath)])).slice(0, 5)
+          setImageList(merged)
+          setPicker(null)
+        }}
+        onClose={() => setPicker(null)}
+      />
+
+      <MediaPickerModal
+        open={picker === 'media_files'}
+        multi
+        resourceType="Files"
+        title="Chọn tài liệu đính kèm / Catalogue (CKFinder Popups)"
+        onPickMany={chosen => {
+          const next = [...fileList, ...chosen.map(c => ({ name: c.fileName, path: c.urlPath, type: (c.extension || 'FILE').toUpperCase() }))]
+          setFileList(next)
+          setPicker(null)
+        }}
+        onClose={() => setPicker(null)}
+      />
     </Modal>
   )
 }

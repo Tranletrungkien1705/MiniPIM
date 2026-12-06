@@ -414,3 +414,28 @@ public class MstGovIdType : IOrgOwned
     public DateTime LogLUDTimeUtc { get; set; } = DateTime.UtcNow; // LogLUDTimeUTC — Thời điểm cập nhật UTC
     public string? LogLUBy { get; set; }                      // LogLUBy — Người cập nhật
 }
+
+/// <summary>
+/// Tài nguyên tệp &amp; hình ảnh (Media Repository / CKFinder Connector) — port 1:1 từ CKFinder (connector.aspx, standalone.aspx, popup.aspx, popups.aspx).
+/// Lưu trữ thư mục và tệp đính kèm bền vững trên cả Neon Postgres và SQLite.
+/// </summary>
+public class MediaAsset : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string ResourceType { get; set; } = "Images";      // ResourceType — Nhóm tài nguyên: Images | Files
+    public string FolderPath { get; set; } = "/";             // FolderPath — Đường dẫn thư mục ảo (bắt đầu và kết thúc bằng '/')
+    public string FileName { get; set; } = "";                // FileName — Tên tệp hoặc tên thư mục
+    public string Extension { get; set; } = "";               // Extension — Phần mở rộng viết thường (jpg, png, svg, pdf...)
+    public string ContentType { get; set; } = "application/octet-stream"; // ContentType — MIME type
+    public long SizeBytes { get; set; }                       // SizeBytes — Dung lượng tệp (byte, tối đa 25MB)
+    public bool IsFolder { get; set; }                        // IsFolder — Đánh dấu bản ghi là thư mục
+    public string UrlPath { get; set; } = "";                 // UrlPath — Đường dẫn truy cập tệp công khai (/api/v1/media/content/{id})
+    public string? ThumbUrl { get; set; }                     // ThumbUrl — Đường dẫn ảnh thu nhỏ
+    public string? DataBase64 { get; set; }                   // DataBase64 — Nội dung mã hóa Base64 (an toàn cho Neon Postgres & SQLite)
+    public string? Description { get; set; }                  // Description — Mô tả / thẻ alt tài nguyên
+    public string FlagActive { get; set; } = "1";             // FlagActive — Trạng thái hoạt động ('1'/'0')
+    public string? CreateBy { get; set; }                     // CreateBy — Người tải lên
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow; // CreatedAt — Thời điểm tạo UTC
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow; // UpdatedAt — Thời điểm cập nhật UTC
+}

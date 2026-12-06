@@ -1,11 +1,19 @@
 using System.Data.Common;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using MiniPIM.Models;
 
 namespace MiniPIM.Data;
 
+/// <summary>
+/// Bộ khởi tạo &amp; nâng cấp schema tự động cho MiniPIM (Neon PostgreSQL và SQLite).
+/// Đảm bảo idempotent tuyệt đối khi khởi động lại trên cả DB trống lẫn DB đã có dữ liệu cũ.
+/// </summary>
 public static class Seeder
 {
+    /// <summary>
+    /// Chạy migration tự động (SQLite / PostgreSQL) và gieo dữ liệu mẫu doanh nghiệp chuẩn Việt Nam.
+    /// </summary>
     public static async Task SeedAsync(AppDbContext db)
     {
         await db.Database.EnsureCreatedAsync();
@@ -17,66 +25,116 @@ public static class Seeder
             db.Orgs.Add(new Org { Id = TenantContext.DefaultOrgId, Name = "Demo PIM", ApiKey = TenantContext.DefaultApiKey });
             await db.SaveChangesAsync();
         }
-        if (!await db.Groups.AnyAsync())
+
+        // 1. Nhóm sản phẩm (9 nhóm chuẩn phụ tùng & dịch vụ ô tô)
+        var seedGroups = new (string code, string name)[]
         {
-            // Danh mục chuẩn phụ tùng ô tô — nguồn master cấp cho MiniWMS/MiniDMS/MiniStamp.
-            db.Groups.AddRange(
-                new ProductGroup { Code = "BDG", Name = "Bảo dưỡng" },
-                new ProductGroup { Code = "PHANH", Name = "Hệ thống phanh" },
-                new ProductGroup { Code = "DIEN", Name = "Hệ thống điện" },
-                new ProductGroup { Code = "DONGCO", Name = "Động cơ" },
-                new ProductGroup { Code = "LOP", Name = "Lốp & vành" });
-            await db.SaveChangesAsync();
-        }
-        if (!await db.Products.AnyAsync())
+            ("BDG", "Bảo dưỡng định kỳ"),
+            ("PHANH", "Hệ thống phanh"),
+            ("DIEN", "Hệ thống điện & Chiếu sáng"),
+            ("DONGCO", "Động cơ & Truyền động"),
+            ("LOP", "Lốp & Mâm vành"),
+            ("GAM", "Hệ thống gầm & Giảm xóc"),
+            ("NOITHAT", "Nội thất & Tiện nghi"),
+            ("NGOAITHAT", "Ngoại thất & Thân vỏ"),
+            ("DICHVU", "Dịch vụ kỹ thuật Garage")
+        };
+        var existGroupCodes = (await db.Groups.Select(g => g.Code).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var addedGroups = false;
+        foreach (var (code, name) in seedGroups)
         {
-            var groups = await db.Groups.ToListAsync();
-            int GId(string c) => groups.First(g => g.Code == c).Id;
-            var items = new (string code, string name, string nameEn, string grp, string brandCode, string brandName, string uom, decimal cost, decimal sale, string origin, (string k, string v)[] attrs)[]
+            if (existGroupCodes.Add(code))
             {
-                ("PT-LOC-DAU", "Lọc dầu động cơ", "Engine Oil Filter", "BDG", "MOBIS", "Hyundai Mobis", "cái", 85_000, 150_000, "Hàn Quốc", new[]{("Hãng","Hyundai Mobis"),("Mã OEM","26300-35505"),("Xuất xứ","Hàn Quốc")}),
-                ("PT-LOC-GIO", "Lọc gió động cơ", "Engine Air Filter", "BDG", "MOBIS", "Hyundai Mobis", "cái", 120_000, 220_000, "Hàn Quốc", new[]{("Hãng","Hyundai Mobis"),("Mã OEM","28113-2S000")}),
-                ("PT-DAU-NHOT", "Dầu nhớt 5W-30 (1L)", "Engine Oil 5W-30 1L", "BDG", "CASTROL", "Castrol", "lít", 130_000, 210_000, "Singapore", new[]{("Cấp","API SN"),("Độ nhớt","5W-30")}),
-                ("PT-BUGI", "Bugi đánh lửa", "Iridium Spark Plug", "DIEN", "DENSO", "Denso", "cái", 90_000, 160_000, "Nhật Bản", new[]{("Loại","Iridium"),("Khe hở","1.0mm")}),
-                ("PT-ACQUY", "Ắc quy 12V-60Ah", "Battery 12V-60Ah", "DIEN", "GS", "GS Battery", "cái", 1_350_000, 1_950_000, "Việt Nam", new[]{("Điện áp","12V"),("Dung lượng","60Ah")}),
-                ("PT-BONG-DEN", "Bóng đèn pha H4", "Headlight Bulb H4", "DIEN", "OSRAM", "Osram", "cái", 110_000, 200_000, "Đức", new[]{("Chuẩn","H4"),("Công suất","60/55W")}),
-                ("PT-MA-PHANH-TR", "Má phanh trước", "Front Brake Pad Set", "PHANH", "BREMBO", "Brembo", "bộ", 480_000, 780_000, "Ý", new[]{("Vị trí","Trước"),("Chất liệu","Ceramic")}),
-                ("PT-DIA-PHANH", "Đĩa phanh trước", "Front Brake Disc", "PHANH", "BREMBO", "Brembo", "cái", 950_000, 1_450_000, "Ý", new[]{("Đường kính","305mm")}),
-                ("PT-DAY-CUROA", "Dây curoa tổng", "Serpentine Belt 6PK", "DONGCO", "GATES", "Gates", "cái", 380_000, 620_000, "Mỹ", new[]{("Số rãnh","6PK")}),
-                ("PT-LOP", "Lốp 215/60R17", "Tire 215/60R17", "LOP", "MICHELIN", "Michelin", "cái", 1_850_000, 2_650_000, "Thái Lan", new[]{("Kích thước","215/60R17"),("Hãng","Michelin")}),
-            };
-            foreach (var it in items)
-            {
-                var p = new Product
-                {
-                    Code = it.code, ProductCodeUser = it.code, ProductCodeRoot = it.code, ProductCodeBase = it.code,
-                    ProductType = "PRODUCT", ProductLevelSys = "ROOTPRD",
-                    Name = it.name, ProductNameEn = it.nameEn, GroupId = GId(it.grp),
-                    BrandCode = it.brandCode, BrandName = it.brandName,
-                    Uom = it.uom, ValConvert = 1, VatRateCode = "VAT10",
-                    CostPrice = it.cost, SalePrice = it.sale,
-                    FlagSell = "1", FlagBuy = "1",
-                    QtyMinSt = 5, QtyEffSt = 20, QtyMaxSt = 100,
-                    FlagSerial = it.code == "PT-ACQUY" ? "1" : "0", FlagLot = it.code == "PT-DAY-CUROA" ? "1" : "0",
-                    ProductOrigin = it.origin, ProductStd = "OEM-ISO9001", ProductExpiry = "36 tháng",
-                    Barcode = "893" + Math.Abs(it.code.GetHashCode()).ToString().PadLeft(10, '0')[..10],
-                    Description = $"Phụ tùng chính hãng — {it.name}",
-                    CodeGuid = Guid.NewGuid().ToString("N"),
-                    CreateBy = "system", LuBy = "system", CreateDTimeUtc = DateTime.UtcNow, UpdatedAt = DateTime.Now,
-                    Attributes = it.attrs.Select(a => new ProductAttribute { Name = a.k, Value = a.v }).ToList()
-                };
-                if (it.code == "PT-DAU-NHOT")
-                {
-                    p.Units.Add(new ProductUnit { UnitCode = "can 4L", ValConvert = 4, UpBuy = 500_000, UpSell = 800_000, FlagSell = "1", FlagBuy = "1", ProductLevelSys = "L2PRD" });
-                    p.Units.Add(new ProductUnit { UnitCode = "thùng 12L", ValConvert = 12, UpBuy = 1_450_000, UpSell = 2_300_000, FlagSell = "1", FlagBuy = "1", ProductLevelSys = "L2PRD" });
-                }
-                else if (it.code == "PT-LOC-DAU")
-                {
-                    p.Units.Add(new ProductUnit { UnitCode = "hộp 10 cái", ValConvert = 10, UpBuy = 820_000, UpSell = 1_420_000, FlagSell = "1", FlagBuy = "1", ProductLevelSys = "L2PRD" });
-                }
-                db.Products.Add(p);
+                db.Groups.Add(new ProductGroup { Code = code, Name = name });
+                addedGroups = true;
             }
-            // 1 sản phẩm cấp BASEPRD cùng nhóm gốc PT-LOC-DAU (phục vụ LoadData.cshtml & Tab Hàng hóa cùng loại theo ProductCodeRoot).
+        }
+        if (addedGroups) await db.SaveChangesAsync();
+
+        // 2. Sản phẩm (24 SKU gồm PRODUCT ROOTPRD/BASEPRD, SERVICE, COMBO BOM & L2PRD ProductUnits)
+        var groups = await db.Groups.ToListAsync();
+        int GId(string c) => groups.First(g => g.Code == c).Id;
+        var existProdCodes = (await db.Products.Select(p => p.Code).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var rootItems = new (string code, string name, string nameEn, string grp, string brandCode, string brandName, string uom, decimal cost, decimal sale, string origin, string prodType, string flagSerial, string flagLot, (string k, string v)[] attrs)[]
+        {
+            ("PT-LOC-DAU", "Lọc dầu động cơ", "Engine Oil Filter", "BDG", "MOBIS", "Hyundai Mobis", "cái", 85_000, 150_000, "Hàn Quốc", "PRODUCT", "0", "0", new[]{("Hãng","Hyundai Mobis"),("Mã OEM","26300-35505"),("Xuất xứ","Hàn Quốc")}),
+            ("PT-LOC-GIO", "Lọc gió động cơ", "Engine Air Filter", "BDG", "MOBIS", "Hyundai Mobis", "cái", 120_000, 220_000, "Hàn Quốc", "PRODUCT", "0", "0", new[]{("Hãng","Hyundai Mobis"),("Mã OEM","28113-2S000")}),
+            ("PT-LOC-DIEUHOA", "Lọc gió điều hòa than hoạt tính", "Cabin Air Filter Carbon", "BDG", "MOBIS", "Hyundai Mobis", "cái", 145_000, 260_000, "Hàn Quốc", "PRODUCT", "0", "0", new[]{("Chất liệu","Than hoạt tính"),("Mã OEM","97133-F2000")}),
+            ("PT-DAU-NHOT", "Dầu nhớt 5W-30 (1L)", "Engine Oil 5W-30 1L", "BDG", "CASTROL", "Castrol", "lít", 130_000, 210_000, "Singapore", "PRODUCT", "0", "0", new[]{("Cấp","API SN"),("Độ nhớt","5W-30")}),
+            ("PT-BUGI", "Bugi đánh lửa Iridium", "Iridium Spark Plug", "DIEN", "DENSO", "Denso", "cái", 90_000, 160_000, "Nhật Bản", "PRODUCT", "0", "0", new[]{("Loại","Iridium"),("Khe hở","1.0mm")}),
+            ("PT-ACQUY", "Ắc quy 12V-60Ah", "Battery 12V-60Ah", "DIEN", "GS", "GS Battery", "cái", 1_350_000, 1_950_000, "Việt Nam", "PRODUCT", "1", "0", new[]{("Điện áp","12V"),("Dung lượng","60Ah")}),
+            ("PT-BONG-DEN", "Bóng đèn pha H4", "Headlight Bulb H4", "DIEN", "OSRAM", "Osram", "cái", 110_000, 200_000, "Đức", "PRODUCT", "0", "0", new[]{("Chuẩn","H4"),("Công suất","60/55W")}),
+            ("PT-MA-PHANH-TR", "Má phanh trước Ceramic", "Front Brake Pad Set", "PHANH", "BREMBO", "Brembo", "bộ", 480_000, 780_000, "Ý", "PRODUCT", "0", "0", new[]{("Vị trí","Trước"),("Chất liệu","Ceramic")}),
+            ("PT-MA-PHANH-SAU", "Má phanh sau Ceramic", "Rear Brake Pad Set", "PHANH", "BREMBO", "Brembo", "bộ", 410_000, 680_000, "Ý", "PRODUCT", "0", "0", new[]{("Vị trí","Sau"),("Chất liệu","Ceramic")}),
+            ("PT-DIA-PHANH", "Đĩa phanh trước tản nhiệt", "Front Brake Disc", "PHANH", "BREMBO", "Brembo", "cái", 950_000, 1_450_000, "Ý", "PRODUCT", "0", "0", new[]{("Đường kính","305mm"),("Kiểu","Thông gió")}),
+            ("PT-DAU-PHANH", "Dầu phanh DOT4 (500ml)", "Brake Fluid DOT4 500ml", "PHANH", "BOSCH", "Bosch", "cái", 95_000, 165_000, "Đức", "PRODUCT", "0", "0", new[]{("Chuẩn","DOT 4"),("Dung tích","500ml")}),
+            ("PT-DAY-CUROA", "Dây curoa tổng 6PK", "Serpentine Belt 6PK", "DONGCO", "GATES", "Gates", "cái", 380_000, 620_000, "Mỹ", "PRODUCT", "0", "1", new[]{("Số rãnh","6PK"),("Chiều dài","2145mm")}),
+            ("PT-BOM-XANG", "Bơm nhiên liệu cao áp", "High Pressure Fuel Pump", "DONGCO", "DENSO", "Denso", "cái", 2_450_000, 3_600_000, "Nhật Bản", "PRODUCT", "0", "1", new[]{("Áp suất","180 bar"),("Bảo hành","12 tháng")}),
+            ("PT-LOP", "Lốp Michelin 215/60R17", "Tire 215/60R17", "LOP", "MICHELIN", "Michelin", "cái", 1_850_000, 2_650_000, "Thái Lan", "PRODUCT", "0", "0", new[]{("Kích thước","215/60R17"),("Hãng","Michelin")}),
+            ("PT-GIAM-XOC-TR", "Giảm xóc trước thủy lực", "Front Shock Absorber", "GAM", "MOBIS", "Hyundai Mobis", "cái", 1_150_000, 1_790_000, "Hàn Quốc", "PRODUCT", "0", "0", new[]{("Vị trí","Cầu trước"),("Loại","Khí nén + dầu")}),
+            ("PT-ROTUYN-LAI", "Rotuyn lái ngoài OEM", "Outer Tie Rod End", "GAM", "MOBIS", "Hyundai Mobis", "cái", 340_000, 560_000, "Hàn Quốc", "PRODUCT", "0", "0", new[]{("Vị trí","Thước lái"),("Ren","M14x1.5")}),
+            ("PT-THAM-SAN-5D", "Thảm lót sàn TPE 5D", "TPE 5D Floor Mat Set", "NOITHAT", "MOBIS", "Hyundai Mobis", "bộ", 720_000, 1_250_000, "Việt Nam", "PRODUCT", "0", "0", new[]{("Chất liệu","TPE nguyên sinh"),("Màu","Đen")}),
+            ("PT-CAM-HANH-TRINH", "Camera hành trình 4K GPS", "Dashcam 4K Dual GPS", "NOITHAT", "BOSCH", "Bosch", "bộ", 2_100_000, 3_250_000, "Đức", "PRODUCT", "1", "0", new[]{("Độ phân giải","4K UHD"),("Kết nối","WiFi + GPS")}),
+            ("PT-GAT-MUA-24", "Cần gạt mưa Silicon 24\"", "Silicone Wiper Blade 24\"", "NGOAITHAT", "BOSCH", "Bosch", "cái", 125_000, 220_000, "Đức", "PRODUCT", "0", "0", new[]{("Chiều dài","600mm / 24 inch")}),
+            ("PT-CAN-TRUOC-SF", "Cản trước khí động học OEM", "Front Bumper Cover OEM", "NGOAITHAT", "MOBIS", "Hyundai Mobis", "cái", 3_400_000, 4_950_000, "Hàn Quốc", "PRODUCT", "0", "0", new[]{("Vật liệu","Nhựa PP"),("Sơn lót","Có")}),
+            ("DV-BAO-DUONG-5K", "Dịch vụ bảo dưỡng định kỳ 5.000km", "5.000km Periodic Maintenance Service", "DICHVU", "MOBIS", "Hyundai Mobis", "lần", 180_000, 350_000, "Việt Nam", "SERVICE", "0", "0", new[]{("Thời gian","45 phút"),("Tiêu chuẩn","32 hạng mục")})
+        };
+
+        var addedProducts = false;
+        foreach (var it in rootItems)
+        {
+            if (!existProdCodes.Add(it.code)) continue;
+            addedProducts = true;
+            var p = new Product
+            {
+                Code = it.code, ProductCodeUser = it.code, ProductCodeRoot = it.code, ProductCodeBase = it.code,
+                ProductType = it.prodType, ProductLevelSys = "ROOTPRD",
+                Name = it.name, ProductNameEn = it.nameEn, GroupId = GId(it.grp),
+                BrandCode = it.brandCode, BrandName = it.brandName,
+                Uom = it.uom, ValConvert = 1, VatRateCode = "VAT10",
+                CostPrice = it.cost, SalePrice = it.sale,
+                FlagSell = "1", FlagBuy = it.prodType == "SERVICE" ? "0" : "1",
+                QtyMinSt = it.prodType == "SERVICE" ? 0 : 5,
+                QtyEffSt = it.prodType == "SERVICE" ? 0 : 20,
+                QtyMaxSt = it.prodType == "SERVICE" ? 0 : 120,
+                FlagSerial = it.flagSerial, FlagLot = it.flagLot,
+                ProductOrigin = it.origin, ProductStd = "OEM-ISO9001", ProductExpiry = it.prodType == "SERVICE" ? null : "36 tháng",
+                Barcode = "893" + Math.Abs(it.code.GetHashCode()).ToString().PadLeft(10, '0')[..10],
+                Description = it.prodType == "SERVICE" ? $"Gói dịch vụ xưởng chuẩn — {it.name}" : $"Phụ tùng chính hãng — {it.name}",
+                CodeGuid = Guid.NewGuid().ToString("N"),
+                CreateBy = "system", LuBy = "system", CreateDTimeUtc = DateTime.UtcNow, UpdatedAt = DateTime.Now,
+                Attributes = it.attrs.Select(a => new ProductAttribute { Name = a.k, Value = a.v }).ToList()
+            };
+
+            if (it.code == "PT-DAU-NHOT")
+            {
+                p.Units.Add(new ProductUnit { UnitCode = "can 4L", ValConvert = 4, UpBuy = 500_000, UpSell = 800_000, FlagSell = "1", FlagBuy = "1", ProductLevelSys = "L2PRD" });
+                p.Units.Add(new ProductUnit { UnitCode = "thùng 12L", ValConvert = 12, UpBuy = 1_450_000, UpSell = 2_300_000, FlagSell = "1", FlagBuy = "1", ProductLevelSys = "L2PRD" });
+            }
+            else if (it.code == "PT-LOC-DAU")
+            {
+                p.Units.Add(new ProductUnit { UnitCode = "hộp 10 cái", ValConvert = 10, UpBuy = 820_000, UpSell = 1_420_000, FlagSell = "1", FlagBuy = "1", ProductLevelSys = "L2PRD" });
+            }
+            else if (it.code == "PT-LOC-DIEUHOA")
+            {
+                p.Units.Add(new ProductUnit { UnitCode = "hộp 10 cái", ValConvert = 10, UpBuy = 1_400_000, UpSell = 2_480_000, FlagSell = "1", FlagBuy = "1", ProductLevelSys = "L2PRD" });
+            }
+            else if (it.code == "PT-DAU-PHANH")
+            {
+                p.Units.Add(new ProductUnit { UnitCode = "thùng 12 chai", ValConvert = 12, UpBuy = 1_100_000, UpSell = 1_880_000, FlagSell = "1", FlagBuy = "1", ProductLevelSys = "L2PRD" });
+            }
+            else if (it.code == "PT-GAT-MUA-24")
+            {
+                p.Units.Add(new ProductUnit { UnitCode = "hộp 10 đôi", ValConvert = 10, UpBuy = 1_200_000, UpSell = 2_100_000, FlagSell = "1", FlagBuy = "1", ProductLevelSys = "L2PRD" });
+            }
+            db.Products.Add(p);
+        }
+
+        // Các biến thể BASEPRD (phục vụ LoadData.cshtml & Tab Hàng hóa cùng loại theo ProductCodeRoot)
+        if (existProdCodes.Add("PT-LOC-DAU-OEM"))
+        {
+            addedProducts = true;
             db.Products.Add(new Product
             {
                 Code = "PT-LOC-DAU-OEM", ProductCodeUser = "PT-LOC-DAU-OEM",
@@ -94,15 +152,41 @@ public static class Seeder
                 Attributes = [new() { Name = "Phiên bản", Value = "OEM" }],
                 Units = [new() { UnitCode = "thùng 20 cái", ValConvert = 20, UpBuy = 1_500_000, UpSell = 2_600_000, FlagSell = "1", FlagBuy = "1", ProductLevelSys = "L2PRD" }]
             });
-            // 1 sản phẩm có BOM (bộ bảo dưỡng cấp 1 = gói combo).
+        }
+
+        if (existProdCodes.Add("PT-LOP-BASE-18"))
+        {
+            addedProducts = true;
+            db.Products.Add(new Product
+            {
+                Code = "PT-LOP-BASE-18", ProductCodeUser = "PT-LOP-BASE-18",
+                ProductCodeRoot = "PT-LOP", ProductCodeBase = "PT-LOP-BASE-18",
+                ProductType = "PRODUCT", ProductLevelSys = "BASEPRD",
+                Name = "Lốp Michelin Primacy 4 225/55R18", ProductNameEn = "Michelin Primacy 4 225/55R18",
+                GroupId = GId("LOP"), BrandCode = "MICHELIN", BrandName = "Michelin",
+                Uom = "cái", ValConvert = 1, VatRateCode = "VAT10",
+                CostPrice = 2_350_000, SalePrice = 3_250_000,
+                FlagSell = "1", FlagBuy = "1", QtyMinSt = 4, QtyEffSt = 16, QtyMaxSt = 60,
+                ProductOrigin = "Thái Lan", ProductStd = "DOT-ECE", ProductExpiry = "60 tháng",
+                CodeGuid = Guid.NewGuid().ToString("N"),
+                Description = "Biến thể kích thước R18 cho dòng SUV/Crossover",
+                CreateBy = "system", LuBy = "system", CreateDTimeUtc = DateTime.UtcNow, UpdatedAt = DateTime.Now,
+                Attributes = [new() { Name = "Kích thước", Value = "225/55R18" }, new() { Name = "Dòng lốp", Value = "Primacy 4" }]
+            });
+        }
+
+        // Các sản phẩm COMBO có BOM (ProductIngredient / GetBOM)
+        if (existProdCodes.Add("COMBO-BD1"))
+        {
+            addedProducts = true;
             db.Products.Add(new Product
             {
                 Code = "COMBO-BD1", ProductCodeUser = "COMBO-BD1", ProductCodeRoot = "COMBO-BD1", ProductCodeBase = "COMBO-BD1",
                 ProductType = "COMBO", ProductLevelSys = "ROOTPRD",
-                Name = "Gói bảo dưỡng cấp 1", ProductNameEn = "Level 1 Maintenance Combo", GroupId = GId("BDG"),
+                Name = "Gói bảo dưỡng cấp 1 (5.000km)", ProductNameEn = "Level 1 Maintenance Combo", GroupId = GId("BDG"),
                 BrandCode = "MOBIS", BrandName = "Hyundai Mobis",
                 Uom = "gói", ValConvert = 1, VatRateCode = "VAT10",
-                CostPrice = 300_000, SalePrice = 520_000,
+                CostPrice = 725_000, SalePrice = 1_150_000,
                 FlagSell = "1", FlagBuy = "0",
                 QtyMinSt = 0, QtyEffSt = 1, QtyMaxSt = 50,
                 Description = "Gói combo bảo dưỡng định kỳ 5.000km",
@@ -110,151 +194,102 @@ public static class Seeder
                 Bom =
                 [
                     new() { ProductCodeParent = "COMBO-BD1", ComponentCode = "PT-LOC-DAU", ComponentCodeUser = "PT-LOC-DAU", ComponentName = "Lọc dầu động cơ", Quantity = 1, Uom = "cái", UpBuy = 85_000, UpSell = 150_000, FlagActive = "1", LogLUBy = "system" },
-                    new() { ProductCodeParent = "COMBO-BD1", ComponentCode = "PT-DAU-NHOT", ComponentCodeUser = "PT-DAU-NHOT", ComponentName = "Dầu nhớt 5W-30", Quantity = 4, Uom = "lít", UpBuy = 130_000, UpSell = 210_000, FlagActive = "1", LogLUBy = "system" },
+                    new() { ProductCodeParent = "COMBO-BD1", ComponentCode = "PT-DAU-NHOT", ComponentCodeUser = "PT-DAU-NHOT", ComponentName = "Dầu nhớt 5W-30 (1L)", Quantity = 4, Uom = "lít", UpBuy = 130_000, UpSell = 210_000, FlagActive = "1", LogLUBy = "system" },
                     new() { ProductCodeParent = "COMBO-BD1", ComponentCode = "PT-LOC-GIO", ComponentCodeUser = "PT-LOC-GIO", ComponentName = "Lọc gió động cơ", Quantity = 1, Uom = "cái", UpBuy = 120_000, UpSell = 220_000, FlagActive = "1", LogLUBy = "system" },
                 ]
             });
-            await db.SaveChangesAsync();
-        }
-        else
-        {
-            // Bổ sung giá trị mặc định cho sản phẩm đã seed từ DB cũ (chưa có ProductCodeUser/ProductType/ProductLevelSys).
-            var legacy = await db.Products.Where(p => p.ProductCodeUser == null || p.ProductCodeUser == "").ToListAsync();
-            if (legacy.Count > 0)
-            {
-                foreach (var p in legacy)
-                {
-                    p.ProductCodeUser = p.Code;
-                    p.ProductCodeRoot ??= p.Code;
-                    p.ProductCodeBase ??= p.Code;
-                    if (string.IsNullOrWhiteSpace(p.ProductType)) p.ProductType = p.Code.StartsWith("COMBO") ? "COMBO" : "PRODUCT";
-                    if (string.IsNullOrWhiteSpace(p.ProductLevelSys)) p.ProductLevelSys = "ROOTPRD";
-                    if (p.ValConvert <= 0) p.ValConvert = 1;
-                }
-                await db.SaveChangesAsync();
-            }
-
-            // Bổ sung đơn giá UpBuy/UpSell và ComponentCodeUser cho các dòng BomLines cũ nếu chưa có.
-            var legacyBom = await db.BomLines.Include(b => b.Product)
-                .Where(b => b.ComponentCode != "" && (b.UpBuy == 0 && b.UpSell == 0 || b.ComponentCodeUser == null))
-                .ToListAsync();
-            if (legacyBom.Count > 0)
-            {
-                var allProds = await db.Products.ToDictionaryAsync(p => p.Code, p => p, StringComparer.OrdinalIgnoreCase);
-                foreach (var b in legacyBom)
-                {
-                    b.ProductCodeParent ??= b.Product?.Code;
-                    b.ComponentCodeUser ??= b.ComponentCode;
-                    if (allProds.TryGetValue(b.ComponentCode, out var cp))
-                    {
-                        if (b.UpBuy == 0) b.UpBuy = cp.CostPrice;
-                        if (b.UpSell == 0) b.UpSell = cp.SalePrice;
-                        b.ComponentCodeUser = cp.ProductCodeUser ?? cp.Code;
-                    }
-                }
-                await db.SaveChangesAsync();
-            }
         }
 
-        if (!await db.Customers.AnyAsync())
+        if (existProdCodes.Add("COMBO-BD2"))
         {
-            db.Customers.AddRange(
-                new Customer
-                {
-                    CustomerCodeSys = "CTMSYS0001", CustomerCode = "KH-DL-001", CustomerType = "TOCHUC",
-                    CustomerName = "Công ty TNHH Garage Ô tô Thăng Long", CustomerNameEn = "Thang Long Auto Garage Co., Ltd",
-                    CustomerGrpCode = "VIP,DAILY", CustomerGrpName = "Khách VIP, Đại lý cấp 1",
-                    CustomerSourceCode = "TRUCTIEP", CustomerSourceName = "Kinh doanh trực tiếp",
-                    CustomerGender = "OTHER", CustomerPhoneNo = "02437891234", CustomerMobilePhone = "0912345678",
-                    CustomerEmail = "sales@thanglongauto.vn", CustomerAddress = "Số 88 Phạm Hùng, Nam Từ Liêm",
-                    ProvinceCode = "HN", ProvinceName = "Hà Nội", DistrictCode = "HN-NTL", DistrictName = "Quận Nam Từ Liêm",
-                    WardCode = "HN-NTL-MT", WardName = "Phường Mỹ Đình 1", AreaCode = "MB", AreaName = "Miền Bắc",
-                    GovIdType = "DKKD", GovIdTypeName = "Giấy ĐKKD", GovIdCardNo = "0108123456",
-                    TaxCode = "0108123456", Mst = "0108123456",
-                    BankCode = "VCB", BankName = "Vietcombank Chi nhánh Thăng Long", BankAccountNo = "0491000123456",
-                    RepresentName = "Nguyễn Văn Hùng", RepresentPosition = "Giám đốc", UserCodeOwner = "kien",
-                    ContactName = "Trần Minh Tuấn", ContactPhone = "0912345679", ContactEmail = "tuan.tm@thanglongauto.vn",
-                    Fax = "02437891235", CustomerDateOfBirth = "2018-05-10", Facebook = "fb.com/thanglongauto",
-                    InvoiceCustomerName = "Nguyễn Văn Hùng", InvoiceOrgName = "Công ty TNHH Garage Ô tô Thăng Long",
-                    InvoiceCustomerAddress = "Số 88 Phạm Hùng, Mỹ Đình 1, Nam Từ Liêm, Hà Nội", InvoiceEmailSend = "ketoan@thanglongauto.vn",
-                    FlagDealer = "1", FlagSupplier = "0", FlagShipper = "0", FlagEndUser = "0", FlagBank = "0", FlagInsurrance = "0",
-                    FlagActive = "1", NetworkNntFullName = "Chi nhánh Hà Nội", Remark = "Đại lý trọng điểm khu vực Hà Nội"
-                },
-                new Customer
-                {
-                    CustomerCodeSys = "CTMSYS0002", CustomerCode = "KH-NCC-001", CustomerType = "TOCHUC",
-                    CustomerName = "Công ty CP Phụ tùng Hyundai Thành Công", CustomerNameEn = "HTC Auto Parts JSC",
-                    CustomerGrpCode = "NCC", CustomerGrpName = "Nhà cung cấp chính hãng",
-                    CustomerSourceCode = "DOITAC", CustomerSourceName = "Đối tác chiến lược",
-                    CustomerGender = "OTHER", CustomerPhoneNo = "02439998888", CustomerMobilePhone = "0988776655",
-                    CustomerEmail = "supply@htcparts.vn", CustomerAddress = "Tầng 12, Tòa nhà Thành Công, Cầu Giấy",
-                    ProvinceCode = "HN", ProvinceName = "Hà Nội", DistrictCode = "HN-CG", DistrictName = "Quận Cầu Giấy",
-                    WardCode = "HN-CG-DV", WardName = "Phường Dịch Vọng", AreaCode = "MB", AreaName = "Miền Bắc",
-                    GovIdType = "DKKD", GovIdTypeName = "Giấy ĐKKD", GovIdCardNo = "0104567890",
-                    TaxCode = "0104567890", Mst = "0104567890",
-                    BankCode = "BIDV", BankName = "BIDV Cầu Giấy", BankAccountNo = "2151000987654",
-                    RepresentName = "Lê Hoàng Nam", RepresentPosition = "Phó Tổng Giám đốc", UserCodeOwner = "admin",
-                    ContactName = "Phạm Thị Hoa", ContactPhone = "0988776600", ContactEmail = "hoa.pt@htcparts.vn",
-                    CustomerDateOfBirth = "2012-03-15",
-                    InvoiceCustomerName = "Phạm Thị Hoa", InvoiceOrgName = "Công ty CP Phụ tùng Hyundai Thành Công",
-                    InvoiceCustomerAddress = "Cầu Giấy, Hà Nội", InvoiceEmailSend = "hoadon@htcparts.vn",
-                    FlagDealer = "0", FlagSupplier = "1", FlagShipper = "0", FlagEndUser = "0", FlagBank = "0", FlagInsurrance = "0",
-                    FlagActive = "1", NetworkNntFullName = "Trụ sở chính", Remark = "Nhà cung cấp phụ tùng Mobis"
-                },
-                new Customer
-                {
-                    CustomerCodeSys = "CTMSYS0003", CustomerCode = "KH-CN-001", CustomerType = "CANHAN",
-                    CustomerName = "Phạm Quốc Khánh", CustomerNameEn = "Pham Quoc Khanh",
-                    CustomerGrpCode = "LE", CustomerGrpName = "Khách hàng lẻ",
-                    CustomerSourceCode = "WEBSITE", CustomerSourceName = "Website / Online",
-                    CustomerGender = "MALE", CustomerPhoneNo = "", CustomerMobilePhone = "0904112233",
-                    CustomerEmail = "khanh.pq@gmail.com", CustomerAddress = "125 Nguyễn Văn Linh, Quận 7",
-                    ProvinceCode = "HCM", ProvinceName = "TP. Hồ Chí Minh", DistrictCode = "HCM-Q7", DistrictName = "Quận 7",
-                    WardCode = "HCM-Q7-TP", WardName = "Phường Tân Phong", AreaCode = "MN", AreaName = "Miền Nam",
-                    GovIdType = "CCCD", GovIdTypeName = "Căn cước công dân", GovIdCardNo = "079091002345",
-                    CustomerDateOfBirth = "1991-09-02", UserCodeOwner = "kien",
-                    ContactName = "Phạm Quốc Khánh", ContactPhone = "0904112233", ContactEmail = "khanh.pq@gmail.com",
-                    FlagDealer = "0", FlagSupplier = "0", FlagShipper = "0", FlagEndUser = "1", FlagBank = "0", FlagInsurrance = "0",
-                    FlagActive = "1", NetworkNntFullName = "Chi nhánh TP.HCM", Remark = "Chủ xe SantaFe 2022"
-                },
-                new Customer
-                {
-                    CustomerCodeSys = "CTMSYS0004", CustomerCode = "KH-GH-001", CustomerType = "TOCHUC",
-                    CustomerName = "Công ty Vận tải Nhanh Miền Trung", CustomerNameEn = "Central Express Logistics",
-                    CustomerGrpCode = "DOITAC", CustomerGrpName = "Đối tác vận chuyển",
-                    CustomerSourceCode = "GIOITHIEU", CustomerSourceName = "Giới thiệu",
-                    CustomerGender = "OTHER", CustomerPhoneNo = "02363888999", CustomerMobilePhone = "0935224466",
-                    CustomerEmail = "ops@centralexpress.vn", CustomerAddress = "45 Nguyễn Hữu Thọ, Hải Châu",
-                    ProvinceCode = "DN", ProvinceName = "Đà Nẵng", DistrictCode = "DN-HC", DistrictName = "Quận Hải Châu",
-                    WardCode = "DN-HC-HT", WardName = "Phường Hòa Thuận Tây", AreaCode = "MT", AreaName = "Miền Trung",
-                    GovIdType = "DKKD", GovIdTypeName = "Giấy ĐKKD", GovIdCardNo = "0401987654",
-                    TaxCode = "0401987654", Mst = "0401987654",
-                    BankCode = "TCB", BankName = "Techcombank Đà Nẵng", BankAccountNo = "19034567890011",
-                    RepresentName = "Võ Thanh Bình", RepresentPosition = "Giám đốc vận hành", UserCodeOwner = "admin",
-                    ContactName = "Ngô Thị Lan", ContactPhone = "0935224477", ContactEmail = "lan.nt@centralexpress.vn",
-                    FlagDealer = "0", FlagSupplier = "0", FlagShipper = "1", FlagEndUser = "0", FlagBank = "0", FlagInsurrance = "0",
-                    FlagActive = "1", NetworkNntFullName = "Chi nhánh Đà Nẵng", Remark = "Giao vận tuyến Bắc - Trung - Nam"
-                },
-                new Customer
-                {
-                    CustomerCodeSys = "CTMSYS0005", CustomerCode = "KH-BH-001", CustomerType = "TOCHUC",
-                    CustomerName = "Tổng Công ty Bảo hiểm Bảo Việt - CN Hà Nội", CustomerNameEn = "Bao Viet Insurance Hanoi",
-                    CustomerGrpCode = "BAOHIEM", CustomerGrpName = "Đối tác Bảo hiểm",
-                    CustomerSourceCode = "DOITAC", CustomerSourceName = "Đối tác chiến lược",
-                    CustomerGender = "OTHER", CustomerPhoneNo = "02438262626", CustomerMobilePhone = "0966554433",
-                    CustomerEmail = "claim@baoviet.vn", CustomerAddress = "104 Trần Hưng Đạo, Hoàn Kiếm",
-                    ProvinceCode = "HN", ProvinceName = "Hà Nội", DistrictCode = "HN-HK", DistrictName = "Quận Hoàn Kiếm",
-                    WardCode = "HN-HK-CN", WardName = "Phường Cửa Nam", AreaCode = "MB", AreaName = "Miền Bắc",
-                    TaxCode = "0100111761", Mst = "0100111761",
-                    RepresentName = "Đặng Thu Hà", RepresentPosition = "Trưởng phòng bồi thường", UserCodeOwner = "kien",
-                    ContactName = "Đặng Thu Hà", ContactPhone = "0966554433", ContactEmail = "ha.dt@baoviet.vn",
-                    FlagDealer = "0", FlagSupplier = "0", FlagShipper = "0", FlagEndUser = "0", FlagBank = "0", FlagInsurrance = "1",
-                    FlagActive = "1", NetworkNntFullName = "Chi nhánh Hà Nội", Remark = "Bảo hiểm vật chất xe liên kết",
-                    ListOfCustDynamicFieldValue = "{\"KENH_ZALO\":\"baoviet_claim_hn\"}", CreateBy = "system", LuBy = "system"
-                });
+            addedProducts = true;
+            db.Products.Add(new Product
+            {
+                Code = "COMBO-BD2", ProductCodeUser = "COMBO-BD2", ProductCodeRoot = "COMBO-BD2", ProductCodeBase = "COMBO-BD2",
+                ProductType = "COMBO", ProductLevelSys = "ROOTPRD",
+                Name = "Gói bảo dưỡng toàn diện (20.000km)", ProductNameEn = "Comprehensive 20k Maintenance Combo", GroupId = GId("BDG"),
+                BrandCode = "MOBIS", BrandName = "Hyundai Mobis",
+                Uom = "gói", ValConvert = 1, VatRateCode = "VAT10",
+                CostPrice = 1_230_000, SalePrice = 1_990_000,
+                FlagSell = "1", FlagBuy = "0",
+                QtyMinSt = 0, QtyEffSt = 1, QtyMaxSt = 40,
+                Description = "Gói bảo dưỡng cấp trung 20.000km bao gồm lọc điều hòa và bugi Iridium",
+                CreateBy = "system", CreateDTimeUtc = DateTime.UtcNow, UpdatedAt = DateTime.Now,
+                Bom =
+                [
+                    new() { ProductCodeParent = "COMBO-BD2", ComponentCode = "PT-LOC-DAU", ComponentCodeUser = "PT-LOC-DAU", ComponentName = "Lọc dầu động cơ", Quantity = 1, Uom = "cái", UpBuy = 85_000, UpSell = 150_000, FlagActive = "1", LogLUBy = "system" },
+                    new() { ProductCodeParent = "COMBO-BD2", ComponentCode = "PT-LOC-GIO", ComponentCodeUser = "PT-LOC-GIO", ComponentName = "Lọc gió động cơ", Quantity = 1, Uom = "cái", UpBuy = 120_000, UpSell = 220_000, FlagActive = "1", LogLUBy = "system" },
+                    new() { ProductCodeParent = "COMBO-BD2", ComponentCode = "PT-LOC-DIEUHOA", ComponentCodeUser = "PT-LOC-DIEUHOA", ComponentName = "Lọc gió điều hòa than hoạt tính", Quantity = 1, Uom = "cái", UpBuy = 145_000, UpSell = 260_000, FlagActive = "1", LogLUBy = "system" },
+                    new() { ProductCodeParent = "COMBO-BD2", ComponentCode = "PT-DAU-NHOT", ComponentCodeUser = "PT-DAU-NHOT", ComponentName = "Dầu nhớt 5W-30 (1L)", Quantity = 4, Uom = "lít", UpBuy = 130_000, UpSell = 210_000, FlagActive = "1", LogLUBy = "system" },
+                    new() { ProductCodeParent = "COMBO-BD2", ComponentCode = "PT-BUGI", ComponentCodeUser = "PT-BUGI", ComponentName = "Bugi đánh lửa Iridium", Quantity = 4, Uom = "cái", UpBuy = 90_000, UpSell = 160_000, FlagActive = "1", LogLUBy = "system" },
+                ]
+            });
+        }
+
+        if (existProdCodes.Add("COMBO-PHANH"))
+        {
+            addedProducts = true;
+            db.Products.Add(new Product
+            {
+                Code = "COMBO-PHANH", ProductCodeUser = "COMBO-PHANH", ProductCodeRoot = "COMBO-PHANH", ProductCodeBase = "COMBO-PHANH",
+                ProductType = "COMBO", ProductLevelSys = "ROOTPRD",
+                Name = "Bộ đại tu hệ thống phanh Brembo", ProductNameEn = "Brembo Full Brake Overhaul Kit", GroupId = GId("PHANH"),
+                BrandCode = "BREMBO", BrandName = "Brembo",
+                Uom = "bộ", ValConvert = 1, VatRateCode = "VAT10",
+                CostPrice = 2_885_000, SalePrice = 4_350_000,
+                FlagSell = "1", FlagBuy = "0",
+                QtyMinSt = 0, QtyEffSt = 2, QtyMaxSt = 30,
+                Description = "Trọn bộ má phanh trước/sau, 2 đĩa phanh tản nhiệt và dầu phanh DOT4",
+                CreateBy = "system", CreateDTimeUtc = DateTime.UtcNow, UpdatedAt = DateTime.Now,
+                Bom =
+                [
+                    new() { ProductCodeParent = "COMBO-PHANH", ComponentCode = "PT-MA-PHANH-TR", ComponentCodeUser = "PT-MA-PHANH-TR", ComponentName = "Má phanh trước Ceramic", Quantity = 1, Uom = "bộ", UpBuy = 480_000, UpSell = 780_000, FlagActive = "1", LogLUBy = "system" },
+                    new() { ProductCodeParent = "COMBO-PHANH", ComponentCode = "PT-MA-PHANH-SAU", ComponentCodeUser = "PT-MA-PHANH-SAU", ComponentName = "Má phanh sau Ceramic", Quantity = 1, Uom = "bộ", UpBuy = 410_000, UpSell = 680_000, FlagActive = "1", LogLUBy = "system" },
+                    new() { ProductCodeParent = "COMBO-PHANH", ComponentCode = "PT-DIA-PHANH", ComponentCodeUser = "PT-DIA-PHANH", ComponentName = "Đĩa phanh trước tản nhiệt", Quantity = 2, Uom = "cái", UpBuy = 950_000, UpSell = 1_450_000, FlagActive = "1", LogLUBy = "system" },
+                    new() { ProductCodeParent = "COMBO-PHANH", ComponentCode = "PT-DAU-PHANH", ComponentCodeUser = "PT-DAU-PHANH", ComponentName = "Dầu phanh DOT4 (500ml)", Quantity = 1, Uom = "cái", UpBuy = 95_000, UpSell = 165_000, FlagActive = "1", LogLUBy = "system" },
+                ]
+            });
+        }
+
+        if (addedProducts) await db.SaveChangesAsync();
+
+        // Bổ sung giá trị mặc định cho sản phẩm & BOM cũ nếu thiếu
+        var legacy = await db.Products.Where(p => p.ProductCodeUser == null || p.ProductCodeUser == "").ToListAsync();
+        if (legacy.Count > 0)
+        {
+            foreach (var p in legacy)
+            {
+                p.ProductCodeUser = p.Code;
+                p.ProductCodeRoot ??= p.Code;
+                p.ProductCodeBase ??= p.Code;
+                if (string.IsNullOrWhiteSpace(p.ProductType)) p.ProductType = p.Code.StartsWith("COMBO") ? "COMBO" : "PRODUCT";
+                if (string.IsNullOrWhiteSpace(p.ProductLevelSys)) p.ProductLevelSys = "ROOTPRD";
+                if (p.ValConvert <= 0) p.ValConvert = 1;
+            }
             await db.SaveChangesAsync();
         }
 
+        var legacyBom = await db.BomLines.Include(b => b.Product)
+            .Where(b => b.ComponentCode != "" && (b.UpBuy == 0 && b.UpSell == 0 || b.ComponentCodeUser == null))
+            .ToListAsync();
+        if (legacyBom.Count > 0)
+        {
+            var allProds = await db.Products.ToDictionaryAsync(p => p.Code, p => p, StringComparer.OrdinalIgnoreCase);
+            foreach (var b in legacyBom)
+            {
+                b.ProductCodeParent ??= b.Product?.Code;
+                b.ComponentCodeUser ??= b.ComponentCode;
+                if (allProds.TryGetValue(b.ComponentCode, out var cp))
+                {
+                    if (b.UpBuy == 0) b.UpBuy = cp.CostPrice;
+                    if (b.UpSell == 0) b.UpSell = cp.SalePrice;
+                    b.ComponentCodeUser = cp.ProductCodeUser ?? cp.Code;
+                }
+            }
+            await db.SaveChangesAsync();
+        }
+
+        // 3. Địa bàn, Nhóm KH, Nguồn KH, Trường động, Tỉnh/Quận/Phường, Giấy tờ (seed trước hoặc song song với Customers)
         if (!await db.MstAreas.AnyAsync())
         {
             db.MstAreas.AddRange(
@@ -299,57 +334,6 @@ public static class Seeder
                 new CustomerDynamicField { Code = "DONGXE", Title = "Dòng xe sở hữu", DataType = 1, ControlType = 1, DefaultValue = "Hyundai SantaFe", FlagActive = "1", LogLUBy = "system" },
                 new CustomerDynamicField { Code = "HANMUC_CN", Title = "Hạn mức công nợ (VNĐ)", DataType = 3, ControlType = 1, DefaultValue = "50000000", FlagActive = "1", LogLUBy = "system" },
                 new CustomerDynamicField { Code = "KENH_ZALO", Title = "Kênh Zalo OA", DataType = 1, ControlType = 1, DefaultValue = "", FlagActive = "1", LogLUBy = "system" });
-            await db.SaveChangesAsync();
-        }
-
-        if (!await db.OrderPos.AnyAsync())
-        {
-            db.OrderPos.AddRange(
-                new OrderPo
-                {
-                    OrderPoNo = "PO-2026-0001", AreaCode = "MB-HN", AreaName = "Hà Nội & Lân cận",
-                    DealerCode = "KH-DL-001", DealerSubName = "Garage Ô tô Thăng Long - Nam Từ Liêm", CustomerCode = "KH-DL-001",
-                    ProductCode = "PT-LOC-DAU", ProductName = "Lọc dầu động cơ + Dầu nhớt 5W-30",
-                    TotalValOrdActual = 45_000_000, TotalValDiscountActual = 2_250_000,
-                    TotalPriceAfterDiscount = 42_750_000, TotalValPaid = 20_000_000, TotalValRemain = 22_750_000,
-                    OrdStatus = "PENDING", OrderDate = "2026-04-01", Remark = "Đơn bổ sung tồn kho tháng 4", CreateBy = "kien"
-                },
-                new OrderPo
-                {
-                    OrderPoNo = "PO-2026-0002", AreaCode = "MB-HP", AreaName = "Duyên hải Bắc Bộ",
-                    DealerCode = "DL-HP-01", DealerSubName = "Đại lý Phụ tùng Đất Cảng Hải Phòng", CustomerCode = "KH-DL-001",
-                    ProductCode = "PT-ACQUY", ProductName = "Ắc quy 12V-60Ah (lô 30 bình)",
-                    TotalValOrdActual = 58_500_000, TotalValDiscountActual = 3_500_000,
-                    TotalPriceAfterDiscount = 55_000_000, TotalValPaid = 55_000_000, TotalValRemain = 0,
-                    OrdStatus = "APPROVE", OrderDate = "2026-04-02", Remark = "Đã thanh toán 100% trước khi giao", CreateBy = "kien", ApprovedBy = "admin", ApprovedDTimeUtc = DateTime.UtcNow.AddDays(-2)
-                },
-                new OrderPo
-                {
-                    OrderPoNo = "PO-2026-0003", AreaCode = "MT-DN", AreaName = "Đà Nẵng - Quảng Nam",
-                    DealerCode = "KH-GH-001", DealerSubName = "Trung tâm Dịch vụ Ô tô Miền Trung Đà Nẵng", CustomerCode = "KH-GH-001",
-                    ProductCode = "PT-MA-PHANH-TR", ProductName = "Má phanh trước & Đĩa phanh Brembo",
-                    TotalValOrdActual = 32_000_000, TotalValDiscountActual = 1_600_000,
-                    TotalPriceAfterDiscount = 30_400_000, TotalValPaid = 15_000_000, TotalValRemain = 15_400_000,
-                    OrdStatus = "DELIVERY", OrderDate = "2026-04-03", Remark = "Đang vận chuyển tuyến Bắc - Trung", CreateBy = "admin", ApprovedBy = "admin", ApprovedDTimeUtc = DateTime.UtcNow.AddDays(-1)
-                },
-                new OrderPo
-                {
-                    OrderPoNo = "PO-2026-0004", AreaCode = "MN-HCM", AreaName = "TP. Hồ Chí Minh & Đông Nam Bộ",
-                    DealerCode = "DL-HCM-07", DealerSubName = "Showroom Phụ tùng Sài Gòn Quận 7", CustomerCode = "KH-CN-001",
-                    ProductCode = "COMBO-BD1", ProductName = "Gói bảo dưỡng cấp 1 (50 bộ)",
-                    TotalValOrdActual = 26_000_000, TotalValDiscountActual = 1_000_000,
-                    TotalPriceAfterDiscount = 25_000_000, TotalValPaid = 25_000_000, TotalValRemain = 0,
-                    OrdStatus = "FINISH", OrderDate = "2026-03-28", Remark = "Đã nghiệm thu và quyết toán", CreateBy = "kien", ApprovedBy = "admin", ApprovedDTimeUtc = DateTime.UtcNow.AddDays(-5)
-                },
-                new OrderPo
-                {
-                    OrderPoNo = "PO-2026-0005", AreaCode = "MN-CT", AreaName = "Tây Nam Bộ",
-                    DealerCode = "DL-CT-02", DealerSubName = "Garage Tây Đô Cần Thơ", CustomerCode = "KH-CN-001",
-                    ProductCode = "PT-LOP", ProductName = "Lốp Michelin 215/60R17",
-                    TotalValOrdActual = 21_200_000, TotalValDiscountActual = 0,
-                    TotalPriceAfterDiscount = 21_200_000, TotalValPaid = 0, TotalValRemain = 21_200_000,
-                    OrdStatus = "CANCEL", OrderDate = "2026-03-25", Remark = "Đại lý đổi quy cách lốp", CreateBy = "kien"
-                });
             await db.SaveChangesAsync();
         }
 
@@ -401,6 +385,405 @@ public static class Seeder
                 new MstGovIdType { GovIdType = "HC", GovIdTypeName = "Hộ chiếu", Remark = "Hộ chiếu phổ thông", FlagActive = "1", LogLUBy = "system" });
             await db.SaveChangesAsync();
         }
+
+        // 4. Khách hàng (12 khách hàng trải rộng Hà Nội, TP.HCM, Đà Nẵng, Hải Phòng, Cần Thơ)
+        var seedCustomers = new Customer[]
+        {
+            new()
+            {
+                CustomerCodeSys = "CTMSYS0001", CustomerCode = "KH-DL-001", CustomerType = "TOCHUC",
+                CustomerName = "Công ty TNHH Garage Ô tô Thăng Long", CustomerNameEn = "Thang Long Auto Garage Co., Ltd",
+                CustomerGrpCode = "VIP,DAILY", CustomerGrpName = "Khách VIP, Đại lý cấp 1",
+                CustomerSourceCode = "TRUCTIEP", CustomerSourceName = "Kinh doanh trực tiếp",
+                CustomerGender = "OTHER", CustomerPhoneNo = "02437891234", CustomerMobilePhone = "0912345678",
+                CustomerEmail = "sales@thanglongauto.vn", CustomerAddress = "Số 88 Phạm Hùng, Nam Từ Liêm",
+                ProvinceCode = "HN", ProvinceName = "Hà Nội", DistrictCode = "HN-NTL", DistrictName = "Quận Nam Từ Liêm",
+                WardCode = "HN-NTL-MT", WardName = "Phường Mỹ Đình 1", AreaCode = "MB", AreaName = "Miền Bắc",
+                GovIdType = "DKKD", GovIdTypeName = "Giấy ĐKKD", GovIdCardNo = "0108123456",
+                TaxCode = "0108123456", Mst = "0108123456",
+                BankCode = "VCB", BankName = "Vietcombank Chi nhánh Thăng Long", BankAccountNo = "0491000123456",
+                RepresentName = "Nguyễn Văn Hùng", RepresentPosition = "Giám đốc", UserCodeOwner = "kien",
+                ContactName = "Trần Minh Tuấn", ContactPhone = "0912345679", ContactEmail = "tuan.tm@thanglongauto.vn",
+                Fax = "02437891235", CustomerDateOfBirth = "2018-05-10", Facebook = "fb.com/thanglongauto",
+                InvoiceCustomerName = "Nguyễn Văn Hùng", InvoiceOrgName = "Công ty TNHH Garage Ô tô Thăng Long",
+                InvoiceCustomerAddress = "Số 88 Phạm Hùng, Mỹ Đình 1, Nam Từ Liêm, Hà Nội", InvoiceEmailSend = "ketoan@thanglongauto.vn",
+                FlagDealer = "1", FlagSupplier = "0", FlagShipper = "0", FlagEndUser = "0", FlagBank = "0", FlagInsurrance = "0",
+                FlagActive = "1", NetworkNntFullName = "Chi nhánh Hà Nội", Remark = "Đại lý trọng điểm khu vực Hà Nội"
+            },
+            new()
+            {
+                CustomerCodeSys = "CTMSYS0002", CustomerCode = "KH-NCC-001", CustomerType = "TOCHUC",
+                CustomerName = "Công ty CP Phụ tùng Hyundai Thành Công", CustomerNameEn = "HTC Auto Parts JSC",
+                CustomerGrpCode = "NCC", CustomerGrpName = "Nhà cung cấp chính hãng",
+                CustomerSourceCode = "DOITAC", CustomerSourceName = "Đối tác chiến lược",
+                CustomerGender = "OTHER", CustomerPhoneNo = "02439998888", CustomerMobilePhone = "0988776655",
+                CustomerEmail = "supply@htcparts.vn", CustomerAddress = "Tầng 12, Tòa nhà Thành Công, Cầu Giấy",
+                ProvinceCode = "HN", ProvinceName = "Hà Nội", DistrictCode = "HN-CG", DistrictName = "Quận Cầu Giấy",
+                WardCode = "HN-CG-DV", WardName = "Phường Dịch Vọng", AreaCode = "MB", AreaName = "Miền Bắc",
+                GovIdType = "DKKD", GovIdTypeName = "Giấy ĐKKD", GovIdCardNo = "0104567890",
+                TaxCode = "0104567890", Mst = "0104567890",
+                BankCode = "BIDV", BankName = "BIDV Cầu Giấy", BankAccountNo = "2151000987654",
+                RepresentName = "Lê Hoàng Nam", RepresentPosition = "Phó Tổng Giám đốc", UserCodeOwner = "admin",
+                ContactName = "Phạm Thị Hoa", ContactPhone = "0988776600", ContactEmail = "hoa.pt@htcparts.vn",
+                CustomerDateOfBirth = "2012-03-15",
+                InvoiceCustomerName = "Phạm Thị Hoa", InvoiceOrgName = "Công ty CP Phụ tùng Hyundai Thành Công",
+                InvoiceCustomerAddress = "Cầu Giấy, Hà Nội", InvoiceEmailSend = "hoadon@htcparts.vn",
+                FlagDealer = "0", FlagSupplier = "1", FlagShipper = "0", FlagEndUser = "0", FlagBank = "0", FlagInsurrance = "0",
+                FlagActive = "1", NetworkNntFullName = "Trụ sở chính", Remark = "Nhà cung cấp phụ tùng Mobis"
+            },
+            new()
+            {
+                CustomerCodeSys = "CTMSYS0003", CustomerCode = "KH-CN-001", CustomerType = "CANHAN",
+                CustomerName = "Phạm Quốc Khánh", CustomerNameEn = "Pham Quoc Khanh",
+                CustomerGrpCode = "LE", CustomerGrpName = "Khách hàng lẻ",
+                CustomerSourceCode = "WEBSITE", CustomerSourceName = "Website / Online",
+                CustomerGender = "MALE", CustomerPhoneNo = "", CustomerMobilePhone = "0904112233",
+                CustomerEmail = "khanh.pq@gmail.com", CustomerAddress = "125 Nguyễn Văn Linh, Quận 7",
+                ProvinceCode = "HCM", ProvinceName = "TP. Hồ Chí Minh", DistrictCode = "HCM-Q7", DistrictName = "Quận 7",
+                WardCode = "HCM-Q7-TP", WardName = "Phường Tân Phong", AreaCode = "MN", AreaName = "Miền Nam",
+                GovIdType = "CCCD", GovIdTypeName = "Căn cước công dân", GovIdCardNo = "079091002345",
+                CustomerDateOfBirth = "1991-09-02", UserCodeOwner = "kien",
+                ContactName = "Phạm Quốc Khánh", ContactPhone = "0904112233", ContactEmail = "khanh.pq@gmail.com",
+                FlagDealer = "0", FlagSupplier = "0", FlagShipper = "0", FlagEndUser = "1", FlagBank = "0", FlagInsurrance = "0",
+                FlagActive = "1", NetworkNntFullName = "Chi nhánh TP.HCM", Remark = "Chủ xe SantaFe 2022"
+            },
+            new()
+            {
+                CustomerCodeSys = "CTMSYS0004", CustomerCode = "KH-GH-001", CustomerType = "TOCHUC",
+                CustomerName = "Công ty Vận tải Nhanh Miền Trung", CustomerNameEn = "Central Express Logistics",
+                CustomerGrpCode = "DOITAC", CustomerGrpName = "Đối tác vận chuyển",
+                CustomerSourceCode = "GIOITHIEU", CustomerSourceName = "Giới thiệu",
+                CustomerGender = "OTHER", CustomerPhoneNo = "02363888999", CustomerMobilePhone = "0935224466",
+                CustomerEmail = "ops@centralexpress.vn", CustomerAddress = "45 Nguyễn Hữu Thọ, Hải Châu",
+                ProvinceCode = "DN", ProvinceName = "Đà Nẵng", DistrictCode = "DN-HC", DistrictName = "Quận Hải Châu",
+                WardCode = "DN-HC-HT", WardName = "Phường Hòa Thuận Tây", AreaCode = "MT", AreaName = "Miền Trung",
+                GovIdType = "DKKD", GovIdTypeName = "Giấy ĐKKD", GovIdCardNo = "0401987654",
+                TaxCode = "0401987654", Mst = "0401987654",
+                BankCode = "TCB", BankName = "Techcombank Đà Nẵng", BankAccountNo = "19034567890011",
+                RepresentName = "Võ Thanh Bình", RepresentPosition = "Giám đốc vận hành", UserCodeOwner = "admin",
+                ContactName = "Ngô Thị Lan", ContactPhone = "0935224477", ContactEmail = "lan.nt@centralexpress.vn",
+                FlagDealer = "0", FlagSupplier = "0", FlagShipper = "1", FlagEndUser = "0", FlagBank = "0", FlagInsurrance = "0",
+                FlagActive = "1", NetworkNntFullName = "Chi nhánh Đà Nẵng", Remark = "Giao vận tuyến Bắc - Trung - Nam"
+            },
+            new()
+            {
+                CustomerCodeSys = "CTMSYS0005", CustomerCode = "KH-BH-001", CustomerType = "TOCHUC",
+                CustomerName = "Tổng Công ty Bảo hiểm Bảo Việt - CN Hà Nội", CustomerNameEn = "Bao Viet Insurance Hanoi",
+                CustomerGrpCode = "BAOHIEM", CustomerGrpName = "Đối tác Bảo hiểm",
+                CustomerSourceCode = "DOITAC", CustomerSourceName = "Đối tác chiến lược",
+                CustomerGender = "OTHER", CustomerPhoneNo = "02438262626", CustomerMobilePhone = "0966554433",
+                CustomerEmail = "claim@baoviet.vn", CustomerAddress = "104 Trần Hưng Đạo, Hoàn Kiếm",
+                ProvinceCode = "HN", ProvinceName = "Hà Nội", DistrictCode = "HN-HK", DistrictName = "Quận Hoàn Kiếm",
+                WardCode = "HN-HK-CN", WardName = "Phường Cửa Nam", AreaCode = "MB", AreaName = "Miền Bắc",
+                TaxCode = "0100111761", Mst = "0100111761",
+                RepresentName = "Đặng Thu Hà", RepresentPosition = "Trưởng phòng bồi thường", UserCodeOwner = "kien",
+                ContactName = "Đặng Thu Hà", ContactPhone = "0966554433", ContactEmail = "ha.dt@baoviet.vn",
+                FlagDealer = "0", FlagSupplier = "0", FlagShipper = "0", FlagEndUser = "0", FlagBank = "0", FlagInsurrance = "1",
+                FlagActive = "1", NetworkNntFullName = "Chi nhánh Hà Nội", Remark = "Bảo hiểm vật chất xe liên kết",
+                ListOfCustDynamicFieldValue = "{\"KENH_ZALO\":\"baoviet_claim_hn\"}", CreateBy = "system", LuBy = "system"
+            },
+            new()
+            {
+                CustomerCodeSys = "CTMSYS0006", CustomerCode = "KH-DL-002", CustomerType = "TOCHUC",
+                CustomerName = "Công ty CP Ô tô Nam Sài Gòn", CustomerNameEn = "Saigon South Auto JSC",
+                CustomerGrpCode = "VIP,DAILY", CustomerGrpName = "Khách VIP, Đại lý cấp 1",
+                CustomerSourceCode = "TRUCTIEP", CustomerSourceName = "Kinh doanh trực tiếp",
+                CustomerGender = "OTHER", CustomerPhoneNo = "02837751234", CustomerMobilePhone = "0909887766",
+                CustomerEmail = "purchasing@saigonsouthauto.vn", CustomerAddress = "18 Lê Lợi, Bến Nghé, Quận 1",
+                ProvinceCode = "HCM", ProvinceName = "TP. Hồ Chí Minh", DistrictCode = "HCM-Q1", DistrictName = "Quận 1",
+                WardCode = "HCM-Q1-BN", WardName = "Phường Bến Nghé", AreaCode = "MN-HCM", AreaName = "TP. Hồ Chí Minh & Đông Nam Bộ",
+                GovIdType = "DKKD", GovIdTypeName = "Giấy ĐKKD", GovIdCardNo = "0312456789", TaxCode = "0312456789", Mst = "0312456789",
+                BankCode = "ACB", BankName = "ACB Sở Giao Dịch TP.HCM", BankAccountNo = "8899112233",
+                RepresentName = "Trần Hoàng Minh", RepresentPosition = "Tổng Giám đốc", UserCodeOwner = "kien",
+                ContactName = "Nguyễn Ngọc Mai", ContactPhone = "0909887755", ContactEmail = "mai.nn@saigonsouthauto.vn",
+                FlagDealer = "1", FlagActive = "1", NetworkNntFullName = "Chi nhánh TP.HCM", Remark = "Đại lý 3S khu vực Nam Sài Gòn"
+            },
+            new()
+            {
+                CustomerCodeSys = "CTMSYS0007", CustomerCode = "KH-DL-003", CustomerType = "TOCHUC",
+                CustomerName = "Trung tâm Phụ tùng Ô tô Sông Hàn", CustomerNameEn = "Han River Auto Parts Center",
+                CustomerGrpCode = "DAILY", CustomerGrpName = "Đại lý cấp 1",
+                CustomerSourceCode = "DOITAC", CustomerSourceName = "Đối tác chiến lược",
+                CustomerGender = "OTHER", CustomerPhoneNo = "02363654321", CustomerMobilePhone = "0914332211",
+                CustomerEmail = "info@songhanauto.vn", CustomerAddress = "210 Đường 2/9, Hải Châu",
+                ProvinceCode = "DN", ProvinceName = "Đà Nẵng", DistrictCode = "DN-HC", DistrictName = "Quận Hải Châu",
+                WardCode = "DN-HC-HT", WardName = "Phường Hòa Thuận Tây", AreaCode = "MT-DN", AreaName = "Đà Nẵng - Quảng Nam",
+                GovIdType = "DKKD", GovIdTypeName = "Giấy ĐKKD", GovIdCardNo = "0401654321", TaxCode = "0401654321", Mst = "0401654321",
+                RepresentName = "Phan Văn Đức", RepresentPosition = "Giám đốc", UserCodeOwner = "admin",
+                ContactName = "Phan Văn Đức", ContactPhone = "0914332211", ContactEmail = "duc.pv@songhanauto.vn",
+                FlagDealer = "1", FlagActive = "1", NetworkNntFullName = "Chi nhánh Đà Nẵng", Remark = "Đại lý phân phối phụ tùng Miền Trung"
+            },
+            new()
+            {
+                CustomerCodeSys = "CTMSYS0008", CustomerCode = "KH-DL-004", CustomerType = "TOCHUC",
+                CustomerName = "Công ty TNHH Phụ tùng Đất Cảng", CustomerNameEn = "Dat Cang Auto Parts Co., Ltd",
+                CustomerGrpCode = "DAILY", CustomerGrpName = "Đại lý cấp 1",
+                CustomerSourceCode = "TRUCTIEP", CustomerSourceName = "Kinh doanh trực tiếp",
+                CustomerGender = "OTHER", CustomerPhoneNo = "02253778899", CustomerMobilePhone = "0913778899",
+                CustomerEmail = "sales@datcangparts.vn", CustomerAddress = "62 Lê Hồng Phong, Ngô Quyền",
+                ProvinceCode = "HP", ProvinceName = "Hải Phòng", DistrictCode = "HP-NQ", DistrictName = "Quận Ngô Quyền",
+                WardCode = "HP-NQ-MT", WardName = "Phường Máy Tơ", AreaCode = "MB-HP", AreaName = "Duyên hải Bắc Bộ",
+                GovIdType = "DKKD", GovIdTypeName = "Giấy ĐKKD", GovIdCardNo = "0201445566", TaxCode = "0201445566", Mst = "0201445566",
+                RepresentName = "Phạm Văn Hải", RepresentPosition = "Giám đốc", UserCodeOwner = "kien",
+                ContactName = "Bùi Thanh Tùng", ContactPhone = "0913778800", ContactEmail = "tung.bt@datcangparts.vn",
+                FlagDealer = "1", FlagActive = "1", NetworkNntFullName = "Chi nhánh Hải Phòng", Remark = "Kho trung chuyển cảng Hải Phòng"
+            },
+            new()
+            {
+                CustomerCodeSys = "CTMSYS0009", CustomerCode = "KH-NCC-002", CustomerType = "TOCHUC",
+                CustomerName = "Công ty TNHH Bosch Automotive Việt Nam", CustomerNameEn = "Bosch Automotive Vietnam",
+                CustomerGrpCode = "NCC", CustomerGrpName = "Nhà cung cấp chính hãng",
+                CustomerSourceCode = "DOITAC", CustomerSourceName = "Đối tác chiến lược",
+                CustomerGender = "OTHER", CustomerPhoneNo = "02862583600", CustomerMobilePhone = "0903667788",
+                CustomerEmail = "aftermarket.vn@bosch.com", CustomerAddress = "Tầng 14, Tòa nhà Etown, Quận 1",
+                ProvinceCode = "HCM", ProvinceName = "TP. Hồ Chí Minh", DistrictCode = "HCM-Q1", DistrictName = "Quận 1",
+                WardCode = "HCM-Q1-BN", WardName = "Phường Bến Nghé", AreaCode = "MN-HCM", AreaName = "TP. Hồ Chí Minh & Đông Nam Bộ",
+                GovIdType = "DKKD", GovIdTypeName = "Giấy ĐKKD", GovIdCardNo = "0309988776", TaxCode = "0309988776", Mst = "0309988776",
+                RepresentName = "Đỗ Quốc Việt", RepresentPosition = "Giám đốc Kênh phụ tùng", UserCodeOwner = "admin",
+                ContactName = "Vũ Thị Lan Anh", ContactPhone = "0903667799", ContactEmail = "lananh.vt@bosch-partner.vn",
+                FlagSupplier = "1", FlagEndUser = "0", FlagActive = "1", NetworkNntFullName = "Chi nhánh TP.HCM", Remark = "Nhà cung ứng Bugi, Gạt mưa, Dầu phanh Bosch"
+            },
+            new()
+            {
+                CustomerCodeSys = "CTMSYS0010", CustomerCode = "KH-NH-001", CustomerType = "TOCHUC",
+                CustomerName = "Ngân hàng TMCP Kỹ Thương Việt Nam (Techcombank) - CN Hà Nội", CustomerNameEn = "Techcombank Auto Finance Hanoi",
+                CustomerGrpCode = "DOITAC", CustomerGrpName = "Đối tác vận chuyển",
+                CustomerSourceCode = "DOITAC", CustomerSourceName = "Đối tác chiến lược",
+                CustomerGender = "OTHER", CustomerPhoneNo = "02439446368", CustomerMobilePhone = "0977112233",
+                CustomerEmail = "autofinance@techcombank.com.vn", CustomerAddress = "6 Quang Trung, Hoàn Kiếm",
+                ProvinceCode = "HN", ProvinceName = "Hà Nội", DistrictCode = "HN-HK", DistrictName = "Quận Hoàn Kiếm",
+                WardCode = "HN-HK-CN", WardName = "Phường Cửa Nam", AreaCode = "MB-HN", AreaName = "Hà Nội & Lân cận",
+                GovIdType = "DKKD", GovIdTypeName = "Giấy ĐKKD", GovIdCardNo = "0100230800", TaxCode = "0100230800", Mst = "0100230800",
+                RepresentName = "Hoàng Gia Bảo", RepresentPosition = "Giám đốc Khối KH Doanh nghiệp", UserCodeOwner = "admin",
+                ContactName = "Nguyễn Thu Trang", ContactPhone = "0977112244", ContactEmail = "trang.nt@techcombank-partner.vn",
+                FlagBank = "1", FlagEndUser = "0", FlagActive = "1", NetworkNntFullName = "Chi nhánh Hà Nội", Remark = "Tài trợ bảo lãnh thanh toán đại lý"
+            },
+            new()
+            {
+                CustomerCodeSys = "CTMSYS0011", CustomerCode = "KH-CN-002", CustomerType = "CANHAN",
+                CustomerName = "Nguyễn Thị Minh Châu", CustomerNameEn = "Nguyen Thi Minh Chau",
+                CustomerGrpCode = "VIP,LE", CustomerGrpName = "Khách VIP, Khách hàng lẻ",
+                CustomerSourceCode = "HOTLINE", CustomerSourceName = "Tổng đài / Hotline",
+                CustomerGender = "FEMALE", CustomerMobilePhone = "0983445566",
+                CustomerEmail = "minhchau.nguyen@gmail.com", CustomerAddress = "35 Trần Thái Tông, Cầu Giấy",
+                ProvinceCode = "HN", ProvinceName = "Hà Nội", DistrictCode = "HN-CG", DistrictName = "Quận Cầu Giấy",
+                WardCode = "HN-CG-DV", WardName = "Phường Dịch Vọng", AreaCode = "MB-HN", AreaName = "Hà Nội & Lân cận",
+                GovIdType = "CCCD", GovIdTypeName = "Căn cước công dân", GovIdCardNo = "001192004567",
+                CustomerDateOfBirth = "1992-11-18", UserCodeOwner = "kien",
+                ContactName = "Nguyễn Thị Minh Châu", ContactPhone = "0983445566", ContactEmail = "minhchau.nguyen@gmail.com",
+                FlagEndUser = "1", FlagActive = "1", NetworkNntFullName = "Chi nhánh Hà Nội", Remark = "Chủ xe Tucson 2024"
+            },
+            new()
+            {
+                CustomerCodeSys = "CTMSYS0012", CustomerCode = "KH-DL-005", CustomerType = "TOCHUC",
+                CustomerName = "Garage Tây Đô Auto Service Cần Thơ", CustomerNameEn = "Tay Do Auto Service Can Tho",
+                CustomerGrpCode = "DAILY", CustomerGrpName = "Đại lý cấp 1",
+                CustomerSourceCode = "WEBSITE", CustomerSourceName = "Website / Online",
+                CustomerGender = "OTHER", CustomerPhoneNo = "02923812345", CustomerMobilePhone = "0939556677",
+                CustomerEmail = "service@taydoauto.vn", CustomerAddress = "120 Hòa Bình, Ninh Kiều",
+                ProvinceCode = "CT", ProvinceName = "Cần Thơ", DistrictCode = "CT-NK", DistrictName = "Quận Ninh Kiều",
+                WardCode = "CT-NK-TK", WardName = "Phường Tân An", AreaCode = "MN-CT", AreaName = "Tây Nam Bộ",
+                GovIdType = "DKKD", GovIdTypeName = "Giấy ĐKKD", GovIdCardNo = "1801556677", TaxCode = "1801556677", Mst = "1801556677",
+                RepresentName = "Lý Minh Nhựt", RepresentPosition = "Giám đốc xưởng", UserCodeOwner = "kien",
+                ContactName = "Lý Minh Nhựt", ContactPhone = "0939556677", ContactEmail = "nhut.lm@taydoauto.vn",
+                FlagDealer = "1", FlagActive = "1", NetworkNntFullName = "Chi nhánh Cần Thơ", Remark = "Đại lý trọng điểm ĐBSCL"
+            }
+        };
+        var existCustCodes = (await db.Customers.Select(c => c.CustomerCode).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var addedCustomers = false;
+        foreach (var cust in seedCustomers)
+        {
+            if (existCustCodes.Add(cust.CustomerCode))
+            {
+                db.Customers.Add(cust);
+                addedCustomers = true;
+            }
+        }
+        if (addedCustomers) await db.SaveChangesAsync();
+
+        // 5. Đơn đặt hàng đại lý (10 OrderPOs phủ đủ 5 trạng thái PENDING / APPROVE / DELIVERY / FINISH / CANCEL)
+        var seedOrders = new OrderPo[]
+        {
+            new()
+            {
+                OrderPoNo = "PO-2026-0001", AreaCode = "MB-HN", AreaName = "Hà Nội & Lân cận",
+                DealerCode = "KH-DL-001", DealerSubName = "Garage Ô tô Thăng Long - Nam Từ Liêm", CustomerCode = "KH-DL-001",
+                ProductCode = "PT-LOC-DAU", ProductName = "Lọc dầu động cơ + Dầu nhớt 5W-30",
+                TotalValOrdActual = 45_000_000, TotalValDiscountActual = 2_250_000,
+                TotalPriceAfterDiscount = 42_750_000, TotalValPaid = 20_000_000, TotalValRemain = 22_750_000,
+                OrdStatus = "PENDING", OrderDate = "2026-04-01", Remark = "Đơn bổ sung tồn kho tháng 4", CreateBy = "kien"
+            },
+            new()
+            {
+                OrderPoNo = "PO-2026-0002", AreaCode = "MB-HP", AreaName = "Duyên hải Bắc Bộ",
+                DealerCode = "KH-DL-004", DealerSubName = "Đại lý Phụ tùng Đất Cảng Hải Phòng", CustomerCode = "KH-DL-004",
+                ProductCode = "PT-ACQUY", ProductName = "Ắc quy 12V-60Ah (lô 30 bình)",
+                TotalValOrdActual = 58_500_000, TotalValDiscountActual = 3_500_000,
+                TotalPriceAfterDiscount = 55_000_000, TotalValPaid = 55_000_000, TotalValRemain = 0,
+                OrdStatus = "APPROVE", OrderDate = "2026-04-02", Remark = "Đã thanh toán 100% trước khi giao", CreateBy = "kien", ApprovedBy = "admin", ApprovedDTimeUtc = DateTime.UtcNow.AddDays(-2)
+            },
+            new()
+            {
+                OrderPoNo = "PO-2026-0003", AreaCode = "MT-DN", AreaName = "Đà Nẵng - Quảng Nam",
+                DealerCode = "KH-DL-003", DealerSubName = "Trung tâm Phụ tùng Ô tô Sông Hàn Đà Nẵng", CustomerCode = "KH-DL-003",
+                ProductCode = "PT-MA-PHANH-TR", ProductName = "Má phanh trước & Đĩa phanh Brembo",
+                TotalValOrdActual = 32_000_000, TotalValDiscountActual = 1_600_000,
+                TotalPriceAfterDiscount = 30_400_000, TotalValPaid = 15_000_000, TotalValRemain = 15_400_000,
+                OrdStatus = "DELIVERY", OrderDate = "2026-04-03", Remark = "Đang vận chuyển tuyến Bắc - Trung", CreateBy = "admin", ApprovedBy = "admin", ApprovedDTimeUtc = DateTime.UtcNow.AddDays(-1)
+            },
+            new()
+            {
+                OrderPoNo = "PO-2026-0004", AreaCode = "MN-HCM", AreaName = "TP. Hồ Chí Minh & Đông Nam Bộ",
+                DealerCode = "KH-DL-002", DealerSubName = "Công ty CP Ô tô Nam Sài Gòn Quận 1", CustomerCode = "KH-DL-002",
+                ProductCode = "COMBO-BD1", ProductName = "Gói bảo dưỡng cấp 1 (50 bộ)",
+                TotalValOrdActual = 26_000_000, TotalValDiscountActual = 1_000_000,
+                TotalPriceAfterDiscount = 25_000_000, TotalValPaid = 25_000_000, TotalValRemain = 0,
+                OrdStatus = "FINISH", OrderDate = "2026-03-28", Remark = "Đã nghiệm thu và quyết toán", CreateBy = "kien", ApprovedBy = "admin", ApprovedDTimeUtc = DateTime.UtcNow.AddDays(-5)
+            },
+            new()
+            {
+                OrderPoNo = "PO-2026-0005", AreaCode = "MN-CT", AreaName = "Tây Nam Bộ",
+                DealerCode = "KH-DL-005", DealerSubName = "Garage Tây Đô Auto Service Cần Thơ", CustomerCode = "KH-DL-005",
+                ProductCode = "PT-LOP", ProductName = "Lốp Michelin 215/60R17",
+                TotalValOrdActual = 21_200_000, TotalValDiscountActual = 0,
+                TotalPriceAfterDiscount = 21_200_000, TotalValPaid = 0, TotalValRemain = 21_200_000,
+                OrdStatus = "CANCEL", OrderDate = "2026-03-25", Remark = "Đại lý đổi quy cách lốp", CreateBy = "kien"
+            },
+            new()
+            {
+                OrderPoNo = "PO-2026-0006", AreaCode = "MN-HCM", AreaName = "TP. Hồ Chí Minh & Đông Nam Bộ",
+                DealerCode = "KH-DL-002", DealerSubName = "Công ty CP Ô tô Nam Sài Gòn Quận 1", CustomerCode = "KH-DL-002",
+                ProductCode = "COMBO-PHANH", ProductName = "Bộ đại tu hệ thống phanh Brembo (15 bộ)",
+                TotalValOrdActual = 65_250_000, TotalValDiscountActual = 3_250_000,
+                TotalPriceAfterDiscount = 62_000_000, TotalValPaid = 31_000_000, TotalValRemain = 31_000_000,
+                OrdStatus = "APPROVE", OrderDate = "2026-04-04", Remark = "Đơn ưu tiên giao kho Quận 7", CreateBy = "kien", ApprovedBy = "admin", ApprovedDTimeUtc = DateTime.UtcNow.AddDays(-1)
+            },
+            new()
+            {
+                OrderPoNo = "PO-2026-0007", AreaCode = "MB-HN", AreaName = "Hà Nội & Lân cận",
+                DealerCode = "KH-DL-001", DealerSubName = "Garage Ô tô Thăng Long - Nam Từ Liêm", CustomerCode = "KH-DL-001",
+                ProductCode = "COMBO-BD2", ProductName = "Gói bảo dưỡng toàn diện 20.000km (25 bộ)",
+                TotalValOrdActual = 49_750_000, TotalValDiscountActual = 2_450_000,
+                TotalPriceAfterDiscount = 47_300_000, TotalValPaid = 47_300_000, TotalValRemain = 0,
+                OrdStatus = "FINISH", OrderDate = "2026-04-05", Remark = "Đã bàn giao đủ hóa đơn VAT", CreateBy = "admin", ApprovedBy = "admin", ApprovedDTimeUtc = DateTime.UtcNow.AddDays(-3)
+            },
+            new()
+            {
+                OrderPoNo = "PO-2026-0008", AreaCode = "MT-DN", AreaName = "Đà Nẵng - Quảng Nam",
+                DealerCode = "KH-DL-003", DealerSubName = "Trung tâm Phụ tùng Ô tô Sông Hàn Đà Nẵng", CustomerCode = "KH-DL-003",
+                ProductCode = "PT-GIAM-XOC-TR", ProductName = "Giảm xóc trước thủy lực + Rotuyn lái",
+                TotalValOrdActual = 38_400_000, TotalValDiscountActual = 1_400_000,
+                TotalPriceAfterDiscount = 37_000_000, TotalValPaid = 10_000_000, TotalValRemain = 27_000_000,
+                OrdStatus = "PENDING", OrderDate = "2026-04-06", Remark = "Chờ giám đốc vùng phê duyệt hạn mức", CreateBy = "kien"
+            },
+            new()
+            {
+                OrderPoNo = "PO-2026-0009", AreaCode = "MB-HP", AreaName = "Duyên hải Bắc Bộ",
+                DealerCode = "KH-DL-004", DealerSubName = "Đại lý Phụ tùng Đất Cảng Hải Phòng", CustomerCode = "KH-DL-004",
+                ProductCode = "PT-CAM-HANH-TRINH", ProductName = "Camera hành trình 4K GPS Bosch (20 bộ)",
+                TotalValOrdActual = 65_000_000, TotalValDiscountActual = 5_000_000,
+                TotalPriceAfterDiscount = 60_000_000, TotalValPaid = 40_000_000, TotalValRemain = 20_000_000,
+                OrdStatus = "DELIVERY", OrderDate = "2026-04-07", Remark = "Xuất kho theo danh sách Serial", CreateBy = "kien", ApprovedBy = "admin", ApprovedDTimeUtc = DateTime.UtcNow.AddHours(-12)
+            },
+            new()
+            {
+                OrderPoNo = "PO-2026-0010", AreaCode = "MN-CT", AreaName = "Tây Nam Bộ",
+                DealerCode = "KH-DL-005", DealerSubName = "Garage Tây Đô Auto Service Cần Thơ", CustomerCode = "KH-DL-005",
+                ProductCode = "PT-LOP-BASE-18", ProductName = "Lốp Michelin Primacy 4 225/55R18 (24 lốp)",
+                TotalValOrdActual = 78_000_000, TotalValDiscountActual = 4_000_000,
+                TotalPriceAfterDiscount = 74_000_000, TotalValPaid = 74_000_000, TotalValRemain = 0,
+                OrdStatus = "FINISH", OrderDate = "2026-04-08", Remark = "Giao hoàn tất qua tuyến Cần Thơ", CreateBy = "admin", ApprovedBy = "admin", ApprovedDTimeUtc = DateTime.UtcNow.AddDays(-1)
+            }
+        };
+        var existPoNos = (await db.OrderPos.Select(o => o.OrderPoNo).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var addedPos = false;
+        foreach (var po in seedOrders)
+        {
+            if (existPoNos.Add(po.OrderPoNo))
+            {
+                db.OrderPos.Add(po);
+                addedPos = true;
+            }
+        }
+        if (addedPos) await db.SaveChangesAsync();
+
+        // 6. Kho tài nguyên Media & CKFinder Connector (Images + Files + Folders)
+        if (!await db.MediaAssets.AnyAsync())
+        {
+            var seededMedia = new List<MediaAsset>
+            {
+                new() { ResourceType = "Images", FolderPath = "/", FileName = "PhuTung", IsFolder = true, ContentType = "inode/directory", UrlPath = "/PhuTung/", CreateBy = "system", Description = "Thư mục ảnh phụ tùng OEM" },
+                new() { ResourceType = "Images", FolderPath = "/", FileName = "BanVe", IsFolder = true, ContentType = "inode/directory", UrlPath = "/BanVe/", CreateBy = "system", Description = "Thư mục bản vẽ kỹ thuật CAD" },
+                new() { ResourceType = "Files", FolderPath = "/", FileName = "Catalogue", IsFolder = true, ContentType = "inode/directory", UrlPath = "/Catalogue/", CreateBy = "system", Description = "Tài liệu kỹ thuật & Catalogue" },
+                CreateSeedSvgMedia("Images", "/PhuTung/", "loc-dau-mobis.svg", "Ảnh đại diện Lọc dầu Hyundai Mobis 26300-35505", "#059669", "MOBIS OIL FILTER", "26300-35505 · OEM"),
+                CreateSeedSvgMedia("Images", "/PhuTung/", "ma-phanh-brembo.svg", "Ảnh bộ má phanh trước Brembo Ceramic", "#0284c7", "BREMBO CERAMIC", "Front Brake Pad Set"),
+                CreateSeedSvgMedia("Images", "/PhuTung/", "lop-michelin-r17.svg", "Ảnh lốp Michelin 215/60R17", "#0f766e", "MICHELIN 215/60R17", "Primacy SUV+"),
+                CreateSeedSvgMedia("Images", "/BanVe/", "so-do-bom-combo-bd1.svg", "Bản vẽ sơ đồ gói bảo dưỡng COMBO-BD1", "#047857", "BOM COMBO-BD1", "Oil + Filter + Air"),
+                CreateSeedTextMedia("Files", "/Catalogue/", "bang-gia-phu-tung-2026.csv", "text/csv; charset=utf-8", "csv", "Bảng giá niêm yết phụ tùng PIM 2026", "Code,Name,UOM,SalePrice\nPT-LOC-DAU,Loc dau dong co,cai,150000\nPT-DAU-NHOT,Dau nhot 5W-30,lit,210000\nCOMBO-BD1,Goi bao duong cap 1,goi,1150000\n"),
+                CreateSeedTextMedia("Files", "/Catalogue/", "huong-dan-tich-hop-api.txt", "text/plain; charset=utf-8", "txt", "Tài liệu hướng dẫn tích hợp Catalog API", "ProductCenter PIM Pro - API Guide\nGET /api/products\nGET /api/products/{code}\nGET /api/v1/media/connector?command=Init\n")
+            };
+            db.MediaAssets.AddRange(seededMedia);
+            await db.SaveChangesAsync();
+
+            foreach (var m in seededMedia.Where(x => !x.IsFolder))
+            {
+                m.UrlPath = $"/api/v1/media/content/{m.Id}";
+                if (m.ResourceType == "Images") m.ThumbUrl = m.UrlPath;
+            }
+            await db.SaveChangesAsync();
+        }
+    }
+
+    private static MediaAsset CreateSeedSvgMedia(string resourceType, string folder, string fileName, string desc, string hex, string title, string subtitle)
+    {
+        var svg = $"""
+            <svg xmlns="http://www.w3.org/2000/svg" width="480" height="300" viewBox="0 0 480 300">
+              <defs>
+                <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="{hex}"/>
+                  <stop offset="100%" stop-color="#0f172a"/>
+                </linearGradient>
+              </defs>
+              <rect width="480" height="300" rx="18" fill="url(#g)"/>
+              <rect x="24" y="24" width="432" height="252" rx="12" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1.5"/>
+              <text x="44" y="72" font-family="sans-serif" font-size="13" font-weight="700" fill="#a7f3d0">PRODUCTCENTER PIM PRO · ASSET</text>
+              <text x="44" y="150" font-family="sans-serif" font-size="28" font-weight="800" fill="#ffffff">{System.Net.WebUtility.HtmlEncode(title)}</text>
+              <text x="44" y="186" font-family="monospace" font-size="16" fill="#e2e8f0">{System.Net.WebUtility.HtmlEncode(subtitle)}</text>
+              <text x="44" y="248" font-family="monospace" font-size="12" fill="#94a3b8">{System.Net.WebUtility.HtmlEncode(fileName)}</text>
+            </svg>
+            """;
+        var bytes = Encoding.UTF8.GetBytes(svg);
+        return new MediaAsset
+        {
+            ResourceType = resourceType,
+            FolderPath = folder,
+            FileName = fileName,
+            Extension = "svg",
+            ContentType = "image/svg+xml",
+            SizeBytes = bytes.LongLength,
+            IsFolder = false,
+            DataBase64 = Convert.ToBase64String(bytes),
+            Description = desc,
+            CreateBy = "system"
+        };
+    }
+
+    private static MediaAsset CreateSeedTextMedia(string resourceType, string folder, string fileName, string contentType, string ext, string desc, string body)
+    {
+        var bytes = Encoding.UTF8.GetBytes(body);
+        return new MediaAsset
+        {
+            ResourceType = resourceType,
+            FolderPath = folder,
+            FileName = fileName,
+            Extension = ext,
+            ContentType = contentType,
+            SizeBytes = bytes.LongLength,
+            IsFolder = false,
+            DataBase64 = Convert.ToBase64String(bytes),
+            Description = desc,
+            CreateBy = "system"
+        };
     }
 
     /// <summary>
@@ -648,7 +1031,29 @@ public static class Seeder
                 "LogLUBy" TEXT NULL
             )
             """,
-            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_MstGovIdTypes_OrgId_GovIdType" ON "MstGovIdTypes" ("OrgId", "GovIdType")"""
+            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_MstGovIdTypes_OrgId_GovIdType" ON "MstGovIdTypes" ("OrgId", "GovIdType")""",
+            """
+            CREATE TABLE IF NOT EXISTS "MediaAssets" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_MediaAssets" PRIMARY KEY AUTOINCREMENT,
+                "OrgId" TEXT NOT NULL,
+                "ResourceType" TEXT NOT NULL DEFAULT 'Images',
+                "FolderPath" TEXT NOT NULL DEFAULT '/',
+                "FileName" TEXT NOT NULL DEFAULT '',
+                "Extension" TEXT NOT NULL DEFAULT '',
+                "ContentType" TEXT NOT NULL DEFAULT 'application/octet-stream',
+                "SizeBytes" INTEGER NOT NULL DEFAULT 0,
+                "IsFolder" INTEGER NOT NULL DEFAULT 0,
+                "UrlPath" TEXT NOT NULL DEFAULT '',
+                "ThumbUrl" TEXT NULL,
+                "DataBase64" TEXT NULL,
+                "Description" TEXT NULL,
+                "FlagActive" TEXT NOT NULL DEFAULT '1',
+                "CreateBy" TEXT NULL,
+                "CreatedAt" TEXT NOT NULL DEFAULT '2026-01-01 00:00:00',
+                "UpdatedAt" TEXT NOT NULL DEFAULT '2026-01-01 00:00:00'
+            )
+            """,
+            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_MediaAssets_OrgId_ResourceType_FolderPath_FileName_IsFolder" ON "MediaAssets" ("OrgId", "ResourceType", "FolderPath", "FileName", "IsFolder")"""
         };
         foreach (var s in createTables)
             await db.Database.ExecuteSqlRawAsync(s);
@@ -775,7 +1180,7 @@ public static class Seeder
     {
         if (!db.Database.IsNpgsql()) return;
         var def = TenantContext.DefaultOrgId;
-        var tables = new[] { "Groups", "Products", "Attributes", "BomLines", "ProductUnits", "Customers", "MstAreas", "CustomerGroups", "CustomerSources", "CustomerDynamicFields", "OrderPos", "MstProvinces", "MstDistricts", "MstWards", "MstGovIdTypes" };
+        var tables = new[] { "Groups", "Products", "Attributes", "BomLines", "ProductUnits", "Customers", "MstAreas", "CustomerGroups", "CustomerSources", "CustomerDynamicFields", "OrderPos", "MstProvinces", "MstDistricts", "MstWards", "MstGovIdTypes", "MediaAssets" };
         var sql = new List<string>
         {
             "CREATE TABLE IF NOT EXISTS minipim.\"Orgs\" (\"Id\" uuid PRIMARY KEY, \"Name\" text NOT NULL DEFAULT '', \"ApiKey\" text NOT NULL DEFAULT '', \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
@@ -857,7 +1262,9 @@ public static class Seeder
             "ALTER TABLE minipim.\"BomLines\" ADD COLUMN IF NOT EXISTS \"LogLUDTimeUtc\" timestamp NOT NULL DEFAULT now()",
             "ALTER TABLE minipim.\"BomLines\" ADD COLUMN IF NOT EXISTS \"LogLUBy\" text NULL",
             "CREATE TABLE IF NOT EXISTS minipim.\"MstGovIdTypes\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"GovIdType\" text NOT NULL DEFAULT '', \"GovIdTypeName\" text NOT NULL DEFAULT '', \"Remark\" text NULL, \"FlagActive\" text NOT NULL DEFAULT '1', \"LogLUDTimeUtc\" timestamp NOT NULL DEFAULT now(), \"LogLUBy\" text NULL)",
-            "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_MstGovIdTypes_OrgId_GovIdType\" ON minipim.\"MstGovIdTypes\" (\"OrgId\", \"GovIdType\")"
+            "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_MstGovIdTypes_OrgId_GovIdType\" ON minipim.\"MstGovIdTypes\" (\"OrgId\", \"GovIdType\")",
+            "CREATE TABLE IF NOT EXISTS minipim.\"MediaAssets\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"ResourceType\" text NOT NULL DEFAULT 'Images', \"FolderPath\" text NOT NULL DEFAULT '/', \"FileName\" text NOT NULL DEFAULT '', \"Extension\" text NOT NULL DEFAULT '', \"ContentType\" text NOT NULL DEFAULT 'application/octet-stream', \"SizeBytes\" bigint NOT NULL DEFAULT 0, \"IsFolder\" boolean NOT NULL DEFAULT false, \"UrlPath\" text NOT NULL DEFAULT '', \"ThumbUrl\" text NULL, \"DataBase64\" text NULL, \"Description\" text NULL, \"FlagActive\" text NOT NULL DEFAULT '1', \"CreateBy\" text NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now(), \"UpdatedAt\" timestamp NOT NULL DEFAULT now())",
+            "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_MediaAssets_OrgId_ResourceType_FolderPath_FileName_IsFolder\" ON minipim.\"MediaAssets\" (\"OrgId\", \"ResourceType\", \"FolderPath\", \"FileName\", \"IsFolder\")"
         };
         foreach (var t in tables) sql.Add($"ALTER TABLE minipim.\"{t}\" ADD COLUMN IF NOT EXISTS \"OrgId\" uuid NOT NULL DEFAULT '{def}'");
         foreach (var s in sql) try { await db.Database.ExecuteSqlRawAsync(s); } catch { }

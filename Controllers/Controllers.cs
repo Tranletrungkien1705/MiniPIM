@@ -6,9 +6,19 @@ using MiniPIM.Services;
 
 namespace MiniPIM.Controllers;
 
-public class HomeController : Controller
+public class HomeController(IPlatformPortalService portalSvc) : Controller
 {
+    /// <summary>Chuyển hướng vào giao diện SPA React chính.</summary>
     public IActionResult Index() => Redirect("/index.html");   // SPA React ở "/"
+
+    /// <summary>Trang giới thiệu hệ thống (port 1:1 Views/Home/About.cshtml).</summary>
+    public async Task<IActionResult> About() => View(await portalSvc.GetAboutAsync());
+
+    /// <summary>Trang thông tin liên hệ &amp; hỗ trợ (port 1:1 Views/Home/Contact.cshtml).</summary>
+    public IActionResult Contact() => View(portalSvc.GetContact());
+
+    /// <summary>Cổng tra cứu Web API nghiệp vụ (port 1:1 ProductCenter.Biz.Web/Views/Home/Index.cshtml).</summary>
+    public IActionResult BizIndex() => View(portalSvc.GetBizPortalIndex());
 }
 
 public class LegacyController(IProductService svc) : Controller

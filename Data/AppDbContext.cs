@@ -24,6 +24,7 @@ public class AppDbContext : DbContext
     public DbSet<MstDistrict> MstDistricts => Set<MstDistrict>();
     public DbSet<MstWard> MstWards => Set<MstWard>();
     public DbSet<MstGovIdType> MstGovIdTypes => Set<MstGovIdType>();
+    public DbSet<MediaAsset> MediaAssets => Set<MediaAsset>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -120,6 +121,11 @@ public class AppDbContext : DbContext
         b.Entity<MstGovIdType>(e =>
         {
             e.HasIndex(x => new { x.OrgId, x.GovIdType }).IsUnique();
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
+        b.Entity<MediaAsset>(e =>
+        {
+            e.HasIndex(x => new { x.OrgId, x.ResourceType, x.FolderPath, x.FileName, x.IsFolder }).IsUnique();
             e.HasQueryFilter(x => x.OrgId == _orgId);
         });
     }

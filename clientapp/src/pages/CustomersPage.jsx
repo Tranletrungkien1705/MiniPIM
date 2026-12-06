@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { api, parseJsonSafe } from '../api'
 import { Field, Flash, Modal, Pagination, PopupPickerModal, StatusBadge } from '../components/UiKit'
+import MediaPickerModal from '../components/MediaPickerModal'
 
 const EMPTY_CUSTOMER = () => ({
   id: 0,
@@ -390,6 +391,12 @@ function CustomerEditorModal({ id, onClose, onSaved }) {
                   </div>
                 </Field>
                 <Field label="Tài khoản phụ trách (Owner)"><input value={c.userCodeOwner || ''} onChange={e => up('userCodeOwner', e.target.value)} /></Field>
+                <Field label="Ảnh đại diện KH (CKFinder Popup)">
+                  <div className="input-group">
+                    <input value={c.customerAvatarPath || ''} onChange={e => up('customerAvatarPath', e.target.value)} placeholder="/api/v1/media/content/..." />
+                    <button type="button" className="btn ghost sm" onClick={() => setPicker('media_avatar')}>Media…</button>
+                  </div>
+                </Field>
               </div>
 
               <div className="section-t">6 Cờ vai trò khách hàng & Trạng thái</div>
@@ -622,6 +629,17 @@ function CustomerEditorModal({ id, onClose, onSaved }) {
           onClose={() => setPicker(null)}
         />
       )}
+
+      <MediaPickerModal
+        open={picker === 'media_avatar'}
+        resourceType="Images"
+        title="Chọn ảnh đại diện Khách hàng (CKFinder Popup)"
+        onPick={a => {
+          setC(prev => ({ ...prev, customerAvatarName: a.fileName, customerAvatarPath: a.urlPath, flagCustomerAvatarPath: '1' }))
+          setPicker(null)
+        }}
+        onClose={() => setPicker(null)}
+      />
     </Modal>
   )
 }

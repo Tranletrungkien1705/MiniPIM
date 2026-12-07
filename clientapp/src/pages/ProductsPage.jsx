@@ -198,6 +198,22 @@ export default function ProductsPage() {
           <div className="muted" style={{ fontSize: 12 }}>Quản trị thông tin sản phẩm, đơn vị tính quy đổi, định mức BOM, bảng giá và thông số kỹ thuật</div>
         </div>
         <div className="sp" />
+        <button
+          className="btn ghost sm"
+          onClick={async () => {
+            try { await api.exportPimExcel() } catch (e) { setMsg({ ok: false, text: e.message }) }
+          }}
+        >
+          Xuất Excel (.xlsx)
+        </button>
+        <button
+          className="btn ghost sm"
+          onClick={async () => {
+            try { await api.exportPimPdf() } catch (e) { setMsg({ ok: false, text: e.message }) }
+          }}
+        >
+          In / Tải PDF
+        </button>
         <button className="btn ghost sm" onClick={() => runBulkAction('active')} disabled={selectedIds.length === 0}>Kích hoạt bán</button>
         <button className="btn warning sm" onClick={() => runBulkAction('stop')} disabled={selectedIds.length === 0}>Ngừng kinh doanh</button>
         <button className="btn danger sm" onClick={() => runBulkAction('delete')} disabled={selectedIds.length === 0}>Xóa ({selectedIds.length})</button>
@@ -338,6 +354,14 @@ export default function ProductsPage() {
         footer={detailProd && (
           <>
             <button className="btn gray" onClick={() => setDetailProd(null)}>Đóng</button>
+            <button
+              className="btn ghost"
+              onClick={async () => {
+                try { await api.exportProductSpecPdf(detailProd.id) } catch (e) { setMsg({ ok: false, text: e.message }) }
+              }}
+            >
+              In / Tải PDF Thông số &amp; BOM
+            </button>
             <button className="btn" onClick={() => { const id = detailProd.id; setDetailProd(null); setEditingId(id) }}>
               Chỉnh sửa sản phẩm
             </button>

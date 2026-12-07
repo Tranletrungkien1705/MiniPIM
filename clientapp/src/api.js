@@ -45,6 +45,40 @@ async function req(url, opts = {}) {
   return { data, cache: res.headers.get('X-Cache') }
 }
 
+export async function downloadFile(url, opts = {}, fallbackName = 'export.bin') {
+  const headers = { ...(opts.headers || {}) }
+  if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
+  const apiKey = getApiKey()
+  if (apiKey) headers['X-Api-Key'] = apiKey
+
+  const res = await fetch(url, {
+    credentials: 'same-origin',
+    method: opts.method || 'GET',
+    headers,
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
+  })
+  if (!res.ok) {
+    let msg = `Lỗi xuất tệp HTTP ${res.status}`
+    try {
+      const data = await res.json()
+      msg = data?.error || data?.message || msg
+    } catch { /* ignore */ }
+    throw new Error(msg)
+  }
+  const blob = await res.blob()
+  const cd = res.headers.get('Content-Disposition') || ''
+  const match = cd.match(/filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i)
+  const fileName = decodeURIComponent(match?.[1] || match?.[2] || fallbackName)
+  const objUrl = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = objUrl
+  a.download = fileName
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(objUrl), 1500)
+}
+
 function qs(params = {}) {
   const sp = new URLSearchParams()
   Object.entries(params).forEach(([k, v]) => {
@@ -189,7 +223,14 @@ export const api = {
   updateSpecPrice: (id, b) => req(`${BASE_V1}/spec-prices/${id}`, { method: 'PUT', body: b }),
   deleteSpecPrice: (id) => req(`${BASE_V1}/spec-prices/${id}`, { method: 'DELETE' }),
   productCustomFields: () => req(`${BASE_V1}/product-custom-fields`),
-  updateProductCustomField: (code, b) => req(`${BASE_V1}/product-custom-fields/${encodeURIComponent(code)}`, { method: 'PUT', body: b })
+  updateProductCustomField: (code, b) => req(`${BASE_V1}/product-custom-fields/${encodeURIComponent(code)}`, { method: 'PUT', body: b }),
+
+  // Export Excel & PDF
+  exportPimExcel: () => downloadFile(`${BASE_V1}/export/pim.xlsx`, {}, 'MiniPIM-Catalog.xlsx'),
+  exportPimPdf: () => downloadFile(`${BASE_V1}/export/pim.pdf`, {}, 'MiniPIM-Catalog.pdf'),
+  exportProductSpecPdf: (id) => downloadFile(`${BASE_V1}/export/products/${id}/spec.pdf`, {}, `MiniPIM-Spec-${id}.pdf`),
+  exportTableExcel: (payload) => downloadFile(`${BASE_V1}/export/table.xlsx`, { method: 'POST', body: payload }, payload?.fileName || 'minipim-table.xlsx'),
+  exportTablePdf: (payload) => downloadFile(`${BASE_V1}/export/table.pdf`, { method: 'POST', body: payload }, payload?.fileName || 'minipim-table.pdf')
 }
 
 export const fmtMoney = (n) => Number(n ?? 0).toLocaleString('vi-VN') + ' ₫'

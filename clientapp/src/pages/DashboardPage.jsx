@@ -23,6 +23,7 @@ export default function DashboardPage() {
   const [areas, setAreas] = useState([])
   const [mediaCount, setMediaCount] = useState(0)
   const [err, setErr] = useState('')
+  const [exporting, setExporting] = useState('')
   const [catalogCode, setCatalogCode] = useState('PT-LOC-DAU')
   const [catalogData, setCatalogData] = useState(null)
 
@@ -106,6 +107,26 @@ export default function DashboardPage() {
         <div className="sp" />
         {cache && <span className="pill">Bộ nhớ đệm: {cache}</span>}
         <button className="btn ghost sm" onClick={load}><Icon name="refresh" size={14} /> Làm mới</button>
+        <button
+          className="btn ghost sm"
+          disabled={!!exporting}
+          onClick={async () => {
+            setExporting('xlsx')
+            try { await api.exportPimExcel() } catch (e) { setErr(e.message) } finally { setExporting('') }
+          }}
+        >
+          <Icon name="file" size={14} /> {exporting === 'xlsx' ? 'Đang xuất…' : 'Xuất Excel (.xlsx)'}
+        </button>
+        <button
+          className="btn ghost sm"
+          disabled={!!exporting}
+          onClick={async () => {
+            setExporting('pdf')
+            try { await api.exportPimPdf() } catch (e) { setErr(e.message) } finally { setExporting('') }
+          }}
+        >
+          <Icon name="printer" size={14} /> {exporting === 'pdf' ? 'Đang tạo…' : 'In / Tải PDF'}
+        </button>
         <button className="btn sm" onClick={() => nav('/products')}><Icon name="plus" size={14} /> Quản lý hàng hóa</button>
       </div>
 

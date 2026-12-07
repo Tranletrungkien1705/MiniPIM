@@ -308,6 +308,42 @@ export default function OrderPosPage() {
           <div className="muted" style={{ fontSize: 12 }}>Quản lý đơn đặt hàng nhiều dòng SKU, tự động tính chiết khấu, thuế VAT, phê duyệt và công nợ đại lý</div>
         </div>
         <div className="sp" />
+        <button
+          className="btn ghost sm"
+          onClick={async () => {
+            try {
+              await api.exportTableExcel({
+                title: 'Danh sach Don dat hang PO',
+                fileName: 'MiniPIM-OrderPO.xlsx',
+                headers: ['Số PO', 'Ngày lập', 'Khu vực', 'Đại lý', 'VAT', 'Sau CK', 'Đã trả', 'Còn lại', 'Trạng thái'],
+                rows: items.map(o => [
+                  o.orderPoNo, o.orderDate || '', o.areaName || o.areaCode || '', o.dealerSubName || o.dealerCode || '',
+                  o.totalVatAmount ?? 0, o.totalPriceAfterDiscount ?? 0, o.totalValPaid ?? 0, o.totalValRemain ?? 0, o.ordStatus
+                ])
+              })
+            } catch (e) { setMsg({ ok: false, text: e.message }) }
+          }}
+        >
+          Xuất Excel (.xlsx)
+        </button>
+        <button
+          className="btn ghost sm"
+          onClick={async () => {
+            try {
+              await api.exportTablePdf({
+                title: 'DANH SÁCH ĐƠN ĐẶT HÀNG ĐẠI LÝ (PO)',
+                fileName: 'MiniPIM-OrderPO.pdf',
+                headers: ['Số PO', 'Ngày lập', 'Khu vực', 'Đại lý', 'Sau CK', 'Đã trả', 'Còn lại', 'Trạng thái'],
+                rows: items.map(o => [
+                  o.orderPoNo, o.orderDate || '—', o.areaName || o.areaCode || '—', o.dealerSubName || o.dealerCode || '—',
+                  fmtMoney(o.totalPriceAfterDiscount), fmtMoney(o.totalValPaid), fmtMoney(o.totalValRemain), o.ordStatus
+                ])
+              })
+            } catch (e) { setMsg({ ok: false, text: e.message }) }
+          }}
+        >
+          In / Tải PDF
+        </button>
         <button className="btn" onClick={() => setEditing(EMPTY_PO())}>+ Lập đơn PO</button>
       </div>
 

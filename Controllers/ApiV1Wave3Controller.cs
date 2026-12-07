@@ -371,22 +371,32 @@ public class ApiV1Wave3Controller(AppDbContext db) : ControllerBase
     }
 
     [HttpGet("districts")]
-    public async Task<IActionResult> ListDistricts([FromQuery] string? provinceCode, [FromQuery] string? flagActive)
+    public async Task<IActionResult> ListDistricts([FromQuery] string? provinceCode, [FromQuery] string? flagActive, [FromQuery] string? q = null)
     {
         var query = db.MstDistricts.AsQueryable();
         if (!string.IsNullOrWhiteSpace(provinceCode)) query = query.Where(d => d.ProvinceCode == provinceCode.Trim());
         if (flagActive is "1" or "0") query = query.Where(d => d.FlagActive == flagActive);
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var pat = $"%{q.Trim()}%";
+            query = query.Where(d => EF.Functions.Like(d.DistrictCode, pat) || EF.Functions.Like(d.DistrictName, pat));
+        }
         var rows = await query.OrderBy(d => d.DistrictCode).ToListAsync();
         return Ok(rows.Select(d => new { d.Id, d.DistrictCode, d.ProvinceCode, d.DistrictName, d.FlagActive, d.LogLUDTimeUtc, d.LogLUBy }));
     }
 
     [HttpGet("wards")]
-    public async Task<IActionResult> ListWards([FromQuery] string? provinceCode, [FromQuery] string? districtCode, [FromQuery] string? flagActive)
+    public async Task<IActionResult> ListWards([FromQuery] string? provinceCode, [FromQuery] string? districtCode, [FromQuery] string? flagActive, [FromQuery] string? q = null)
     {
         var query = db.MstWards.AsQueryable();
         if (!string.IsNullOrWhiteSpace(provinceCode)) query = query.Where(w => w.ProvinceCode == provinceCode.Trim());
         if (!string.IsNullOrWhiteSpace(districtCode)) query = query.Where(w => w.DistrictCode == districtCode.Trim());
         if (flagActive is "1" or "0") query = query.Where(w => w.FlagActive == flagActive);
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var pat = $"%{q.Trim()}%";
+            query = query.Where(w => EF.Functions.Like(w.WardCode, pat) || EF.Functions.Like(w.WardName, pat));
+        }
         var rows = await query.OrderBy(w => w.WardCode).ToListAsync();
         return Ok(rows.Select(w => new { w.Id, w.WardCode, w.ProvinceCode, w.DistrictCode, w.WardName, w.FlagActive, w.LogLUDTimeUtc, w.LogLUBy }));
     }

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="vi">
+<!-- port 1:1 LoadMst_CustomerSource.cshtml — Mst_CustomerSource -->
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nguồn khách hàng (Mst_CustomerSource) — MiniPIM</title>
+  <link rel="stylesheet" href="/screens/screens.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-title"><span>MiniPIM</span> · <span>Nguồn khách hàng (Mst_CustomerSource)</span></div>
+    <nav class="topbar-nav">
+      <a class="topbar-link" href="/master-data?tab=csources">Mở trong SPA</a>
+      <a class="topbar-link" href="/screens-catalog">Tất cả Màn hình 1:1</a>
+    </nav>
+  </header>
+  <main class="wrap" id="app"></main>
+  <script src="/screens/master-common.js"></script>
+  <script>
+    MiniPimScreen.mountSimpleMaster({
+      entity: 'mst_customersource',
+      shortName: 'Nguồn KH',
+      title: 'Danh mục Nguồn khách hàng (Mst_CustomerSource)',
+      subtitle: 'Quản lý kênh tiếp nhận và nguồn khách hàng/đối tác',
+      keyField: 'customerSourceCode',
+      columns: [
+        { key: 'customerSourceCode', label: 'Mã nguồn KH', mono: true },
+        { key: 'customerSourceName', label: 'Tên nguồn khách hàng', render: r => `<b>${MiniPimScreen.esc(r.customerSourceName)}</b>`, exportVal: r => r.customerSourceName },
+        { key: 'customerSourceCodeParent', label: 'Nguồn cha', mono: true },
+        { key: 'customerSourceDesc', label: 'Mô tả' },
+        { key: 'flagActive', label: 'Trạng thái', render: r => `<span class="badge ${r.flagActive === '1' ? 'ok' : 'off'}">${r.flagActive === '1' ? 'Hoạt động' : 'Ngừng'}</span>`, exportVal: r => r.flagActive === '1' ? 'Hoạt động' : 'Ngừng' }
+      ],
+      formFields: [
+        { key: 'customerSourceCode', label: 'Mã nguồn KH (CustomerSourceCode)', lockOnEdit: true },
+        { key: 'customerSourceName', label: 'Tên nguồn KH *' },
+        { key: 'customerSourceDesc', label: 'Mô tả' },
+        { key: 'flagActive', label: 'Trạng thái', type: 'select', default: '1', options: [{ value: '1', label: 'Đang hoạt động' }, { value: '0', label: 'Ngừng hoạt động' }] }
+      ]
+    });
+  </script>
+</body>
+</html>

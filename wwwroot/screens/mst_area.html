@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="vi">
+<!-- port 1:1 LoadMst_Area.cshtml — Mst_Area -->
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Khu vực / Địa bàn (Mst_Area) — MiniPIM</title>
+  <link rel="stylesheet" href="/screens/screens.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-title"><span>MiniPIM</span> · <span>Khu vực &amp; Địa bàn (Mst_Area)</span></div>
+    <nav class="topbar-nav">
+      <a class="topbar-link" href="/master-data?tab=areas">Mở trong SPA</a>
+      <a class="topbar-link" href="/screens-catalog">Tất cả Màn hình 1:1</a>
+    </nav>
+  </header>
+  <main class="wrap" id="app"></main>
+  <script src="/screens/master-common.js"></script>
+  <script>
+    MiniPimScreen.mountSimpleMaster({
+      entity: 'mst_area',
+      shortName: 'Khu vực',
+      title: 'Danh mục Khu vực / Địa bàn (Mst_Area)',
+      subtitle: 'Quản trị cây khu vực thị trường phân cấp theo AreaCodeParent',
+      keyField: 'areaCode',
+      columns: [
+        { key: 'areaCode', label: 'Mã khu vực', mono: true },
+        { key: 'hlevelTitle', label: 'Cấu trúc cây', render: r => `<b>${MiniPimScreen.esc(r.hlevelTitle || r.areaName)}</b>`, exportVal: r => r.hlevelTitle || r.areaName },
+        { key: 'areaLevel', label: 'Cấp', render: r => `<span class="badge info">Cấp ${r.areaLevel}</span>`, exportVal: r => `Cấp ${r.areaLevel}` },
+        { key: 'areaCodeParent', label: 'Khu vực cha', mono: true },
+        { key: 'areaDesc', label: 'Mô tả' },
+        { key: 'flagActive', label: 'Trạng thái', render: r => `<span class="badge ${r.flagActive === '1' ? 'ok' : 'off'}">${r.flagActive === '1' ? 'Hoạt động' : 'Ngừng'}</span>`, exportVal: r => r.flagActive === '1' ? 'Hoạt động' : 'Ngừng' }
+      ],
+      formFields: [
+        { key: 'areaCode', label: 'Mã khu vực (AreaCode)', lockOnEdit: true },
+        { key: 'areaName', label: 'Tên khu vực *' },
+        { key: 'areaCodeParent', label: 'Khu vực cha', type: 'select', options: (_, rows) => [{ value: '', label: '— Cấp gốc —' }].concat(rows.map(a => ({ value: a.areaCode, label: `${a.areaCode} — ${a.areaName}` }))) },
+        { key: 'areaDesc', label: 'Mô tả' },
+        { key: 'flagActive', label: 'Trạng thái', type: 'select', default: '1', options: [{ value: '1', label: 'Đang hoạt động' }, { value: '0', label: 'Ngừng hoạt động' }] }
+      ]
+    });
+  </script>
+</body>
+</html>

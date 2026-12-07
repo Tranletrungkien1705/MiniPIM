@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="vi">
+<!-- port 1:1 Create.cshtml, Update.cshtml, MainInformation.cshtml — Mst_Customer -->
+<!-- port 1:1 AdditionalInformation.cshtml, BindDataMst_Customer.cshtml, Modals.cshtml — Mst_Customer -->
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quản trị Khách hàng (Mst_Customer) — MiniPIM</title>
+  <link rel="stylesheet" href="/screens/screens.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-title"><span>MiniPIM</span> · <span>Khách hàng &amp; Đối tác (Mst_Customer)</span></div>
+    <nav class="topbar-nav">
+      <a class="topbar-link" href="/customers">Mở trong SPA</a>
+      <a class="topbar-link" href="/screens-catalog">Tất cả Màn hình 1:1</a>
+    </nav>
+  </header>
+
+  <main class="wrap">
+    <div class="header-row">
+      <div>
+        <h1>Danh mục Khách hàng &amp; Đối tác (Mst_Customer)</h1>
+        <div class="subtitle">Hồ sơ khách hàng đầy đủ thông tin định danh, địa giới hành chính, pháp lý, 6 cờ vai trò và trường động</div>
+      </div>
+      <div class="toolbar">
+        <button class="btn ghost sm" id="btnXlsx">Xuất Excel (.xlsx)</button>
+        <button class="btn ghost sm" id="btnPdf">In / Tải PDF</button>
+        <button class="btn" id="btnNew">+ Thêm khách hàng</button>
+      </div>
+    </div>
+
+    <div id="flash" class="flash"></div>
+
+    <div class="card">
+      <div class="toolbar">
+        <input id="q" style="flex:1;min-width:220px" placeholder="Tìm theo Mã KH, Tên KH, SĐT, Email, MST..." />
+        <select id="fType">
+          <option value="">— Tất cả loại KH —</option>
+          <option value="CANHAN">Cá nhân (CANHAN)</option>
+          <option value="TOCHUC">Tổ chức (TOCHUC)</option>
+        </select>
+        <select id="fActive">
+          <option value="">— Tất cả trạng thái —</option>
+          <option value="1">Đang hoạt động</option>
+          <option value="0">Ngừng hoạt động</option>
+        </select>
+        <button class="btn sm" id="btnSearch">Tìm kiếm</button>
+      </div>
+    </div>
+
+    <div class="card" style="padding:0;overflow:hidden">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Mã KH</th>
+              <th>Tên khách hàng</th>
+              <th>Loại</th>
+              <th>SĐT / Email</th>
+              <th>MST / Giấy tờ</th>
+              <th>Nhóm / Nguồn</th>
+              <th>Khu vực / Địa chỉ</th>
+              <th>Trạng thái</th>
+              <th class="right">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <div class="pager" id="pager"></div>
+    </div>
+  </main>
+
+  <div class="modal-bg" id="custModal">
+    <div class="modal xl">
+      <div class="modal-head">
+        <h2 id="custModalTitle">Thêm mới Khách hàng</h2>
+        <button class="btn gray sm" onclick="closeCustModal()">Đóng</button>
+      </div>
+
+      <div class="tabs">
+        <button class="tab-btn active" data-ctab="main" onclick="switchCustTab('main')">1. Thông tin chính (MainInformation)</button>
+        <button class="tab-btn" data-ctab="addr" onclick="switchCustTab('addr')">2. Địa giới &amp; Khu vực</button>
+        <button class="tab-btn" data-ctab="add" onclick="switchCustTab('add')">3. Pháp lý &amp; Bổ sung (AdditionalInformation)</button>
+      </div>
+
+      <div id="ctab_main">
+        <div class="grid-3">
+          <div class="fld"><label>Mã khách hàng (CustomerCode) *</label><input id="c_CustomerCode" placeholder="VD: KH-DEMO-01" /></div>
+          <div class="fld"><label>Tên khách hàng (CustomerName) *</label><input id="c_CustomerName" /></div>
+          <div class="fld"><label>Loại khách hàng (CustomerType)</label>
+            <select id="c_CustomerType">
+              <option value="CANHAN">Cá nhân (CANHAN)</option>
+              <option value="TOCHUC">Tổ chức (TOCHUC)</option>
+            </select>
+          </div>
+          <div class="fld"><label>Điện thoại (Phone)</label><input id="c_CustomerMobilePhone" placeholder="09xxxxxxxx" /></div>
+          <div class="fld"><label>Email</label><input id="c_CustomerEmail" placeholder="email@company.vn" /></div>
+          <div class="fld"><label>Trạng thái (FlagActive)</label>
+            <select id="c_FlagActive"><option value="1">Đang hoạt động (1)</option><option value="0">Ngừng hoạt động (0)</option></select>
+          </div>
+          <div class="fld"><label>Nhóm khách hàng (CustomerGroupCode)</label><select id="c_CustomerGrpCode"></select></div>
+          <div class="fld"><label>Nguồn khách hàng (CustomerSourceCode)</label><select id="c_CustomerSourceCode"></select></div>
+          <div class="fld"><label>Giới tính</label>
+            <select id="c_CustomerGender"><option value="MALE">Nam</option><option value="FEMALE">Nữ</option><option value="OTHER">Khác / Tổ chức</option></select>
+          </div>
+        </div>
+        <div class="toolbar" style="margin-top:12px">
+          <label><input type="checkbox" id="c_FlagDealer" /> Đại lý</label>
+          <label><input type="checkbox" id="c_FlagSupplier" /> Nhà cung cấp</label>
+          <label><input type="checkbox" id="c_FlagShipper" /> Giao vận</label>
+          <label><input type="checkbox" id="c_FlagEndUser" checked /> KH cuối</label>
+          <label><input type="checkbox" id="c_FlagBank" /> Ngân hàng</label>
+          <label><input type="checkbox" id="c_FlagInsurrance" /> Bảo hiểm</label>
+        </div>
+      </div>
+
+      <div id="ctab_addr" style="display:none">
+        <div class="grid-2">
+          <div class="fld"><label>Khu vực (AreaCode)</label><select id="c_AreaCode"></select></div>
+          <div class="fld"><label>Địa chỉ (Address)</label><input id="c_CustomerAddress" /></div>
+        </div>
+        <div class="grid-3" style="margin-top:10px">
+          <div class="fld"><label>Tỉnh / Thành phố (ProvinceCode)</label><select id="c_ProvinceCode" onchange="onProvinceChanged()"></select></div>
+          <div class="fld"><label>Quận / Huyện (DistrictCode)</label><select id="c_DistrictCode" onchange="onDistrictChanged()"></select></div>
+          <div class="fld"><label>Phường / Xã (WardCode)</label><select id="c_WardCode"></select></div>
+        </div>
+      </div>
+
+      <div id="ctab_add" style="display:none">
+        <div class="grid-3">
+          <div class="fld"><label>Mã số thuế (TaxCode)</label><input id="c_TaxCode" /></div>
+          <div class="fld"><label>Loại giấy tờ (GovIDType)</label><select id="c_GovIdType"></select></div>
+          <div class="fld"><label>Số giấy tờ (GovIDNo)</label><input id="c_GovIdCardNo" /></div>
+          <div class="fld"><label>Người đại diện</label><input id="c_RepresentName" /></div>
+          <div class="fld"><label>Chức vụ</label><input id="c_RepresentPosition" /></div>
+          <div class="fld"><label>Người liên hệ</label><input id="c_ContactName" /></div>
+          <div class="fld"><label>Ngân hàng</label><input id="c_BankName" /></div>
+          <div class="fld"><label>Số tài khoản</label><input id="c_BankAccountNo" /></div>
+          <div class="fld"><label>Ghi chú</label><input id="c_Remark" /></div>
+        </div>
+      </div>
+
+      <div class="modal-foot">
+        <button class="btn ghost" style="margin-right:auto" onclick="checkDuplicate()">Kiểm tra trùng (SĐT/Email/MST)</button>
+        <button class="btn gray" onclick="closeCustModal()">Hủy</button>
+        <button class="btn" onclick="saveCustomer()">Lưu khách hàng</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/screens/master-common.js"></script>
+  <script>
+    const { apiFetch, exportTable, showFlash, esc } = MiniPimScreen;
+    let rows = [], page = 1, editingId = 0;
+    const pageSize = 10;
+    let allDistricts = [], allWards = [], areas = [], groups = [], sources = [], provinces = [], govs = [];
+
+    async function initLookups() {
+      const [a, g, s, p, d, w, gv] = await Promise.all([
+        apiFetch('/api/v1/areas'),
+        apiFetch('/api/v1/customer-groups'),
+        apiFetch('/api/v1/customer-sources'),
+        apiFetch('/api/v1/provinces'),
+        apiFetch('/api/v1/districts'),
+        apiFetch('/api/v1/wards'),
+        apiFetch('/api/v1/gov-id-types')
+      ]);
+      areas = a || []; groups = g || []; sources = s || [];
+      provinces = p || []; allDistricts = d || []; allWards = w || []; govs = gv || [];
+
+      fillSelect('c_AreaCode', areas, 'areaCode', 'areaName', '— Chọn khu vực —');
+      fillSelect('c_CustomerGrpCode', groups, 'customerGrpCode', 'customerGrpName', '— Chọn nhóm KH —');
+      fillSelect('c_CustomerSourceCode', sources, 'customerSourceCode', 'customerSourceName', '— Chọn nguồn KH —');
+      fillSelect('c_ProvinceCode', provinces, 'provinceCode', 'provinceName', '— Chọn Tỉnh/TP —');
+      fillSelect('c_GovIdType', govs, 'govIdType', 'govIdTypeName', '— Chọn loại giấy tờ —');
+    }
+
+    function fillSelect(id, list, valKey, lblKey, emptyLabel) {
+      const el = document.getElementById(id);
+      el.innerHTML = `<option value="">${esc(emptyLabel)}</option>` +
+        list.map(x => `<option value="${esc(x[valKey])}">${esc(x[valKey])} — ${esc(x[lblKey])}</option>`).join('');
+    }
+
+    function onProvinceChanged(keepDist, keepWard) {
+      const pv = document.getElementById('c_ProvinceCode').value;
+      const dists = pv ? allDistricts.filter(d => d.provinceCode === pv) : allDistricts;
+      fillSelect('c_DistrictCode', dists, 'districtCode', 'districtName', '— Chọn Quận/Huyện —');
+      if (keepDist) document.getElementById('c_DistrictCode').value = keepDist;
+      onDistrictChanged(keepWard);
+    }
+
+    function onDistrictChanged(keepWard) {
+      const dc = document.getElementById('c_DistrictCode').value;
+      const ws = dc ? allWards.filter(w => w.districtCode === dc) : allWards;
+      fillSelect('c_WardCode', ws, 'wardCode', 'wardName', '— Chọn Phường/Xã —');
+      if (keepWard) document.getElementById('c_WardCode').value = keepWard;
+    }
+
+    async function load() {
+      try {
+        const sp = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+        const q = document.getElementById('q').value.trim();
+        const ct = document.getElementById('fType').value;
+        const fa = document.getElementById('fActive').value;
+        if (q) sp.set('q', q);
+        if (ct) sp.set('customerType', ct);
+        if (fa) sp.set('flagActive', fa);
+        const res = await apiFetch(`/api/v1/masters/mst_customer?${sp.toString()}`);
+        rows = res.items || [];
+        render(res.total || rows.length, res.totalPages || 1);
+      } catch (e) { showFlash(false, e.message); }
+    }
+
+    function render(total, totalPages) {
+      const tb = document.getElementById('tbody');
+      if (!rows.length) {
+        tb.innerHTML = '<tr><td colspan="9" class="center" style="padding:20px;color:#64748b">Không có khách hàng.</td></tr>';
+      } else {
+        tb.innerHTML = rows.map(c => `
+          <tr>
+            <td class="mono"><b>${esc(c.customerCode)}</b></td>
+            <td><b>${esc(c.customerName)}</b></td>
+            <td><span class="badge info">${esc(c.customerType)}</span></td>
+            <td><div>${esc(c.phone || '—')}</div><div style="font-size:11.5px;color:#64748b">${esc(c.email || '')}</div></td>
+            <td><div>${esc(c.taxCode || '—')}</div><div style="font-size:11.5px;color:#64748b">${esc(c.govIdType || '')} ${esc(c.govIdNo || '')}</div></td>
+            <td><div>${esc(c.customerGrpName || c.customerGrpCode || '—')}</div><div style="font-size:11.5px;color:#64748b">${esc(c.customerSourceName || c.customerSourceCode || '')}</div></td>
+            <td><div>${esc(c.areaName || c.areaCode || '—')}</div><div style="font-size:11.5px;color:#64748b">${esc([c.address, c.districtName, c.provinceName].filter(Boolean).join(', '))}</div></td>
+            <td><span class="badge ${c.flagActive === '1' ? 'ok' : 'off'}">${c.flagActive === '1' ? 'Hoạt động' : 'Ngừng'}</span></td>
+            <td class="right">
+              <button class="btn ghost sm" onclick="openEdit(${c.id})">Sửa</button>
+              <button class="btn gray sm" onclick="delCust(${c.id})">Xóa</button>
+            </td>
+          </tr>
+        `).join('');
+      }
+      const start = total === 0 ? 0 : (page - 1) * pageSize + 1;
+      const end = Math.min(total, page * pageSize);
+      document.getElementById('pager').innerHTML = `
+        <span>Hiển thị ${start}–${end} / ${total} khách hàng</span>
+        <div class="toolbar">
+          <button class="btn gray sm" ${page <= 1 ? 'disabled' : ''} onclick="page--;load()">Trước</button>
+          <span>Trang ${page}/${totalPages}</span>
+          <button class="btn gray sm" ${page >= totalPages ? 'disabled' : ''} onclick="page++;load()">Sau</button>
+        </div>
+      `;
+    }
+
+    function switchCustTab(name) {
+      ['main', 'addr', 'add'].forEach(t => {
+        document.getElementById(`ctab_${t}`).style.display = t === name ? 'block' : 'none';
+      });
+      document.querySelectorAll('[data-ctab]').forEach(b => b.classList.toggle('active', b.dataset.ctab === name));
+    }
+
+    function openNew() {
+      editingId = 0;
+      document.getElementById('custModalTitle').textContent = 'Thêm mới Khách hàng (Create / MainInformation)';
+      ['CustomerCode','CustomerName','CustomerMobilePhone','CustomerEmail','CustomerAddress','TaxCode','GovIdCardNo','RepresentName','RepresentPosition','ContactName','BankName','BankAccountNo','Remark']
+        .forEach(k => document.getElementById(`c_${k}`).value = '');
+      document.getElementById('c_CustomerType').value = 'CANHAN';
+      document.getElementById('c_FlagActive').value = '1';
+      document.getElementById('c_CustomerGender').value = 'MALE';
+      document.getElementById('c_AreaCode').value = '';
+      document.getElementById('c_CustomerGrpCode').value = '';
+      document.getElementById('c_CustomerSourceCode').value = '';
+      document.getElementById('c_ProvinceCode').value = '';
+      onProvinceChanged();
+      document.getElementById('c_GovIdType').value = '';
+      document.getElementById('c_FlagDealer').checked = false;
+      document.getElementById('c_FlagSupplier').checked = false;
+      document.getElementById('c_FlagShipper').checked = false;
+      document.getElementById('c_FlagEndUser').checked = true;
+      document.getElementById('c_FlagBank').checked = false;
+      document.getElementById('c_FlagInsurrance').checked = false;
+      switchCustTab('main');
+      document.getElementById('custModal').classList.add('open');
+    }
+
+    async function openEdit(id) {
+      try {
+        const c = await apiFetch(`/api/v1/customers/${id}`);
+        editingId = c.id;
+        document.getElementById('custModalTitle').textContent = `Cập nhật Khách hàng: ${c.customerCode}`;
+        document.getElementById('c_CustomerCode').value = c.customerCode || '';
+        document.getElementById('c_CustomerName').value = c.customerName || '';
+        document.getElementById('c_CustomerType').value = c.customerType || 'CANHAN';
+        document.getElementById('c_CustomerMobilePhone').value = c.customerMobilePhone || c.customerPhoneNo || '';
+        document.getElementById('c_CustomerEmail').value = c.customerEmail || c.contactEmail || '';
+        document.getElementById('c_FlagActive').value = c.flagActive || '1';
+        document.getElementById('c_CustomerGrpCode').value = (c.customerGrpCode || '').split(',')[0].trim();
+        document.getElementById('c_CustomerSourceCode').value = c.customerSourceCode || '';
+        document.getElementById('c_CustomerGender').value = c.customerGender || 'MALE';
+        document.getElementById('c_AreaCode').value = c.areaCode || '';
+        document.getElementById('c_CustomerAddress').value = c.customerAddress || '';
+        document.getElementById('c_ProvinceCode').value = c.provinceCode || '';
+        onProvinceChanged(c.districtCode || '', c.wardCode || '');
+        document.getElementById('c_TaxCode').value = c.taxCode || '';
+        document.getElementById('c_GovIdType').value = c.govIdType || '';
+        document.getElementById('c_GovIdCardNo').value = c.govIdCardNo || '';
+        document.getElementById('c_RepresentName').value = c.representName || '';
+        document.getElementById('c_RepresentPosition').value = c.representPosition || '';
+        document.getElementById('c_ContactName').value = c.contactName || '';
+        document.getElementById('c_BankName').value = c.bankName || '';
+        document.getElementById('c_BankAccountNo').value = c.bankAccountNo || '';
+        document.getElementById('c_Remark').value = c.remark || '';
+        document.getElementById('c_FlagDealer').checked = c.flagDealer === '1';
+        document.getElementById('c_FlagSupplier').checked = c.flagSupplier === '1';
+        document.getElementById('c_FlagShipper').checked = c.flagShipper === '1';
+        document.getElementById('c_FlagEndUser').checked = c.flagEndUser === '1';
+        document.getElementById('c_FlagBank').checked = c.flagBank === '1';
+        document.getElementById('c_FlagInsurrance').checked = c.flagInsurrance === '1';
+        switchCustTab('main');
+        document.getElementById('custModal').classList.add('open');
+      } catch (e) { showFlash(false, e.message); }
+    }
+
+    function closeCustModal() { document.getElementById('custModal').classList.remove('open'); }
+
+    async function checkDuplicate() {
+      try {
+        const res = await apiFetch('/api/v1/customers/check', {
+          method: 'POST',
+          body: {
+            id: editingId,
+            customerMobilePhone: document.getElementById('c_CustomerMobilePhone').value,
+            contactEmail: document.getElementById('c_CustomerEmail').value,
+            mst: document.getElementById('c_TaxCode').value
+          }
+        });
+        showFlash(res.action !== '1', res.action === '1' ? res.messages : 'Không phát hiện trùng SĐT/Email/MST.');
+      } catch (e) { showFlash(false, e.message); }
+    }
+
+    async function saveCustomer() {
+      const grpCode = document.getElementById('c_CustomerGrpCode').value;
+      const srcCode = document.getElementById('c_CustomerSourceCode').value;
+      const areaCode = document.getElementById('c_AreaCode').value;
+      const provCode = document.getElementById('c_ProvinceCode').value;
+      const distCode = document.getElementById('c_DistrictCode').value;
+      const wardCode = document.getElementById('c_WardCode').value;
+      const govCode = document.getElementById('c_GovIdType').value;
+
+      const payload = {
+        id: editingId,
+        customerCode: document.getElementById('c_CustomerCode').value,
+        customerName: document.getElementById('c_CustomerName').value,
+        customerType: document.getElementById('c_CustomerType').value,
+        customerMobilePhone: document.getElementById('c_CustomerMobilePhone').value,
+        customerEmail: document.getElementById('c_CustomerEmail').value,
+        contactEmail: document.getElementById('c_CustomerEmail').value,
+        flagActive: document.getElementById('c_FlagActive').value,
+        customerGrpCode: grpCode,
+        customerGrpName: groups.find(g => g.customerGrpCode === grpCode)?.customerGrpName || '',
+        customerSourceCode: srcCode,
+        customerSourceName: sources.find(s => s.customerSourceCode === srcCode)?.customerSourceName || '',
+        customerGender: document.getElementById('c_CustomerGender').value,
+        areaCode,
+        areaName: areas.find(a => a.areaCode === areaCode)?.areaName || '',
+        customerAddress: document.getElementById('c_CustomerAddress').value,
+        provinceCode: provCode,
+        provinceName: provinces.find(p => p.provinceCode === provCode)?.provinceName || '',
+        districtCode: distCode,
+        districtName: allDistricts.find(d => d.districtCode === distCode)?.districtName || '',
+        wardCode,
+        wardName: allWards.find(w => w.wardCode === wardCode)?.wardName || '',
+        taxCode: document.getElementById('c_TaxCode').value,
+        mst: document.getElementById('c_TaxCode').value,
+        govIdType: govCode,
+        govIdTypeName: govs.find(g => g.govIdType === govCode)?.govIdTypeName || '',
+        govIdCardNo: document.getElementById('c_GovIdCardNo').value,
+        representName: document.getElementById('c_RepresentName').value,
+        representPosition: document.getElementById('c_RepresentPosition').value,
+        contactName: document.getElementById('c_ContactName').value,
+        bankName: document.getElementById('c_BankName').value,
+        bankAccountNo: document.getElementById('c_BankAccountNo').value,
+        remark: document.getElementById('c_Remark').value,
+        flagDealer: document.getElementById('c_FlagDealer').checked ? '1' : '0',
+        flagSupplier: document.getElementById('c_FlagSupplier').checked ? '1' : '0',
+        flagShipper: document.getElementById('c_FlagShipper').checked ? '1' : '0',
+        flagEndUser: document.getElementById('c_FlagEndUser').checked ? '1' : '0',
+        flagBank: document.getElementById('c_FlagBank').checked ? '1' : '0',
+        flagInsurrance: document.getElementById('c_FlagInsurrance').checked ? '1' : '0'
+      };
+      try {
+        await apiFetch('/api/v1/customers', { method: 'POST', body: payload });
+        closeCustModal();
+        showFlash(true, editingId ? 'Cập nhật khách hàng thành công!' : 'Tạo mới khách hàng thành công!');
+        load();
+      } catch (e) { showFlash(false, e.message); }
+    }
+
+    async function delCust(id) {
+      try {
+        await apiFetch(`/api/v1/customers/${id}`, { method: 'DELETE' });
+        showFlash(true, 'Đã xóa khách hàng!');
+        load();
+      } catch (e) { showFlash(false, e.message); }
+    }
+
+    async function doExport(fmt) {
+      try {
+        const res = await apiFetch('/api/v1/masters/mst_customer?page=1&pageSize=200');
+        const list = res.items || [];
+        await exportTable(fmt, {
+          title: 'DANH MỤC KHÁCH HÀNG (Mst_Customer)',
+          subtitle: `Tổng số: ${list.length} khách hàng`,
+          fileName: 'MiniPIM-Mst_Customer',
+          headers: ['Mã KH', 'Tên khách hàng', 'Loại', 'SĐT', 'Email', 'Địa chỉ', 'MST', 'Loại giấy tờ', 'Số giấy tờ', 'Nhóm KH', 'Nguồn KH', 'Khu vực', 'Tỉnh/TP', 'Trạng thái'],
+          rows: list.map(c => [c.customerCode, c.customerName, c.customerType, c.phone, c.email, c.address, c.taxCode || '', c.govIdType || '', c.govIdNo || '', c.customerGroupCode || '', c.customerSourceCode || '', c.areaCode || '', c.provinceCode || '', c.flagActive === '1' ? 'Hoạt động' : 'Ngừng'])
+        });
+      } catch (e) { showFlash(false, e.message); }
+    }
+
+    document.getElementById('btnSearch').onclick = () => { page = 1; load(); };
+    document.getElementById('q').onkeydown = (e) => { if (e.key === 'Enter') { page = 1; load(); } };
+    document.getElementById('fType').onchange = () => { page = 1; load(); };
+    document.getElementById('fActive').onchange = () => { page = 1; load(); };
+    document.getElementById('btnNew').onclick = openNew;
+    document.getElementById('btnXlsx').onclick = () => doExport('xlsx');
+    document.getElementById('btnPdf').onclick = () => doExport('pdf');
+
+    initLookups().then(load);
+  </script>
+</body>
+</html>

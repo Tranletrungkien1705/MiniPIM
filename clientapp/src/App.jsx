@@ -18,6 +18,19 @@ import MasterDataPage from './pages/MasterDataPage'
 import MediaManagerPage from './pages/MediaManagerPage'
 import SpecPricesPage from './pages/SpecPricesPage'
 import SystemPortalPage from './pages/SystemPortalPage'
+import ScreensCatalogPage from './pages/ScreensCatalogPage'
+
+const MASTER_SIDEBAR_ITEMS = [
+  { to: '/customers', path: '/customers', label: 'Khách hàng Mst_Customer', icon: 'users', end: true, keywords: 'khach hang mst_customer' },
+  { to: '/products', path: '/products', label: 'Sản phẩm & BOM Mst_Product', icon: 'package', end: true, keywords: 'san pham bom mst_product' },
+  { to: '/master-data?tab=areas', path: '/master-data', tabs: ['areas'], label: 'Khu vực Mst_Area', icon: 'globe', keywords: 'khu vuc mst_area' },
+  { to: '/master-data?tab=cgroups', path: '/master-data', tabs: ['cgroups'], label: 'Nhóm KH Mst_CustomerGroup', icon: 'layers', keywords: 'nhom kh mst_customergroup' },
+  { to: '/master-data?tab=csources', path: '/master-data', tabs: ['csources'], label: 'Nguồn KH Mst_CustomerSource', icon: 'folder', keywords: 'nguon kh mst_customersource' },
+  { to: '/master-data?tab=provinces', path: '/master-data', tabs: ['provinces'], label: 'Tỉnh/Thành Mst_Province', icon: 'globe', keywords: 'tinh thanh mst_province' },
+  { to: '/master-data?tab=districts', path: '/master-data', tabs: ['districts'], label: 'Quận/Huyện Mst_District', icon: 'globe', keywords: 'quan huyen mst_district' },
+  { to: '/master-data?tab=wards', path: '/master-data', tabs: ['wards'], label: 'Phường/Xã Mst_Ward', icon: 'globe', keywords: 'phuong xa mst_ward' },
+  { to: '/master-data?tab=gov', path: '/master-data', tabs: ['gov'], label: 'Loại giấy tờ Mst_GovIDType', icon: 'file', keywords: 'loai giay to mst_govidtype' }
+]
 
 const MODULES = [
   {
@@ -111,7 +124,7 @@ const MODULES = [
       {
         to: '/master-data?tab=areas',
         path: '/master-data',
-        tabs: ['areas', 'geo'],
+        tabs: ['areas', 'provinces', 'districts', 'wards', 'geo'],
         defaultForPath: true,
         label: 'Địa bàn & Địa giới (Geo)',
         icon: 'globe',
@@ -197,6 +210,14 @@ const MODULES = [
         label: 'Liên hệ & Hỗ trợ',
         icon: 'phone',
         keywords: 'contact lien he ho tro'
+      },
+      {
+        to: '/screens-catalog',
+        path: '/screens-catalog',
+        label: 'Tất cả Màn hình 1:1',
+        icon: 'layers',
+        end: true,
+        keywords: 'tat ca man hinh 1:1 provenance productcenter'
       }
     ]
   }
@@ -264,12 +285,23 @@ function Layout({ orgTick }) {
     )
   }, [activeModule, navQuery])
 
+  const filteredMasterItems = useMemo(() => {
+    const q = navQuery.trim().toLowerCase()
+    if (!q) return MASTER_SIDEBAR_ITEMS
+    return MASTER_SIDEBAR_ITEMS.filter(
+      it => it.label.toLowerCase().includes(q) || it.keywords.includes(q)
+    )
+  }, [navQuery])
+
   const flatCommands = useMemo(() => {
     const list = []
     MODULES.forEach(m => {
       m.items.forEach(it => {
         list.push({ label: it.label, group: m.label, path: it.to })
       })
+    })
+    MASTER_SIDEBAR_ITEMS.forEach(it => {
+      list.push({ label: it.label, group: 'Danh mục Master (ProductCenter)', path: it.to })
     })
     return list
   }, [])
@@ -311,6 +343,10 @@ function Layout({ orgTick }) {
         </nav>
 
         <div className="ecore-top-right">
+          <Link to="/screens-catalog" className="ecore-top-btn">
+            <Icon name="layers" size={14} />
+            <span>Tất cả Màn hình 1:1</span>
+          </Link>
           <button type="button" className="ecore-top-btn" onClick={() => setCmdOpen(true)}>
             <Icon name="search" size={14} />
             <span>Tìm nhanh</span>
@@ -371,6 +407,30 @@ function Layout({ orgTick }) {
                 Không có mục khớp từ khóa.
               </div>
             )}
+
+            <div className="ecore-sidebar-section-head">Danh mục Master (ProductCenter)</div>
+            {filteredMasterItems.map(it => {
+              const active = isItemActive(it, loc.pathname, tabParam)
+              return (
+                <Link
+                  key={`master-${it.to}`}
+                  to={it.to}
+                  title={sidebarCollapsed ? it.label : undefined}
+                  className={`ecore-sublink${active ? ' active' : ''}`}
+                >
+                  <Icon name={it.icon} size={15} />
+                  <span>{it.label}</span>
+                </Link>
+              )
+            })}
+            <Link
+              to="/screens-catalog"
+              title={sidebarCollapsed ? 'Tất cả Màn hình 1:1' : undefined}
+              className={`ecore-sublink${loc.pathname === '/screens-catalog' ? ' active' : ''}`}
+            >
+              <Icon name="layers" size={15} />
+              <span>Tất cả Màn hình 1:1</span>
+            </Link>
           </nav>
 
           <div className="ecore-sidebar-foot" key={orgTick}>
@@ -432,6 +492,7 @@ export default function App() {
         <Route path="master-data" element={<MasterDataPage />} />
         <Route path="media" element={<MediaManagerPage />} />
         <Route path="portal" element={<SystemPortalPage />} />
+        <Route path="screens-catalog" element={<ScreensCatalogPage />} />
       </Route>
     </Routes>
   )

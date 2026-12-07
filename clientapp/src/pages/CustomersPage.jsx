@@ -119,14 +119,55 @@ export default function CustomersPage() {
     return out
   }
 
+  const buildCustomerExportPayload = () => ({
+    title: 'DANH MỤC KHÁCH HÀNG (Mst_Customer)',
+    subtitle: `Tổng số: ${rows.length} khách hàng`,
+    fileName: 'MiniPIM-Mst_Customer',
+    headers: ['Mã KH', 'Tên khách hàng', 'Loại', 'SĐT', 'Email', 'Địa chỉ', 'MST', 'Giấy tờ', 'Nhóm KH', 'Nguồn KH', 'Khu vực', 'Tỉnh/TP', 'Trạng thái'],
+    rows: rows.map(c => [
+      c.customerCode,
+      c.customerName,
+      c.customerType,
+      c.customerMobilePhone || c.customerPhoneNo || '',
+      c.customerEmail || c.contactEmail || '',
+      c.customerAddress || '',
+      c.taxCode || c.mst || '',
+      c.govIdType ? `${c.govIdType}${c.govIdCardNo ? ': ' + c.govIdCardNo : ''}` : (c.govIdCardNo || ''),
+      c.customerGrpName || c.customerGrpCode || '',
+      c.customerSourceName || c.customerSourceCode || '',
+      c.areaName || c.areaCode || '',
+      c.provinceName || c.provinceCode || '',
+      c.flagActive === '1' ? 'Hoạt động' : 'Ngừng'
+    ]),
+    columnWidths: [14, 28, 10, 14, 22, 24, 14, 18, 18, 16, 16, 16, 12]
+  })
+
   return (
     <>
       <div className="toolbar">
         <div>
-          <h1 style={{ margin: 0 }}>Danh mục Khách hàng &amp; Đối tác</h1>
+          <h1 style={{ margin: 0 }}>Danh mục Khách hàng &amp; Đối tác (Mst_Customer)</h1>
           <div className="muted" style={{ fontSize: 12 }}>Quản lý hồ sơ khách hàng, đại lý, nhà cung cấp, địa bàn và thông tin xuất hóa đơn</div>
         </div>
         <div className="sp" />
+        <button
+          className="btn ghost sm"
+          onClick={async () => {
+            try { await api.exportTableExcel(buildCustomerExportPayload()) }
+            catch (e) { setMsg({ ok: false, text: e.message }) }
+          }}
+        >
+          Xuất Excel (.xlsx)
+        </button>
+        <button
+          className="btn ghost sm"
+          onClick={async () => {
+            try { await api.exportTablePdf(buildCustomerExportPayload()) }
+            catch (e) { setMsg({ ok: false, text: e.message }) }
+          }}
+        >
+          In / Tải PDF
+        </button>
         <button className="btn danger sm" disabled={selectedIds.length === 0} onClick={deleteSelected}>Xóa đã chọn ({selectedIds.length})</button>
         <button className="btn" onClick={() => setEditingId(0)}>+ Thêm khách hàng</button>
       </div>

@@ -225,9 +225,17 @@ export const api = {
   productCustomFields: () => req(`${BASE_V1}/product-custom-fields`),
   updateProductCustomField: (code, b) => req(`${BASE_V1}/product-custom-fields/${encodeURIComponent(code)}`, { method: 'PUT', body: b }),
 
+  // Unified Masters CRUD + Pagination
+  masters: (entity, params = {}) => req(`${BASE_V1}/masters/${encodeURIComponent(entity)}${qs(params)}`),
+  createMaster: (entity, b) => req(`${BASE_V1}/masters/${encodeURIComponent(entity)}`, { method: 'POST', body: b }),
+  updateMaster: (entity, key, b) => req(`${BASE_V1}/masters/${encodeURIComponent(entity)}/${encodeURIComponent(key)}`, { method: 'PUT', body: b }),
+  deleteMaster: (entity, key) => req(`${BASE_V1}/masters/${encodeURIComponent(entity)}/${encodeURIComponent(key)}`, { method: 'DELETE' }),
+
   // Export Excel & PDF
   exportPimExcel: () => downloadFile(`${BASE_V1}/export/pim.xlsx`, {}, 'MiniPIM-Catalog.xlsx'),
   exportPimPdf: () => downloadFile(`${BASE_V1}/export/pim.pdf`, {}, 'MiniPIM-Catalog.pdf'),
+  exportMasterExcel: (entity) => downloadFile(`${BASE_V1}/export/masters/${encodeURIComponent(entity)}.xlsx`, {}, `MiniPIM-${entity}.xlsx`),
+  exportMasterPdf: (entity) => downloadFile(`${BASE_V1}/export/masters/${encodeURIComponent(entity)}.pdf`, {}, `MiniPIM-${entity}.pdf`),
   exportProductSpecPdf: (id) => downloadFile(`${BASE_V1}/export/products/${id}/spec.pdf`, {}, `MiniPIM-Spec-${id}.pdf`),
   exportTableExcel: (payload) => downloadFile(`${BASE_V1}/export/table.xlsx`, { method: 'POST', body: payload }, payload?.fileName || 'minipim-table.xlsx'),
   exportTablePdf: (payload) => downloadFile(`${BASE_V1}/export/table.pdf`, { method: 'POST', body: payload }, payload?.fileName || 'minipim-table.pdf')

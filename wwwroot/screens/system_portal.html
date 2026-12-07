@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="vi">
+<!-- port 1:1 Index.cshtml, About.cshtml, Contact.cshtml — SystemPortal -->
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cổng Hệ thống &amp; Tích hợp API — MiniPIM</title>
+  <link rel="stylesheet" href="/screens/screens.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-title"><span>MiniPIM</span> · <span>Cổng Hệ thống, Liên hệ &amp; Gateway API</span></div>
+    <nav class="topbar-nav">
+      <a class="topbar-link" href="/portal">Mở trong SPA</a>
+      <a class="topbar-link" href="/screens-catalog">Tất cả Màn hình 1:1</a>
+    </nav>
+  </header>
+
+  <main class="wrap">
+    <div class="header-row">
+      <div>
+        <h1>Thông tin Hệ thống &amp; Cổng Tích hợp Dữ liệu</h1>
+        <div class="subtitle">Thông số vận hành nền tảng, thống kê dữ liệu, danh mục API và danh bạ hỗ trợ</div>
+      </div>
+      <div class="toolbar">
+        <button class="btn ghost sm" onclick="doExport('xlsx')">Xuất Excel (.xlsx)</button>
+        <button class="btn ghost sm" onclick="doExport('pdf')">In / Tải PDF</button>
+      </div>
+    </div>
+
+    <div id="flash" class="flash"></div>
+    <div class="kpi-row" id="kpis"></div>
+
+    <div class="card">
+      <h2 style="margin-top:0">Danh mục API Tích hợp Doanh nghiệp</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Nhóm API</th><th>Method</th><th>Đường dẫn</th><th>Mô tả</th><th class="right">Thử nhanh</th></tr></thead>
+          <tbody id="apiBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card" id="tryBox" style="display:none">
+      <h3 style="margin-top:0">Kết quả gọi API: <span id="tryPath" class="mono"></span></h3>
+      <pre id="tryOut" class="mono" style="background:#f8fafc;padding:12px;border-radius:8px;max-height:280px;overflow:auto"></pre>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-top:0">Danh bạ Hỗ trợ Kỹ thuật</h2>
+      <div id="contactInfo" class="grid-3"></div>
+    </div>
+  </main>
+
+  <script src="/screens/master-common.js"></script>
+  <script>
+    const { apiFetch, exportTable, showFlash, esc } = MiniPimScreen;
+    let endpoints = [];
+
+    function cleanBrand(s) {
+      return String(s || '').replace(/idocNet/gi, 'MiniPIM Enterprise').replace(/ProductCenter\.Biz\.Web/gi, 'MiniPIM Gateway');
+    }
+
+    async function loadPortal() {
+      try {
+        const [about, contact, biz] = await Promise.all([
+          apiFetch('/api/v1/portal/about'),
+          apiFetch('/api/v1/portal/contact'),
+          apiFetch('/api/v1/portal/biz-index')
+        ]);
+
+        const st = about.stats || {};
+        document.getElementById('kpis').innerHTML = `
+          <div class="kpi"><div class="lbl">Sản phẩm (SKU)</div><div class="val">${st.products ?? 0}</div></div>
+          <div class="kpi"><div class="lbl">Nhóm hàng</div><div class="val">${st.productGroups ?? 0}</div></div>
+          <div class="kpi"><div class="lbl">Khách hàng</div><div class="val">${st.customers ?? 0}</div></div>
+          <div class="kpi"><div class="lbl">Đơn đặt hàng PO</div><div class="val">${st.orderPos ?? 0}</div></div>
+          <div class="kpi"><div class="lbl">Tài nguyên Media</div><div class="val">${st.mediaAssets ?? 0}</div></div>
+        `;
+
+        endpoints = [];
+        (biz.endpointGroups || []).forEach(g => {
+          (g.endpoints || []).forEach(ep => endpoints.push({ group: cleanBrand(g.groupName), method: ep.method, path: ep.path, desc: cleanBrand(ep.description), sampleUrl: ep.sampleUrl }));
+        });
+        document.getElementById('apiBody').innerHTML = endpoints.map(ep => `
+          <tr>
+            <td>${esc(ep.group)}</td>
+            <td><span class="badge ok">${esc(ep.method)}</span></td>
+            <td class="mono">${esc(ep.path)}</td>
+            <td>${esc(ep.desc)}</td>
+            <td class="right"><button class="btn ghost sm" onclick="tryApi('${esc(ep.sampleUrl || ep.path)}')">Chạy thử</button></td>
+          </tr>
+        `).join('');
+
+        document.getElementById('contactInfo').innerHTML = (contact.branches || []).map(b => `
+          <div style="border:1px solid #e2e8f0;border-radius:10px;padding:12px">
+            <div style="font-weight:700;color:#059669">${esc(cleanBrand(b.region))}</div>
+            <div style="font-weight:600;margin:4px 0">${esc(cleanBrand(b.officeName))}</div>
+            <div style="font-size:12.5px;color:#475569">${esc(cleanBrand(b.address))}</div>
+            <div class="mono" style="font-size:12px;margin-top:6px">Tel: ${esc(b.phone)}</div>
+          </div>
+        `).join('');
+      } catch (e) { showFlash(false, e.message); }
+    }
+
+    async function tryApi(path) {
+      try {
+        const res = await apiFetch(path);
+        document.getElementById('tryBox').style.display = 'block';
+        document.getElementById('tryPath').textContent = path;
+        document.getElementById('tryOut').textContent = JSON.stringify(res, null, 2);
+      } catch (e) { showFlash(false, e.message); }
+    }
+
+    async function doExport(fmt) {
+      try {
+        await exportTable(fmt, {
+          title: 'DANH MỤC API TÍCH HỢP MINIPIM',
+          subtitle: `Tổng số: ${endpoints.length} endpoints`,
+          fileName: 'MiniPIM-Gateway-APIs',
+          headers: ['Nhóm API', 'Method', 'Đường dẫn', 'Mô tả'],
+          rows: endpoints.map(e => [e.group, e.method, e.path, e.desc])
+        });
+      } catch (e) { showFlash(false, e.message); }
+    }
+
+    loadPortal();
+  </script>
+</body>
+</html>

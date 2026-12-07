@@ -23,6 +23,8 @@ public interface IPimExportService
     Task<byte[]> ExportPimExcelAsync();
     Task<byte[]> ExportPimPdfAsync();
     Task<byte[]?> ExportProductSpecPdfAsync(int productId);
+    Task<(byte[] Bytes, string FileName)?> ExportMasterExcelAsync(string entity);
+    Task<(byte[] Bytes, string FileName)?> ExportMasterPdfAsync(string entity);
     byte[] ExportTableExcel(TableExportRequest req);
     byte[] ExportTablePdf(TableExportRequest req);
 }
@@ -545,6 +547,202 @@ public sealed class PimExportService(AppDbContext db, ITenantContext tenant) : I
         });
 
         return doc.GeneratePdf();
+    }
+
+    public async Task<(byte[] Bytes, string FileName)?> ExportMasterExcelAsync(string entity)
+    {
+        var req = await BuildMasterExportRequestAsync(entity);
+        if (req == null) return null;
+        return (ExportTableExcel(req), $"{req.FileName}.xlsx");
+    }
+
+    public async Task<(byte[] Bytes, string FileName)?> ExportMasterPdfAsync(string entity)
+    {
+        var req = await BuildMasterExportRequestAsync(entity);
+        if (req == null) return null;
+        return (ExportTablePdf(req), $"{req.FileName}.pdf");
+    }
+
+    private async Task<TableExportRequest?> BuildMasterExportRequestAsync(string entity)
+    {
+        var norm = (entity ?? "").Trim().ToLowerInvariant();
+        var stamp = DateTime.Now.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+        switch (norm)
+        {
+            case "mst_customer":
+            case "customers":
+            {
+                var rows = await db.Customers.OrderBy(c => c.CustomerCode).ToListAsync();
+                return new TableExportRequest(
+                    "DANH MỤC KHÁCH HÀNG (Mst_Customer)",
+                    $"Tổng số: {rows.Count} khách hàng  |  Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}",
+                    $"MiniPIM-Mst_Customer-{stamp}",
+                    ["Mã KH", "Tên khách hàng", "Loại", "SĐT", "Email", "Địa chỉ", "MST", "Loại giấy tờ", "Số giấy tờ", "Nhóm KH", "Nguồn KH", "Khu vực", "Tỉnh/TP", "Quận/Huyện", "Phường/Xã", "Trạng thái"],
+                    rows.Select(c => new List<object?>
+                    {
+                        c.CustomerCode, c.CustomerName, c.CustomerType,
+                        c.CustomerMobilePhone ?? c.CustomerPhoneNo ?? "",
+                        c.CustomerEmail ?? c.ContactEmail ?? "",
+                        c.CustomerAddress ?? "", c.TaxCode ?? c.Mst ?? "",
+                        c.GovIdType ?? "", c.GovIdCardNo ?? "",
+                        c.CustomerGrpCode ?? "", c.CustomerSourceCode ?? "",
+                        c.AreaCode ?? "", c.ProvinceCode ?? "", c.DistrictCode ?? "", c.WardCode ?? "",
+                        c.FlagActive == "1" ? "Hoạt động" : "Ngừng"
+                    }).ToList(),
+                    [14, 28, 10, 14, 22, 26, 14, 10, 14, 14, 14, 12, 10, 12, 14, 12]);
+            }
+            case "mst_product":
+            case "products":
+            {
+                var rows = await db.Products.Include(p => p.Group).OrderBy(p => p.Code).ToListAsync();
+                return new TableExportRequest(
+                    "DANH MỤC HÀNG HÓA & BOM (Mst_Product)",
+                    $"Tổng số: {rows.Count} SKU  |  Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}",
+                    $"MiniPIM-Mst_Product-{stamp}",
+                    ["Mã SKU", "Mã hiển thị", "Tên hàng hóa", "Loại", "Nhóm hàng", "Nhãn hiệu", "ĐVT", "Giá nhập", "Giá bán", "VAT", "Trạng thái"],
+                    rows.Select(p => new List<object?>
+                    {
+                        p.Code, p.ProductCodeUser ?? p.Code, p.Name, p.ProductType,
+                        p.Group?.Name ?? "", p.BrandName ?? p.BrandCode ?? "", p.Uom,
+                        p.CostPrice, p.SalePrice, p.VatRateCode ?? "VAT10",
+                        p.Status == ProductStatus.Active ? "Đang kinh doanh" : "Ngừng"
+                    }).ToList(),
+                    [16, 16, 30, 11, 18, 16, 10, 14, 14, 10, 15]);
+            }
+            case "mst_area":
+            case "areas":
+            {
+                var rows = await db.MstAreas.OrderBy(a => a.AreaLevel).ThenBy(a => a.AreaCode).ToListAsync();
+                return new TableExportRequest(
+                    "DANH MỤC KHU VỰC / ĐỊA BÀN (Mst_Area)",
+                    $"Tổng số: {rows.Count} khu vực  |  Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}",
+                    $"MiniPIM-Mst_Area-{stamp}",
+                    ["Mã khu vực", "Tên khu vực", "Khu vực cha", "Cấp", "Mô tả", "Trạng thái"],
+                    rows.Select(a => new List<object?>
+                    {
+                        a.AreaCode, a.AreaName, string.IsNullOrWhiteSpace(a.AreaCodeParent) ? "Cấp gốc" : a.AreaCodeParent,
+                        a.AreaLevel, a.AreaDesc ?? "", a.FlagActive == "1" ? "Hoạt động" : "Ngừng"
+                    }).ToList(),
+                    [16, 28, 16, 8, 30, 14]);
+            }
+            case "mst_customergroup":
+            case "customer-groups":
+            {
+                var rows = await db.CustomerGroups.OrderBy(g => g.CustomerGrpCode).ToListAsync();
+                return new TableExportRequest(
+                    "DANH MỤC NHÓM KHÁCH HÀNG (Mst_CustomerGroup)",
+                    $"Tổng số: {rows.Count} nhóm  |  Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}",
+                    $"MiniPIM-Mst_CustomerGroup-{stamp}",
+                    ["Mã nhóm KH", "Tên nhóm KH", "Nhóm cha", "Cấp", "Mô tả", "Trạng thái"],
+                    rows.Select(g => new List<object?>
+                    {
+                        g.CustomerGrpCode, g.CustomerGrpName, g.CustomerGrpCodeParent ?? "ALL",
+                        g.CustomerGrpLevel, g.CustomerGrpDesc ?? "", g.FlagActive == "1" ? "Hoạt động" : "Ngừng"
+                    }).ToList(),
+                    [18, 28, 14, 8, 30, 14]);
+            }
+            case "mst_customersource":
+            case "customer-sources":
+            {
+                var rows = await db.CustomerSources.OrderBy(s => s.CustomerSourceCode).ToListAsync();
+                return new TableExportRequest(
+                    "DANH MỤC NGUỒN KHÁCH HÀNG (Mst_CustomerSource)",
+                    $"Tổng số: {rows.Count} nguồn  |  Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}",
+                    $"MiniPIM-Mst_CustomerSource-{stamp}",
+                    ["Mã nguồn KH", "Tên nguồn KH", "Nguồn cha", "Cấp", "Mô tả", "Trạng thái"],
+                    rows.Select(s => new List<object?>
+                    {
+                        s.CustomerSourceCode, s.CustomerSourceName, s.CustomerSourceCodeParent ?? "ALL",
+                        s.CustomerSourceLevel, s.CustomerSourceDesc ?? "", s.FlagActive == "1" ? "Hoạt động" : "Ngừng"
+                    }).ToList(),
+                    [18, 28, 14, 8, 30, 14]);
+            }
+            case "mst_province":
+            case "provinces":
+            {
+                var rows = await db.MstProvinces.OrderBy(p => p.ProvinceCode).ToListAsync();
+                var distCounts = await db.MstDistricts.GroupBy(d => d.ProvinceCode).ToDictionaryAsync(g => g.Key, g => g.Count());
+                return new TableExportRequest(
+                    "DANH MỤC TỈNH / THÀNH PHỐ (Mst_Province)",
+                    $"Tổng số: {rows.Count} tỉnh/thành  |  Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}",
+                    $"MiniPIM-Mst_Province-{stamp}",
+                    ["Mã Tỉnh/TP", "Tên Tỉnh/Thành phố", "Số Quận/Huyện", "Trạng thái"],
+                    rows.Select(p => new List<object?>
+                    {
+                        p.ProvinceCode, p.ProvinceName, distCounts.GetValueOrDefault(p.ProvinceCode, 0),
+                        p.FlagActive == "1" ? "Hoạt động" : "Ngừng"
+                    }).ToList(),
+                    [16, 32, 16, 14]);
+            }
+            case "mst_district":
+            case "districts":
+            {
+                var rows = await db.MstDistricts.OrderBy(d => d.ProvinceCode).ThenBy(d => d.DistrictCode).ToListAsync();
+                var wardCounts = await db.MstWards.GroupBy(w => w.DistrictCode).ToDictionaryAsync(g => g.Key, g => g.Count());
+                return new TableExportRequest(
+                    "DANH MỤC QUẬN / HUYỆN (Mst_District)",
+                    $"Tổng số: {rows.Count} quận/huyện  |  Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}",
+                    $"MiniPIM-Mst_District-{stamp}",
+                    ["Mã Quận/Huyện", "Mã Tỉnh/TP", "Tên Quận/Huyện", "Số Phường/Xã", "Trạng thái"],
+                    rows.Select(d => new List<object?>
+                    {
+                        d.DistrictCode, d.ProvinceCode, d.DistrictName, wardCounts.GetValueOrDefault(d.DistrictCode, 0),
+                        d.FlagActive == "1" ? "Hoạt động" : "Ngừng"
+                    }).ToList(),
+                    [18, 14, 30, 14, 14]);
+            }
+            case "mst_ward":
+            case "wards":
+            {
+                var rows = await db.MstWards.OrderBy(w => w.ProvinceCode).ThenBy(w => w.DistrictCode).ThenBy(w => w.WardCode).ToListAsync();
+                return new TableExportRequest(
+                    "DANH MỤC PHƯỜNG / XÃ (Mst_Ward)",
+                    $"Tổng số: {rows.Count} phường/xã  |  Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}",
+                    $"MiniPIM-Mst_Ward-{stamp}",
+                    ["Mã Phường/Xã", "Mã Tỉnh/TP", "Mã Quận/Huyện", "Tên Phường/Xã", "Trạng thái"],
+                    rows.Select(w => new List<object?>
+                    {
+                        w.WardCode, w.ProvinceCode, w.DistrictCode, w.WardName,
+                        w.FlagActive == "1" ? "Hoạt động" : "Ngừng"
+                    }).ToList(),
+                    [18, 14, 16, 30, 14]);
+            }
+            case "mst_govidtype":
+            case "gov-id-types":
+            {
+                var rows = await db.MstGovIdTypes.OrderBy(g => g.GovIdType).ToListAsync();
+                return new TableExportRequest(
+                    "DANH MỤC LOẠI GIẤY TỜ (Mst_GovIDType)",
+                    $"Tổng số: {rows.Count} loại giấy tờ  |  Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}",
+                    $"MiniPIM-Mst_GovIDType-{stamp}",
+                    ["Mã loại giấy tờ", "Tên loại giấy tờ", "Ghi chú", "Trạng thái"],
+                    rows.Select(g => new List<object?>
+                    {
+                        g.GovIdType, g.GovIdTypeName, g.Remark ?? "",
+                        g.FlagActive == "1" ? "Hoạt động" : "Ngừng"
+                    }).ToList(),
+                    [18, 28, 34, 14]);
+            }
+            case "ord_orderpo":
+            case "order-pos":
+            {
+                var rows = await db.OrderPos.OrderByDescending(o => o.Id).ToListAsync();
+                return new TableExportRequest(
+                    "DANH SÁCH ĐƠN ĐẶT HÀNG ĐẠI LÝ (Ord_Ord_OrderPO)",
+                    $"Tổng số: {rows.Count} đơn PO  |  Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}",
+                    $"MiniPIM-OrderPO-{stamp}",
+                    ["Số PO", "Ngày lập", "Khu vực", "Đại lý", "Trạng thái", "Tổng tiền", "Chiết khấu", "Thuế VAT", "Sau CK", "Đã trả", "Còn lại"],
+                    rows.Select(o => new List<object?>
+                    {
+                        o.OrderPoNo, o.OrderDate ?? "", o.AreaName ?? o.AreaCode ?? "", o.DealerSubName ?? o.DealerCode ?? "",
+                        o.OrdStatus, o.TotalValOrdActual, o.TotalValDiscountActual, o.TotalVatAmount,
+                        o.TotalPriceAfterDiscount, o.TotalValPaid, o.TotalValRemain
+                    }).ToList(),
+                    [16, 12, 18, 26, 12, 14, 13, 13, 14, 14, 14]);
+            }
+            default:
+                return null;
+        }
     }
 
     public byte[] ExportTableExcel(TableExportRequest req)

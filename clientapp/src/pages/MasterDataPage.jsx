@@ -1,26 +1,35 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api } from '../api'
-import { DetailDrawer, Field, Flash, Modal, StatusBadge } from '../components/UiKit'
+import { DetailDrawer, Field, Flash, Modal, Pagination, StatusBadge } from '../components/UiKit'
 
-const MASTER_TABS = ['areas', 'cgroups', 'csources', 'dfields', 'geo', 'gov']
+const MASTER_TABS = ['areas', 'cgroups', 'csources', 'provinces', 'districts', 'wards', 'gov', 'dfields', 'geo']
 
 export default function MasterDataPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const urlTab = searchParams.get('tab')
-  const [tab, setTabState] = useState(() => (MASTER_TABS.includes(urlTab) ? urlTab : 'areas')) // areas | cgroups | csources | dfields | geo | gov
+  const [tab, setTabState] = useState(() => (MASTER_TABS.includes(urlTab) ? urlTab : 'areas'))
 
   useEffect(() => {
     if (urlTab && MASTER_TABS.includes(urlTab) && urlTab !== tab) {
       setTabState(urlTab)
+      setPage(1)
     }
   }, [urlTab])
 
   const setTab = (next) => {
     setTabState(next)
+    setPage(1)
+    setQ('')
+    setFlagFilter('')
     setSearchParams({ tab: next }, { replace: true })
   }
+
   const [msg, setMsg] = useState(null)
+  const [q, setQ] = useState('')
+  const [flagFilter, setFlagFilter] = useState('')
+  const [page, setPage] = useState(1)
+  const pageSize = 10
 
   const [areas, setAreas] = useState([])
   const [cgroups, setCgroups] = useState([])
@@ -31,13 +40,11 @@ export default function MasterDataPage() {
   const [wards, setWards] = useState([])
   const [govTypes, setGovTypes] = useState([])
 
-  // Geo cascading filter
   const [geoProv, setGeoProv] = useState('')
   const [geoDist, setGeoDist] = useState('')
 
-  // Generic modal form & Detail drawer
   const [modal, setModal] = useState(null)
-  const [detailItem, setDetailItem] = useState(null) // { kind, title, subtitle, active, fields, data, code }
+  const [detailItem, setDetailItem] = useState(null)
 
   const loadAll = async () => {
     try {
@@ -46,13 +53,115 @@ export default function MasterDataPage() {
         api.provinces(), api.districts({ provinceCode: geoProv }), api.wards({ provinceCode: geoProv, districtCode: geoDist }),
         api.govIdTypes()
       ])
-      setAreas(a.data || []); setCgroups(cg.data || []); setCsources(cs.data || [])
-      setDfields(df.data || []); setProvinces(pr.data || []); setDistricts(di.data || [])
-      setWards(wa.data || []); setGovTypes(gv.data || [])
+      setAreas(a.data || [])
+      setCgroups(cg.data || [])
+      setCsources(cs.data || [])
+      setDfields(df.data || [])
+      setProvinces(pr.data || [])
+      setDistricts(di.data || [])
+      setWards(wa.data || [])
+      setGovTypes(gv.data || [])
     } catch (e) { setMsg({ ok: false, text: e.message }) }
   }
 
   useEffect(() => { loadAll() }, [geoProv, geoDist])
+
+  const provinceMap = useMemo(() => new Map(provinces.map(p => [p.provinceCode, p.provinceName])), [provinces])
+  const districtMap = useMemo(() => new Map(districts.map(d => [d.districtCode, d.districtName])), [districts])
+
+  const kw = q.trim().toLowerCase()
+  const filterList = (list, fieldsFn) => list.filter(item => {
+    if (flagFilter && item.flagActive !== flagFilter) return false
+    if (!kw) return true
+    return fieldsFn(item).some(v => String(v || '').toLowerCase().includes(kw))
+  })
+
+  const filteredAreas = useMemo(() => filterList(areas, a => [a.areaCode, a.areaName, a.areaDesc, a.areaCodeParent]), [areas, kw, flagFilter])
+  const filteredCgroups = useMemo(() => filterList(cgroups, g => [g.customerGrpCode, g.customerGrpName, g.customerGrpDesc]), [cgroups, kw, flagFilter])
+  const filteredCsources = useMemo(() => filterList(csources, s => [s.customerSourceCode, s.customerSourceName, s.customerSourceDesc]), [csources, kw, flagFilter])
+  const filteredProvinces = useMemo(() => filterList(provinces, p => [p.provinceCode, p.provinceName]), [provinces, kw, flagFilter])
+  const filteredDistricts = useMemo(() => filterList(districts, d => [d.districtCode, d.districtName, d.provinceCode]), [districts, kw, flagFilter])
+  const filteredWards = useMemo(() => filterList(wards, w => [w.wardCode, w.wardName, w.districtCode, w.provinceCode]), [wards, kw, flagFilter])
+  const filteredGov = useMemo(() => filterList(govTypes, g => [g.govIdType, g.govIdTypeName, g.remark]), [govTypes, kw, flagFilter])
+  const filteredDfields = useMemo(() => filterList(dfields, f => [f.code, f.title, f.defaultValue]), [dfields, kw, flagFilter])
+
+  const slicePage = (list) => list.slice((page - 1) * pageSize, page * pageSize)
+
+  const exportMaster = async (format, spec) => {
+    try {
+      if (format === 'xlsx') await api.exportTableExcel(spec)
+      else await api.exportTablePdf(spec)
+    } catch (e) { setMsg({ ok: false, text: e.message }) }
+  }
+
+  const getCurrentExportSpec = () => {
+    switch (tab) {
+      case 'areas':
+        return {
+          title: 'DANH MỤC KHU VỰC / ĐỊA BÀN (Mst_Area)',
+          subtitle: `Tổng số: ${filteredAreas.length} bản ghi`,
+          fileName: 'MiniPIM-Mst_Area',
+          headers: ['Mã khu vực', 'Tên khu vực', 'Cấu trúc cây', 'Cấp', 'Khu vực cha', 'Mô tả', 'Trạng thái'],
+          rows: filteredAreas.map(a => [a.areaCode, a.areaName, a.hlevelTitle, a.areaLevel, a.areaCodeParent || 'Cấp gốc', a.areaDesc || '', a.flagActive === '1' ? 'Hoạt động' : 'Ngừng'])
+        }
+      case 'cgroups':
+        return {
+          title: 'DANH MỤC NHÓM KHÁCH HÀNG (Mst_CustomerGroup)',
+          subtitle: `Tổng số: ${filteredCgroups.length} bản ghi`,
+          fileName: 'MiniPIM-Mst_CustomerGroup',
+          headers: ['Mã nhóm KH', 'Tên nhóm KH', 'Cấp', 'Mô tả', 'Trạng thái'],
+          rows: filteredCgroups.map(g => [g.customerGrpCode, g.customerGrpName, g.customerGrpLevel, g.customerGrpDesc || '', g.flagActive === '1' ? 'Hoạt động' : 'Ngừng'])
+        }
+      case 'csources':
+        return {
+          title: 'DANH MỤC NGUỒN KHÁCH HÀNG (Mst_CustomerSource)',
+          subtitle: `Tổng số: ${filteredCsources.length} bản ghi`,
+          fileName: 'MiniPIM-Mst_CustomerSource',
+          headers: ['Mã nguồn KH', 'Tên nguồn KH', 'Cấp', 'Mô tả', 'Trạng thái'],
+          rows: filteredCsources.map(s => [s.customerSourceCode, s.customerSourceName, s.customerSourceLevel, s.customerSourceDesc || '', s.flagActive === '1' ? 'Hoạt động' : 'Ngừng'])
+        }
+      case 'provinces':
+        return {
+          title: 'DANH MỤC TỈNH / THÀNH PHỐ (Mst_Province)',
+          subtitle: `Tổng số: ${filteredProvinces.length} bản ghi`,
+          fileName: 'MiniPIM-Mst_Province',
+          headers: ['Mã Tỉnh/TP', 'Tên Tỉnh/Thành phố', 'Số Quận/Huyện', 'Trạng thái'],
+          rows: filteredProvinces.map(p => [p.provinceCode, p.provinceName, p.districtCount ?? 0, p.flagActive === '1' ? 'Hoạt động' : 'Ngừng'])
+        }
+      case 'districts':
+        return {
+          title: 'DANH MỤC QUẬN / HUYỆN (Mst_District)',
+          subtitle: `Tổng số: ${filteredDistricts.length} bản ghi`,
+          fileName: 'MiniPIM-Mst_District',
+          headers: ['Mã Quận/Huyện', 'Mã Tỉnh/TP', 'Tên Tỉnh/TP', 'Tên Quận/Huyện', 'Trạng thái'],
+          rows: filteredDistricts.map(d => [d.districtCode, d.provinceCode, provinceMap.get(d.provinceCode) || d.provinceCode, d.districtName, d.flagActive === '1' ? 'Hoạt động' : 'Ngừng'])
+        }
+      case 'wards':
+        return {
+          title: 'DANH MỤC PHƯỜNG / XÃ (Mst_Ward)',
+          subtitle: `Tổng số: ${filteredWards.length} bản ghi`,
+          fileName: 'MiniPIM-Mst_Ward',
+          headers: ['Mã Phường/Xã', 'Mã Tỉnh/TP', 'Mã Quận/Huyện', 'Tên Phường/Xã', 'Trạng thái'],
+          rows: filteredWards.map(w => [w.wardCode, w.provinceCode, w.districtCode, w.wardName, w.flagActive === '1' ? 'Hoạt động' : 'Ngừng'])
+        }
+      case 'gov':
+        return {
+          title: 'DANH MỤC LOẠI GIẤY TỜ (Mst_GovIDType)',
+          subtitle: `Tổng số: ${filteredGov.length} bản ghi`,
+          fileName: 'MiniPIM-Mst_GovIDType',
+          headers: ['Mã loại giấy tờ', 'Tên loại giấy tờ', 'Ghi chú', 'Số KH dùng', 'Trạng thái'],
+          rows: filteredGov.map(g => [g.govIdType, g.govIdTypeName, g.remark || '', g.customerCount ?? 0, g.flagActive === '1' ? 'Hoạt động' : 'Ngừng'])
+        }
+      default:
+        return {
+          title: 'TRƯỜNG ĐỘNG KHÁCH HÀNG (Customer_DynamicField)',
+          subtitle: `Tổng số: ${filteredDfields.length} bản ghi`,
+          fileName: 'MiniPIM-Customer_DynamicField',
+          headers: ['Mã trường', 'Tiêu đề', 'Kiểu dữ liệu', 'Control', 'Giá trị mặc định', 'Trạng thái'],
+          rows: filteredDfields.map(f => [f.code, f.title, f.dataTypeName, f.controlTypeName, f.defaultValue || '', f.flagActive === '1' ? 'Hoạt động' : 'Ngừng'])
+        }
+    }
+  }
 
   const submitModal = async () => {
     if (!modal) return
@@ -96,12 +205,35 @@ export default function MasterDataPage() {
     } catch (e) { setMsg({ ok: false, text: e.message }) }
   }
 
+  const renderFilterBar = (addLabel, onAdd, extraFilters = null) => (
+    <div className="card">
+      <div className="toolbar" style={{ marginBottom: 0 }}>
+        <div style={{ minWidth: 240, flex: 1 }}>
+          <input
+            value={q}
+            onChange={e => { setQ(e.target.value); setPage(1) }}
+            placeholder="Tìm theo mã, tên, mô tả…"
+          />
+        </div>
+        {extraFilters}
+        <select style={{ width: 170 }} value={flagFilter} onChange={e => { setFlagFilter(e.target.value); setPage(1) }}>
+          <option value="">— Tất cả trạng thái —</option>
+          <option value="1">Đang hoạt động</option>
+          <option value="0">Ngừng hoạt động</option>
+        </select>
+        <button className="btn ghost sm" onClick={() => exportMaster('xlsx', getCurrentExportSpec())}>Xuất Excel (.xlsx)</button>
+        <button className="btn ghost sm" onClick={() => exportMaster('pdf', getCurrentExportSpec())}>In / Tải PDF</button>
+        <button className="btn sm" onClick={onAdd}>{addLabel}</button>
+      </div>
+    </div>
+  )
+
   return (
     <>
       <div className="toolbar">
         <div>
-          <h1 style={{ margin: 0 }}>Danh mục nền &amp; Địa giới hành chính</h1>
-          <div className="muted" style={{ fontSize: 12 }}>Quản lý cây khu vực địa bàn, nhóm &amp; nguồn khách hàng, trường động bổ sung, tỉnh/quận/phường và loại giấy tờ</div>
+          <h1 style={{ margin: 0 }}>Danh mục Master &amp; Địa giới hành chính</h1>
+          <div className="muted" style={{ fontSize: 12 }}>Quản lý Khu vực (Mst_Area), Nhóm KH, Nguồn KH, Tỉnh/Thành, Quận/Huyện, Phường/Xã, Loại giấy tờ &amp; Trường động</div>
         </div>
       </div>
 
@@ -111,132 +243,296 @@ export default function MasterDataPage() {
         <button className={`tab-btn ${tab === 'areas' ? 'active' : ''}`} onClick={() => setTab('areas')}>Khu vực ({areas.length})</button>
         <button className={`tab-btn ${tab === 'cgroups' ? 'active' : ''}`} onClick={() => setTab('cgroups')}>Nhóm KH ({cgroups.length})</button>
         <button className={`tab-btn ${tab === 'csources' ? 'active' : ''}`} onClick={() => setTab('csources')}>Nguồn KH ({csources.length})</button>
-        <button className={`tab-btn ${tab === 'dfields' ? 'active' : ''}`} onClick={() => setTab('dfields')}>Trường động KH ({dfields.length})</button>
-        <button className={`tab-btn ${tab === 'geo' ? 'active' : ''}`} onClick={() => setTab('geo')}>Tỉnh / Quận / Phường</button>
+        <button className={`tab-btn ${tab === 'provinces' ? 'active' : ''}`} onClick={() => setTab('provinces')}>Tỉnh/Thành ({provinces.length})</button>
+        <button className={`tab-btn ${tab === 'districts' ? 'active' : ''}`} onClick={() => setTab('districts')}>Quận/Huyện ({districts.length})</button>
+        <button className={`tab-btn ${tab === 'wards' ? 'active' : ''}`} onClick={() => setTab('wards')}>Phường/Xã ({wards.length})</button>
         <button className={`tab-btn ${tab === 'gov' ? 'active' : ''}`} onClick={() => setTab('gov')}>Loại giấy tờ ({govTypes.length})</button>
+        <button className={`tab-btn ${tab === 'dfields' ? 'active' : ''}`} onClick={() => setTab('dfields')}>Trường động KH ({dfields.length})</button>
+        <button className={`tab-btn ${tab === 'geo' ? 'active' : ''}`} onClick={() => setTab('geo')}>Cây Geo tổng hợp</button>
       </div>
 
       {tab === 'areas' && (
-        <div className="card">
-          <div className="toolbar">
-            <h2 style={{ margin: 0 }}>Cây Khu vực / Địa bàn</h2>
-            <div className="sp" />
-            <button className="btn sm" onClick={() => setModal({ kind: 'area', isNew: true, data: { areaCode: '', areaName: '', areaCodeParent: '', areaDesc: '', flagActive: '1' } })}>+ Thêm khu vực</button>
+        <>
+          {renderFilterBar('+ Thêm khu vực', () => setModal({ kind: 'area', isNew: true, data: { areaCode: '', areaName: '', areaCodeParent: '', areaDesc: '', flagActive: '1' } }))}
+          <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>Mã khu vực</th><th>Cấu trúc cây</th><th>Cấp</th><th>Khu vực cha</th><th>Mô tả</th><th>Trạng thái</th><th className="right">Thao tác</th></tr></thead>
+                <tbody>
+                  {slicePage(filteredAreas).map(a => (
+                    <tr key={a.areaCode} className="tr-click" onClick={() => setDetailItem({
+                      kind: 'area', code: a.areaCode, title: `${a.areaCode} — ${a.areaName}`, subtitle: 'Chi tiết khu vực / địa bàn (Mst_Area)', active: a.flagActive === '1', data: a,
+                      fields: [['Mã khu vực', a.areaCode], ['Tên khu vực', a.areaName], ['Cấp độ', `Cấp ${a.areaLevel}`], ['Khu vực cha', a.areaCodeParent || 'Cấp gốc'], ['Mô tả', a.areaDesc || '—']]
+                    })}>
+                      <td className="mono">{a.areaCode}</td>
+                      <td style={{ fontWeight: a.areaLevel === 1 ? 700 : 400 }}>{a.hlevelTitle}</td>
+                      <td><span className="pill">Cấp {a.areaLevel}</span></td>
+                      <td className="mono">{a.areaCodeParent || '—'}</td>
+                      <td>{a.areaDesc || '—'}</td>
+                      <td><StatusBadge active={a.flagActive === '1'} /></td>
+                      <td className="right" onClick={e => e.stopPropagation()}>
+                        <button className="btn ghost sm" onClick={() => setModal({ kind: 'area', isNew: false, data: { ...a } })}>Sửa</button>{' '}
+                        <button className="btn gray sm" onClick={() => removeItem('area', a.areaCode)}>Xóa</button>
+                      </td>
+                    </tr>
+                  ))}
+                  {filteredAreas.length === 0 && <tr><td colSpan={7} className="muted center" style={{ padding: 20 }}>Không có khu vực khớp bộ lọc.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+            <Pagination total={filteredAreas.length} page={page} pageSize={pageSize} onPageChange={setPage} />
           </div>
-          <table>
-            <thead><tr><th>Mã</th><th>Cấu trúc cây</th><th>Cấp</th><th>Mô tả</th><th>Trạng thái</th><th className="right">Thao tác</th></tr></thead>
-            <tbody>
-              {areas.map(a => (
-                <tr key={a.areaCode} className="tr-click" onClick={() => setDetailItem({
-                  kind: 'area', code: a.areaCode, title: `${a.areaCode} — ${a.areaName}`, subtitle: 'Chi tiết khu vực / địa bàn', active: a.flagActive === '1', data: a,
-                  fields: [['Mã khu vực', a.areaCode], ['Tên khu vực', a.areaName], ['Cấp độ', `Cấp ${a.areaLevel}`], ['Khu vực cha', a.areaCodeParent || 'Cấp gốc'], ['Mô tả', a.areaDesc || '—']]
-                })}>
-                  <td className="mono">{a.areaCode}</td>
-                  <td style={{ fontWeight: a.areaLevel === 1 ? 700 : 400 }}>{a.hlevelTitle}</td>
-                  <td><span className="pill">Cấp {a.areaLevel}</span></td>
-                  <td>{a.areaDesc || '—'}</td>
-                  <td><StatusBadge active={a.flagActive === '1'} /></td>
-                  <td className="right" onClick={e => e.stopPropagation()}>
-                    <button className="btn ghost sm" onClick={() => setModal({ kind: 'area', isNew: false, data: { ...a } })}>Sửa</button>{' '}
-                    <button className="btn gray sm" onClick={() => removeItem('area', a.areaCode)}>Xóa</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        </>
       )}
 
       {tab === 'cgroups' && (
-        <div className="card">
-          <div className="toolbar">
-            <h2 style={{ margin: 0 }}>Nhóm khách hàng</h2>
-            <div className="sp" />
-            <button className="btn sm" onClick={() => setModal({ kind: 'cgroup', isNew: true, data: { customerGrpCode: '', customerGrpName: '', customerGrpDesc: '', flagActive: '1' } })}>+ Thêm nhóm KH</button>
+        <>
+          {renderFilterBar('+ Thêm nhóm KH', () => setModal({ kind: 'cgroup', isNew: true, data: { customerGrpCode: '', customerGrpName: '', customerGrpDesc: '', flagActive: '1' } }))}
+          <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>Mã nhóm</th><th>Tên nhóm khách hàng</th><th>Cấp</th><th>Mô tả</th><th>Trạng thái</th><th className="right">Thao tác</th></tr></thead>
+                <tbody>
+                  {slicePage(filteredCgroups).map(g => (
+                    <tr key={g.customerGrpCode} className="tr-click" onClick={() => setDetailItem({
+                      kind: 'cgroup', code: g.customerGrpCode, title: `${g.customerGrpCode} — ${g.customerGrpName}`, subtitle: 'Chi tiết nhóm khách hàng (Mst_CustomerGroup)', active: g.flagActive === '1', data: g,
+                      fields: [['Mã nhóm KH', g.customerGrpCode], ['Tên nhóm KH', g.customerGrpName], ['Cấp nhóm', `Cấp ${g.customerGrpLevel}`], ['Mô tả', g.customerGrpDesc || '—']]
+                    })}>
+                      <td className="mono">{g.customerGrpCode}</td>
+                      <td style={{ fontWeight: 600 }}>{g.customerGrpName}</td>
+                      <td><span className="pill">Cấp {g.customerGrpLevel}</span></td>
+                      <td>{g.customerGrpDesc || '—'}</td>
+                      <td><StatusBadge active={g.flagActive === '1'} /></td>
+                      <td className="right" onClick={e => e.stopPropagation()}>
+                        <button className="btn ghost sm" onClick={() => setModal({ kind: 'cgroup', isNew: false, data: { ...g } })}>Sửa</button>{' '}
+                        <button className="btn gray sm" onClick={() => removeItem('cgroup', g.customerGrpCode)}>Xóa</button>
+                      </td>
+                    </tr>
+                  ))}
+                  {filteredCgroups.length === 0 && <tr><td colSpan={6} className="muted center" style={{ padding: 20 }}>Không có nhóm khách hàng khớp bộ lọc.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+            <Pagination total={filteredCgroups.length} page={page} pageSize={pageSize} onPageChange={setPage} />
           </div>
-          <table>
-            <thead><tr><th>Mã</th><th>Tên nhóm</th><th>Mô tả</th><th>Trạng thái</th><th className="right">Thao tác</th></tr></thead>
-            <tbody>
-              {cgroups.map(g => (
-                <tr key={g.customerGrpCode} className="tr-click" onClick={() => setDetailItem({
-                  kind: 'cgroup', code: g.customerGrpCode, title: `${g.customerGrpCode} — ${g.customerGrpName}`, subtitle: 'Chi tiết nhóm khách hàng', active: g.flagActive === '1', data: g,
-                  fields: [['Mã nhóm KH', g.customerGrpCode], ['Tên nhóm KH', g.customerGrpName], ['Cấp nhóm', `Cấp ${g.customerGrpLevel}`], ['Mô tả', g.customerGrpDesc || '—']]
-                })}>
-                  <td className="mono">{g.customerGrpCode}</td>
-                  <td style={{ fontWeight: 600 }}>{g.customerGrpName}</td>
-                  <td>{g.customerGrpDesc || '—'}</td>
-                  <td><StatusBadge active={g.flagActive === '1'} /></td>
-                  <td className="right" onClick={e => e.stopPropagation()}>
-                    <button className="btn ghost sm" onClick={() => setModal({ kind: 'cgroup', isNew: false, data: { ...g } })}>Sửa</button>{' '}
-                    <button className="btn gray sm" onClick={() => removeItem('cgroup', g.customerGrpCode)}>Xóa</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        </>
       )}
 
       {tab === 'csources' && (
-        <div className="card">
-          <div className="toolbar">
-            <h2 style={{ margin: 0 }}>Nguồn khách hàng</h2>
-            <div className="sp" />
-            <button className="btn sm" onClick={() => setModal({ kind: 'csource', isNew: true, data: { customerSourceCode: '', customerSourceName: '', customerSourceDesc: '', flagActive: '1' } })}>+ Thêm nguồn KH</button>
+        <>
+          {renderFilterBar('+ Thêm nguồn KH', () => setModal({ kind: 'csource', isNew: true, data: { customerSourceCode: '', customerSourceName: '', customerSourceDesc: '', flagActive: '1' } }))}
+          <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>Mã nguồn</th><th>Tên nguồn khách hàng</th><th>Cấp</th><th>Mô tả</th><th>Trạng thái</th><th className="right">Thao tác</th></tr></thead>
+                <tbody>
+                  {slicePage(filteredCsources).map(s => (
+                    <tr key={s.customerSourceCode} className="tr-click" onClick={() => setDetailItem({
+                      kind: 'csource', code: s.customerSourceCode, title: `${s.customerSourceCode} — ${s.customerSourceName}`, subtitle: 'Chi tiết nguồn khách hàng (Mst_CustomerSource)', active: s.flagActive === '1', data: s,
+                      fields: [['Mã nguồn KH', s.customerSourceCode], ['Tên nguồn KH', s.customerSourceName], ['Cấp nguồn', `Cấp ${s.customerSourceLevel}`], ['Mô tả', s.customerSourceDesc || '—']]
+                    })}>
+                      <td className="mono">{s.customerSourceCode}</td>
+                      <td style={{ fontWeight: 600 }}>{s.customerSourceName}</td>
+                      <td><span className="pill">Cấp {s.customerSourceLevel}</span></td>
+                      <td>{s.customerSourceDesc || '—'}</td>
+                      <td><StatusBadge active={s.flagActive === '1'} /></td>
+                      <td className="right" onClick={e => e.stopPropagation()}>
+                        <button className="btn ghost sm" onClick={() => setModal({ kind: 'csource', isNew: false, data: { ...s } })}>Sửa</button>{' '}
+                        <button className="btn gray sm" onClick={() => removeItem('csource', s.customerSourceCode)}>Xóa</button>
+                      </td>
+                    </tr>
+                  ))}
+                  {filteredCsources.length === 0 && <tr><td colSpan={6} className="muted center" style={{ padding: 20 }}>Không có nguồn khách hàng khớp bộ lọc.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+            <Pagination total={filteredCsources.length} page={page} pageSize={pageSize} onPageChange={setPage} />
           </div>
-          <table>
-            <thead><tr><th>Mã</th><th>Tên nguồn</th><th>Mô tả</th><th>Trạng thái</th><th className="right">Thao tác</th></tr></thead>
-            <tbody>
-              {csources.map(s => (
-                <tr key={s.customerSourceCode} className="tr-click" onClick={() => setDetailItem({
-                  kind: 'csource', code: s.customerSourceCode, title: `${s.customerSourceCode} — ${s.customerSourceName}`, subtitle: 'Chi tiết nguồn khách hàng', active: s.flagActive === '1', data: s,
-                  fields: [['Mã nguồn KH', s.customerSourceCode], ['Tên nguồn KH', s.customerSourceName], ['Cấp nguồn', `Cấp ${s.customerSourceLevel}`], ['Mô tả', s.customerSourceDesc || '—']]
-                })}>
-                  <td className="mono">{s.customerSourceCode}</td>
-                  <td style={{ fontWeight: 600 }}>{s.customerSourceName}</td>
-                  <td>{s.customerSourceDesc || '—'}</td>
-                  <td><StatusBadge active={s.flagActive === '1'} /></td>
-                  <td className="right" onClick={e => e.stopPropagation()}>
-                    <button className="btn ghost sm" onClick={() => setModal({ kind: 'csource', isNew: false, data: { ...s } })}>Sửa</button>{' '}
-                    <button className="btn gray sm" onClick={() => removeItem('csource', s.customerSourceCode)}>Xóa</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        </>
+      )}
+
+      {tab === 'provinces' && (
+        <>
+          {renderFilterBar('+ Thêm Tỉnh/Thành', () => setModal({ kind: 'province', isNew: true, data: { provinceCode: '', provinceName: '', flagActive: '1' } }))}
+          <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>Mã Tỉnh/TP</th><th>Tên Tỉnh / Thành phố</th><th>Số Quận/Huyện</th><th>Trạng thái</th><th className="right">Thao tác</th></tr></thead>
+                <tbody>
+                  {slicePage(filteredProvinces).map(p => (
+                    <tr key={p.provinceCode} className="tr-click" onClick={() => setDetailItem({
+                      kind: 'province', code: p.provinceCode, title: `${p.provinceCode} — ${p.provinceName}`, subtitle: 'Danh mục Tỉnh/Thành phố (Mst_Province)', active: p.flagActive === '1', data: p,
+                      fields: [['Mã Tỉnh/TP', p.provinceCode], ['Tên Tỉnh/TP', p.provinceName], ['Số Quận/Huyện', String(p.districtCount ?? 0)]]
+                    })}>
+                      <td className="mono">{p.provinceCode}</td>
+                      <td style={{ fontWeight: 600 }}>{p.provinceName}</td>
+                      <td><span className="pill">{p.districtCount ?? 0}</span></td>
+                      <td><StatusBadge active={p.flagActive === '1'} /></td>
+                      <td className="right" onClick={e => e.stopPropagation()}>
+                        <button className="btn ghost sm" onClick={() => setModal({ kind: 'province', isNew: false, data: { ...p } })}>Sửa</button>{' '}
+                        <button className="btn gray sm" onClick={() => removeItem('province', p.provinceCode)}>Xóa</button>
+                      </td>
+                    </tr>
+                  ))}
+                  {filteredProvinces.length === 0 && <tr><td colSpan={5} className="muted center" style={{ padding: 20 }}>Không có Tỉnh/Thành phố khớp bộ lọc.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+            <Pagination total={filteredProvinces.length} page={page} pageSize={pageSize} onPageChange={setPage} />
+          </div>
+        </>
+      )}
+
+      {tab === 'districts' && (
+        <>
+          {renderFilterBar(
+            '+ Thêm Quận/Huyện',
+            () => setModal({ kind: 'district', isNew: true, data: { districtCode: '', provinceCode: geoProv || provinces[0]?.provinceCode || '', districtName: '', flagActive: '1' } }),
+            <select style={{ width: 200 }} value={geoProv} onChange={e => { setGeoProv(e.target.value); setGeoDist(''); setPage(1) }}>
+              <option value="">— Tất cả Tỉnh/TP —</option>
+              {provinces.map(p => <option key={p.provinceCode} value={p.provinceCode}>{p.provinceCode} — {p.provinceName}</option>)}
+            </select>
+          )}
+          <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>Mã Quận/Huyện</th><th>Mã Tỉnh/TP</th><th>Tên Tỉnh/TP</th><th>Tên Quận / Huyện</th><th>Trạng thái</th><th className="right">Thao tác</th></tr></thead>
+                <tbody>
+                  {slicePage(filteredDistricts).map(d => (
+                    <tr key={d.districtCode} className="tr-click" onClick={() => setDetailItem({
+                      kind: 'district', code: d.districtCode, title: `${d.districtCode} — ${d.districtName}`, subtitle: 'Danh mục Quận/Huyện (Mst_District)', active: d.flagActive === '1', data: d,
+                      fields: [['Mã Quận/Huyện', d.districtCode], ['Tên Quận/Huyện', d.districtName], ['Thuộc Tỉnh/TP', `${d.provinceCode} (${provinceMap.get(d.provinceCode) || ''})`]]
+                    })}>
+                      <td className="mono">{d.districtCode}</td>
+                      <td className="mono">{d.provinceCode}</td>
+                      <td>{provinceMap.get(d.provinceCode) || d.provinceCode}</td>
+                      <td style={{ fontWeight: 600 }}>{d.districtName}</td>
+                      <td><StatusBadge active={d.flagActive === '1'} /></td>
+                      <td className="right" onClick={e => e.stopPropagation()}>
+                        <button className="btn ghost sm" onClick={() => setModal({ kind: 'district', isNew: false, data: { ...d } })}>Sửa</button>{' '}
+                        <button className="btn gray sm" onClick={() => removeItem('district', d.districtCode)}>Xóa</button>
+                      </td>
+                    </tr>
+                  ))}
+                  {filteredDistricts.length === 0 && <tr><td colSpan={6} className="muted center" style={{ padding: 20 }}>Không có Quận/Huyện khớp bộ lọc.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+            <Pagination total={filteredDistricts.length} page={page} pageSize={pageSize} onPageChange={setPage} />
+          </div>
+        </>
+      )}
+
+      {tab === 'wards' && (
+        <>
+          {renderFilterBar(
+            '+ Thêm Phường/Xã',
+            () => setModal({ kind: 'ward', isNew: true, data: { wardCode: '', provinceCode: geoProv || provinces[0]?.provinceCode || '', districtCode: geoDist || districts[0]?.districtCode || '', wardName: '', flagActive: '1' } }),
+            <>
+              <select style={{ width: 180 }} value={geoProv} onChange={e => { setGeoProv(e.target.value); setGeoDist(''); setPage(1) }}>
+                <option value="">— Tất cả Tỉnh/TP —</option>
+                {provinces.map(p => <option key={p.provinceCode} value={p.provinceCode}>{p.provinceName}</option>)}
+              </select>
+              <select style={{ width: 180 }} value={geoDist} onChange={e => { setGeoDist(e.target.value); setPage(1) }}>
+                <option value="">— Tất cả Quận/Huyện —</option>
+                {districts.map(d => <option key={d.districtCode} value={d.districtCode}>{d.districtName}</option>)}
+              </select>
+            </>
+          )}
+          <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>Mã Phường/Xã</th><th>Tỉnh/TP</th><th>Quận/Huyện</th><th>Tên Phường / Xã</th><th>Trạng thái</th><th className="right">Thao tác</th></tr></thead>
+                <tbody>
+                  {slicePage(filteredWards).map(w => (
+                    <tr key={w.wardCode} className="tr-click" onClick={() => setDetailItem({
+                      kind: 'ward', code: w.wardCode, title: `${w.wardCode} — ${w.wardName}`, subtitle: 'Danh mục Phường/Xã (Mst_Ward)', active: w.flagActive === '1', data: w,
+                      fields: [['Mã Phường/Xã', w.wardCode], ['Tên Phường/Xã', w.wardName], ['Quận/Huyện', `${w.districtCode} (${districtMap.get(w.districtCode) || ''})`], ['Tỉnh/TP', `${w.provinceCode} (${provinceMap.get(w.provinceCode) || ''})`]]
+                    })}>
+                      <td className="mono">{w.wardCode}</td>
+                      <td>{provinceMap.get(w.provinceCode) || w.provinceCode}</td>
+                      <td>{districtMap.get(w.districtCode) || w.districtCode}</td>
+                      <td style={{ fontWeight: 600 }}>{w.wardName}</td>
+                      <td><StatusBadge active={w.flagActive === '1'} /></td>
+                      <td className="right" onClick={e => e.stopPropagation()}>
+                        <button className="btn ghost sm" onClick={() => setModal({ kind: 'ward', isNew: false, data: { ...w } })}>Sửa</button>{' '}
+                        <button className="btn gray sm" onClick={() => removeItem('ward', w.wardCode)}>Xóa</button>
+                      </td>
+                    </tr>
+                  ))}
+                  {filteredWards.length === 0 && <tr><td colSpan={6} className="muted center" style={{ padding: 20 }}>Không có Phường/Xã khớp bộ lọc.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+            <Pagination total={filteredWards.length} page={page} pageSize={pageSize} onPageChange={setPage} />
+          </div>
+        </>
+      )}
+
+      {tab === 'gov' && (
+        <>
+          {renderFilterBar('+ Thêm loại giấy tờ', () => setModal({ kind: 'gov', isNew: true, data: { govIdType: '', govIdTypeName: '', remark: '', flagActive: '1' } }))}
+          <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>Mã loại giấy tờ</th><th>Tên loại giấy tờ</th><th>Ghi chú</th><th>KH sử dụng</th><th>Trạng thái</th><th className="right">Thao tác</th></tr></thead>
+                <tbody>
+                  {slicePage(filteredGov).map(g => (
+                    <tr key={g.govIdType} className="tr-click" onClick={() => setDetailItem({
+                      kind: 'gov', code: g.govIdType, title: `${g.govIdType} — ${g.govIdTypeName}`, subtitle: 'Loại giấy tờ pháp lý khách hàng (Mst_GovIDType)', active: g.flagActive === '1', data: g,
+                      fields: [['Mã loại giấy tờ', g.govIdType], ['Tên loại giấy tờ', g.govIdTypeName], ['Số KH sử dụng', String(g.customerCount ?? 0)], ['Ghi chú', g.remark || '—']]
+                    })}>
+                      <td className="mono">{g.govIdType}</td>
+                      <td style={{ fontWeight: 600 }}>{g.govIdTypeName}</td>
+                      <td>{g.remark || '—'}</td>
+                      <td><span className="pill">{g.customerCount}</span></td>
+                      <td><StatusBadge active={g.flagActive === '1'} /></td>
+                      <td className="right" onClick={e => e.stopPropagation()}>
+                        <button className="btn ghost sm" onClick={() => setModal({ kind: 'gov', isNew: false, data: { ...g } })}>Sửa</button>{' '}
+                        <button className="btn gray sm" onClick={() => removeItem('gov', g.govIdType)}>Xóa</button>
+                      </td>
+                    </tr>
+                  ))}
+                  {filteredGov.length === 0 && <tr><td colSpan={6} className="muted center" style={{ padding: 20 }}>Không có loại giấy tờ khớp bộ lọc.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+            <Pagination total={filteredGov.length} page={page} pageSize={pageSize} onPageChange={setPage} />
+          </div>
+        </>
       )}
 
       {tab === 'dfields' && (
-        <div className="card">
-          <div className="toolbar">
-            <h2 style={{ margin: 0 }}>Trường động bổ sung Khách hàng</h2>
-            <div className="sp" />
-            <button className="btn sm" onClick={() => setModal({ kind: 'dfield', isNew: true, data: { code: '', title: '', dataType: 1, controlType: 1, defaultValue: '', flagActive: '1' } })}>+ Thêm trường động</button>
+        <>
+          {renderFilterBar('+ Thêm trường động', () => setModal({ kind: 'dfield', isNew: true, data: { code: '', title: '', dataType: 1, controlType: 1, defaultValue: '', flagActive: '1' } }))}
+          <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>Mã</th><th>Tiêu đề</th><th>Kiểu dữ liệu</th><th>Control</th><th>Mặc định</th><th>Trạng thái</th><th className="right">Thao tác</th></tr></thead>
+                <tbody>
+                  {slicePage(filteredDfields).map(f => (
+                    <tr key={f.code} className="tr-click" onClick={() => setDetailItem({
+                      kind: 'dfield', code: f.code, title: `${f.code} — ${f.title}`, subtitle: 'Cấu hình trường dữ liệu bổ sung', active: f.flagActive === '1', data: f,
+                      fields: [['Mã trường', f.code], ['Tiêu đề hiển thị', f.title], ['Kiểu dữ liệu', f.dataTypeName], ['Loại điều khiển', f.controlTypeName], ['Giá trị mặc định', f.defaultValue || '—']]
+                    })}>
+                      <td className="mono">{f.code}</td>
+                      <td style={{ fontWeight: 600 }}>{f.title}</td>
+                      <td><span className="pill">{f.dataTypeName}</span></td>
+                      <td>{f.controlTypeName}</td>
+                      <td>{f.defaultValue || '—'}</td>
+                      <td><StatusBadge active={f.flagActive === '1'} /></td>
+                      <td className="right" onClick={e => e.stopPropagation()}>
+                        <button className="btn ghost sm" onClick={() => setModal({ kind: 'dfield', isNew: false, data: { ...f } })}>Sửa</button>{' '}
+                        <button className="btn gray sm" onClick={() => removeItem('dfield', f.code)}>Xóa</button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <Pagination total={filteredDfields.length} page={page} pageSize={pageSize} onPageChange={setPage} />
           </div>
-          <table>
-            <thead><tr><th>Mã</th><th>Tiêu đề</th><th>Kiểu dữ liệu</th><th>Control</th><th>Mặc định</th><th>Trạng thái</th><th className="right">Thao tác</th></tr></thead>
-            <tbody>
-              {dfields.map(f => (
-                <tr key={f.code} className="tr-click" onClick={() => setDetailItem({
-                  kind: 'dfield', code: f.code, title: `${f.code} — ${f.title}`, subtitle: 'Cấu hình trường dữ liệu bổ sung', active: f.flagActive === '1', data: f,
-                  fields: [['Mã trường', f.code], ['Tiêu đề hiển thị', f.title], ['Kiểu dữ liệu', f.dataTypeName], ['Loại điều khiển', f.controlTypeName], ['Giá trị mặc định', f.defaultValue || '—']]
-                })}>
-                  <td className="mono">{f.code}</td>
-                  <td style={{ fontWeight: 600 }}>{f.title}</td>
-                  <td><span className="pill">{f.dataTypeName}</span></td>
-                  <td>{f.controlTypeName}</td>
-                  <td>{f.defaultValue || '—'}</td>
-                  <td><StatusBadge active={f.flagActive === '1'} /></td>
-                  <td className="right" onClick={e => e.stopPropagation()}>
-                    <button className="btn ghost sm" onClick={() => setModal({ kind: 'dfield', isNew: false, data: { ...f } })}>Sửa</button>{' '}
-                    <button className="btn gray sm" onClick={() => removeItem('dfield', f.code)}>Xóa</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        </>
       )}
 
       {tab === 'geo' && (
@@ -269,14 +565,11 @@ export default function MasterDataPage() {
                 <thead><tr><th>Mã</th><th>Tên Tỉnh/TP</th><th>Quận</th><th className="right">Thao tác</th></tr></thead>
                 <tbody>
                   {provinces.map(p => (
-                    <tr key={p.provinceCode} className="tr-click" onClick={() => setDetailItem({
-                      kind: 'province', code: p.provinceCode, title: `${p.provinceCode} — ${p.provinceName}`, subtitle: 'Đơn vị hành chính cấp Tỉnh / Thành phố', active: p.flagActive === '1', data: p,
-                      fields: [['Mã Tỉnh/TP', p.provinceCode], ['Tên Tỉnh/TP', p.provinceName], ['Số Quận/Huyện', String(p.districtCount ?? 0)]]
-                    })}>
+                    <tr key={p.provinceCode}>
                       <td className="mono">{p.provinceCode}</td>
                       <td>{p.provinceName}</td>
                       <td><span className="pill">{p.districtCount}</span></td>
-                      <td className="right" onClick={e => e.stopPropagation()}>
+                      <td className="right">
                         <button className="btn ghost sm" onClick={() => setModal({ kind: 'province', isNew: false, data: { ...p } })}>Sửa</button>{' '}
                         <button className="btn gray sm" onClick={() => removeItem('province', p.provinceCode)}>Xóa</button>
                       </td>
@@ -296,14 +589,11 @@ export default function MasterDataPage() {
                 <thead><tr><th>Mã</th><th>Tỉnh</th><th>Tên Quận/Huyện</th><th className="right">Thao tác</th></tr></thead>
                 <tbody>
                   {districts.map(d => (
-                    <tr key={d.districtCode} className="tr-click" onClick={() => setDetailItem({
-                      kind: 'district', code: d.districtCode, title: `${d.districtCode} — ${d.districtName}`, subtitle: 'Đơn vị hành chính cấp Quận / Huyện', active: d.flagActive === '1', data: d,
-                      fields: [['Mã Quận/Huyện', d.districtCode], ['Tên Quận/Huyện', d.districtName], ['Thuộc Tỉnh/TP', d.provinceCode]]
-                    })}>
+                    <tr key={d.districtCode}>
                       <td className="mono">{d.districtCode}</td>
                       <td className="mono">{d.provinceCode}</td>
                       <td>{d.districtName}</td>
-                      <td className="right" onClick={e => e.stopPropagation()}>
+                      <td className="right">
                         <button className="btn ghost sm" onClick={() => setModal({ kind: 'district', isNew: false, data: { ...d } })}>Sửa</button>{' '}
                         <button className="btn gray sm" onClick={() => removeItem('district', d.districtCode)}>Xóa</button>
                       </td>
@@ -323,14 +613,11 @@ export default function MasterDataPage() {
                 <thead><tr><th>Mã</th><th>Quận</th><th>Tên Phường/Xã</th><th className="right">Thao tác</th></tr></thead>
                 <tbody>
                   {wards.map(w => (
-                    <tr key={w.wardCode} className="tr-click" onClick={() => setDetailItem({
-                      kind: 'ward', code: w.wardCode, title: `${w.wardCode} — ${w.wardName}`, subtitle: 'Đơn vị hành chính cấp Phường / Xã', active: w.flagActive === '1', data: w,
-                      fields: [['Mã Phường/Xã', w.wardCode], ['Tên Phường/Xã', w.wardName], ['Mã Quận/Huyện', w.districtCode], ['Mã Tỉnh/TP', w.provinceCode]]
-                    })}>
+                    <tr key={w.wardCode}>
                       <td className="mono">{w.wardCode}</td>
                       <td className="mono">{w.districtCode}</td>
                       <td>{w.wardName}</td>
-                      <td className="right" onClick={e => e.stopPropagation()}>
+                      <td className="right">
                         <button className="btn ghost sm" onClick={() => setModal({ kind: 'ward', isNew: false, data: { ...w } })}>Sửa</button>{' '}
                         <button className="btn gray sm" onClick={() => removeItem('ward', w.wardCode)}>Xóa</button>
                       </td>
@@ -341,37 +628,6 @@ export default function MasterDataPage() {
             </div>
           </div>
         </>
-      )}
-
-      {tab === 'gov' && (
-        <div className="card">
-          <div className="toolbar">
-            <h2 style={{ margin: 0 }}>Loại giấy tờ tùy thân / pháp lý</h2>
-            <div className="sp" />
-            <button className="btn sm" onClick={() => setModal({ kind: 'gov', isNew: true, data: { govIdType: '', govIdTypeName: '', remark: '', flagActive: '1' } })}>+ Thêm loại giấy tờ</button>
-          </div>
-          <table>
-            <thead><tr><th>Mã</th><th>Tên loại giấy tờ</th><th>Ghi chú</th><th>KH dùng</th><th>Trạng thái</th><th className="right">Thao tác</th></tr></thead>
-            <tbody>
-              {govTypes.map(g => (
-                <tr key={g.govIdType} className="tr-click" onClick={() => setDetailItem({
-                  kind: 'gov', code: g.govIdType, title: `${g.govIdType} — ${g.govIdTypeName}`, subtitle: 'Loại giấy tờ pháp lý khách hàng', active: g.flagActive === '1', data: g,
-                  fields: [['Mã loại giấy tờ', g.govIdType], ['Tên loại giấy tờ', g.govIdTypeName], ['Số KH sử dụng', String(g.customerCount ?? 0)], ['Ghi chú', g.remark || '—']]
-                })}>
-                  <td className="mono">{g.govIdType}</td>
-                  <td style={{ fontWeight: 600 }}>{g.govIdTypeName}</td>
-                  <td>{g.remark || '—'}</td>
-                  <td><span className="pill">{g.customerCount}</span></td>
-                  <td><StatusBadge active={g.flagActive === '1'} /></td>
-                  <td className="right" onClick={e => e.stopPropagation()}>
-                    <button className="btn ghost sm" onClick={() => setModal({ kind: 'gov', isNew: false, data: { ...g } })}>Sửa</button>{' '}
-                    <button className="btn gray sm" onClick={() => removeItem('gov', g.govIdType)}>Xóa</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
       )}
 
       <DetailDrawer
@@ -421,7 +677,12 @@ export default function MasterDataPage() {
                   {areas.filter(a => a.areaCode !== modal.data.areaCode).map(a => <option key={a.areaCode} value={a.areaCode}>{a.hlevelTitle}</option>)}
                 </select>
               </Field>
-              <Field label="Mô tả"><input value={modal.data.areaDesc || ''} onChange={e => setModal({ ...modal, data: { ...modal.data, areaDesc: e.target.value } })} /></Field>
+              <Field label="Trạng thái">
+                <select value={modal.data.flagActive || '1'} onChange={e => setModal({ ...modal, data: { ...modal.data, flagActive: e.target.value } })}>
+                  <option value="1">Đang hoạt động</option><option value="0">Ngừng hoạt động</option>
+                </select>
+              </Field>
+              <Field label="Mô tả" span={2}><input value={modal.data.areaDesc || ''} onChange={e => setModal({ ...modal, data: { ...modal.data, areaDesc: e.target.value } })} /></Field>
             </div>
           )}
 
@@ -429,7 +690,12 @@ export default function MasterDataPage() {
             <div className="form-grid-2">
               <Field label="Mã nhóm KH"><input value={modal.data.customerGrpCode} disabled={!modal.isNew} onChange={e => setModal({ ...modal, data: { ...modal.data, customerGrpCode: e.target.value } })} /></Field>
               <Field label="Tên nhóm KH *"><input value={modal.data.customerGrpName} onChange={e => setModal({ ...modal, data: { ...modal.data, customerGrpName: e.target.value } })} /></Field>
-              <Field label="Mô tả" span={2}><input value={modal.data.customerGrpDesc || ''} onChange={e => setModal({ ...modal, data: { ...modal.data, customerGrpDesc: e.target.value } })} /></Field>
+              <Field label="Mô tả"><input value={modal.data.customerGrpDesc || ''} onChange={e => setModal({ ...modal, data: { ...modal.data, customerGrpDesc: e.target.value } })} /></Field>
+              <Field label="Trạng thái">
+                <select value={modal.data.flagActive || '1'} onChange={e => setModal({ ...modal, data: { ...modal.data, flagActive: e.target.value } })}>
+                  <option value="1">Đang hoạt động</option><option value="0">Ngừng hoạt động</option>
+                </select>
+              </Field>
             </div>
           )}
 
@@ -437,7 +703,12 @@ export default function MasterDataPage() {
             <div className="form-grid-2">
               <Field label="Mã nguồn KH"><input value={modal.data.customerSourceCode} disabled={!modal.isNew} onChange={e => setModal({ ...modal, data: { ...modal.data, customerSourceCode: e.target.value } })} /></Field>
               <Field label="Tên nguồn KH *"><input value={modal.data.customerSourceName} onChange={e => setModal({ ...modal, data: { ...modal.data, customerSourceName: e.target.value } })} /></Field>
-              <Field label="Mô tả" span={2}><input value={modal.data.customerSourceDesc || ''} onChange={e => setModal({ ...modal, data: { ...modal.data, customerSourceDesc: e.target.value } })} /></Field>
+              <Field label="Mô tả"><input value={modal.data.customerSourceDesc || ''} onChange={e => setModal({ ...modal, data: { ...modal.data, customerSourceDesc: e.target.value } })} /></Field>
+              <Field label="Trạng thái">
+                <select value={modal.data.flagActive || '1'} onChange={e => setModal({ ...modal, data: { ...modal.data, flagActive: e.target.value } })}>
+                  <option value="1">Đang hoạt động</option><option value="0">Ngừng hoạt động</option>
+                </select>
+              </Field>
             </div>
           )}
 
@@ -459,6 +730,11 @@ export default function MasterDataPage() {
             <div className="form-grid-2">
               <Field label="Mã Tỉnh/TP"><input value={modal.data.provinceCode} disabled={!modal.isNew} onChange={e => setModal({ ...modal, data: { ...modal.data, provinceCode: e.target.value } })} /></Field>
               <Field label="Tên Tỉnh/TP *"><input value={modal.data.provinceName} onChange={e => setModal({ ...modal, data: { ...modal.data, provinceName: e.target.value } })} /></Field>
+              <Field label="Trạng thái">
+                <select value={modal.data.flagActive || '1'} onChange={e => setModal({ ...modal, data: { ...modal.data, flagActive: e.target.value } })}>
+                  <option value="1">Đang hoạt động</option><option value="0">Ngừng hoạt động</option>
+                </select>
+              </Field>
             </div>
           )}
 
@@ -470,7 +746,12 @@ export default function MasterDataPage() {
                 </select>
               </Field>
               <Field label="Mã Quận/Huyện"><input value={modal.data.districtCode} disabled={!modal.isNew} onChange={e => setModal({ ...modal, data: { ...modal.data, districtCode: e.target.value } })} /></Field>
-              <Field label="Tên Quận/Huyện *" span={2}><input value={modal.data.districtName} onChange={e => setModal({ ...modal, data: { ...modal.data, districtName: e.target.value } })} /></Field>
+              <Field label="Tên Quận/Huyện *"><input value={modal.data.districtName} onChange={e => setModal({ ...modal, data: { ...modal.data, districtName: e.target.value } })} /></Field>
+              <Field label="Trạng thái">
+                <select value={modal.data.flagActive || '1'} onChange={e => setModal({ ...modal, data: { ...modal.data, flagActive: e.target.value } })}>
+                  <option value="1">Đang hoạt động</option><option value="0">Ngừng hoạt động</option>
+                </select>
+              </Field>
             </div>
           )}
 
@@ -495,7 +776,12 @@ export default function MasterDataPage() {
             <div className="form-grid-2">
               <Field label="Mã loại giấy tờ"><input value={modal.data.govIdType} disabled={!modal.isNew} onChange={e => setModal({ ...modal, data: { ...modal.data, govIdType: e.target.value } })} /></Field>
               <Field label="Tên loại giấy tờ *"><input value={modal.data.govIdTypeName} onChange={e => setModal({ ...modal, data: { ...modal.data, govIdTypeName: e.target.value } })} /></Field>
-              <Field label="Ghi chú" span={2}><input value={modal.data.remark || ''} onChange={e => setModal({ ...modal, data: { ...modal.data, remark: e.target.value } })} /></Field>
+              <Field label="Ghi chú"><input value={modal.data.remark || ''} onChange={e => setModal({ ...modal, data: { ...modal.data, remark: e.target.value } })} /></Field>
+              <Field label="Trạng thái">
+                <select value={modal.data.flagActive || '1'} onChange={e => setModal({ ...modal, data: { ...modal.data, flagActive: e.target.value } })}>
+                  <option value="1">Đang hoạt động</option><option value="0">Ngừng hoạt động</option>
+                </select>
+              </Field>
             </div>
           )}
         </Modal>

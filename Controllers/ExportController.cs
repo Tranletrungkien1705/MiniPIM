@@ -52,6 +52,22 @@ public class ExportController(IPimExportService svc) : ControllerBase
         return File(bytes, PdfMime, fname);
     }
 
+    [HttpGet("masters/{entity}.xlsx")]
+    public async Task<IActionResult> ExportMasterExcel(string entity)
+    {
+        var res = await svc.ExportMasterExcelAsync(entity);
+        if (res == null) return NotFound(new { error = $"Không hỗ trợ xuất danh mục \"{entity}\"." });
+        return File(res.Value.Bytes, XlsxMime, res.Value.FileName);
+    }
+
+    [HttpGet("masters/{entity}.pdf")]
+    public async Task<IActionResult> ExportMasterPdf(string entity)
+    {
+        var res = await svc.ExportMasterPdfAsync(entity);
+        if (res == null) return NotFound(new { error = $"Không hỗ trợ xuất danh mục \"{entity}\"." });
+        return File(res.Value.Bytes, PdfMime, res.Value.FileName);
+    }
+
     private static string EnsureExt(string name, string ext)
         => name.EndsWith(ext, StringComparison.OrdinalIgnoreCase) ? name : name + ext;
 }

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="vi">
+<!-- port 1:1 LoadMst_District.cshtml — Mst_District -->
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quận / Huyện (Mst_District) — MiniPIM</title>
+  <link rel="stylesheet" href="/screens/screens.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-title"><span>MiniPIM</span> · <span>Quận / Huyện (Mst_District)</span></div>
+    <nav class="topbar-nav">
+      <a class="topbar-link" href="/master-data?tab=districts">Mở trong SPA</a>
+      <a class="topbar-link" href="/screens-catalog">Tất cả Màn hình 1:1</a>
+    </nav>
+  </header>
+  <main class="wrap" id="app"></main>
+  <script src="/screens/master-common.js"></script>
+  <script>
+    MiniPimScreen.mountSimpleMaster({
+      entity: 'mst_district',
+      shortName: 'Quận/Huyện',
+      title: 'Danh mục Quận / Huyện (Mst_District)',
+      subtitle: 'Quản trị đơn vị hành chính Quận/Huyện liên kết chặt với Tỉnh/Thành phố',
+      keyField: 'districtCode',
+      lookups: { provinces: '/api/v1/provinces' },
+      columns: [
+        { key: 'districtCode', label: 'Mã Quận/Huyện', mono: true },
+        { key: 'provinceCode', label: 'Mã Tỉnh/TP', mono: true },
+        { key: 'districtName', label: 'Tên Quận / Huyện', render: r => `<b>${MiniPimScreen.esc(r.districtName)}</b>`, exportVal: r => r.districtName },
+        { key: 'wardCount', label: 'Số Phường/Xã', render: r => `<span class="badge info">${r.wardCount ?? 0}</span>`, exportVal: r => r.wardCount ?? 0 },
+        { key: 'flagActive', label: 'Trạng thái', render: r => `<span class="badge ${r.flagActive === '1' ? 'ok' : 'off'}">${r.flagActive === '1' ? 'Hoạt động' : 'Ngừng'}</span>`, exportVal: r => r.flagActive === '1' ? 'Hoạt động' : 'Ngừng' }
+      ],
+      formFields: [
+        { key: 'provinceCode', label: 'Tỉnh/TP *', type: 'select', options: lkp => (lkp.provinces || []).map(p => ({ value: p.provinceCode, label: `${p.provinceCode} — ${p.provinceName}` })) },
+        { key: 'districtCode', label: 'Mã Quận/Huyện (DistrictCode)', lockOnEdit: true },
+        { key: 'districtName', label: 'Tên Quận/Huyện *' },
+        { key: 'flagActive', label: 'Trạng thái', type: 'select', default: '1', options: [{ value: '1', label: 'Đang hoạt động' }, { value: '0', label: 'Ngừng hoạt động' }] }
+      ]
+    });
+  </script>
+</body>
+</html>

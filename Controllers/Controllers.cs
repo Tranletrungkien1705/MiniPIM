@@ -8,8 +8,9 @@ namespace MiniPIM.Controllers;
 
 public class HomeController(IPlatformPortalService portalSvc) : Controller
 {
-    /// <summary>Chuyển hướng vào giao diện SPA React chính.</summary>
-    public IActionResult Index() => Redirect("/index.html");   // SPA React ở "/"
+    /// <summary>Phục vụ trực tiếp giao diện SPA React chính tại "/" (HTTP 200, không redirect /index.html).</summary>
+    public IActionResult Index([FromServices] IWebHostEnvironment env)
+        => PhysicalFile(Path.Combine(env.WebRootPath, "index.html"), "text/html; charset=utf-8");   // SPA React ở "/"
 
     /// <summary>Trang giới thiệu hệ thống (port 1:1 Views/Home/About.cshtml).</summary>
     public async Task<IActionResult> About() => View(await portalSvc.GetAboutAsync());

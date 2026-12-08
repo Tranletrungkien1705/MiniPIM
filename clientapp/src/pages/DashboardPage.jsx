@@ -91,8 +91,6 @@ export default function DashboardPage() {
     ]
   }, [products, dash])
 
-  if (!dash && !err) return <p className="muted">Đang tải dữ liệu tổng quan hệ thống PIM…</p>
-
   const activePct = (dash?.products || products.length) > 0
     ? Math.round(((dash?.active ?? 0) / (dash?.products ?? products.length)) * 100)
     : 0
@@ -131,6 +129,9 @@ export default function DashboardPage() {
       </div>
 
       {err && <Flash msg={{ ok: false, text: err }} />}
+      {!dash && !err && <p className="muted">Đang tải dữ liệu tổng quan hệ thống PIM…</p>}
+      {(dash || err) && (
+        <>
 
       <div className="kpi-grid">
         <div className="kpi">
@@ -287,6 +288,8 @@ export default function DashboardPage() {
           <div className="muted">Nhập mã sản phẩm bất kỳ và nhấn <b>Kiểm tra</b> để xem payload JSON chuẩn Public Catalog API.</div>
         )}
       </div>
+        </>
+      )}
     </>
   )
 }

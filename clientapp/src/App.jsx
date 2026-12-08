@@ -1,12 +1,12 @@
 /**
- * App.jsx — Khung ứng dụng MiniPIM theo chuẩn 2-level eCore+ Enterprise Layout.
+ * App.jsx — Khung ứng dụng MiniPIM theo chuẩn 2-level Enterprise Layout.
  * - Top Navbar 56px (#059669 Emerald Product Catalog) gồm Brand + 5 tab phân hệ cấp 1 + Ctrl+K + Portal.
  * - Left Sub-Sidebar trắng sạch, thu gọn được, chỉ hiển thị các màn hình con thuộc phân hệ đang chọn.
  * - Giữ nguyên 100% route, API, CRUD và màn hình 2019.4.ProductCenter.
  */
 import React, { useEffect, useMemo, useState } from 'react'
 import { Link, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { getOrgName } from './api'
+import { api, getOrgName } from './api'
 import { CommandPalette, Icon } from './components/EnterprisePrimitives'
 import DashboardPage from './pages/DashboardPage'
 import ProductsPage from './pages/ProductsPage'
@@ -243,7 +243,7 @@ function findRouteMatch(pathname, search) {
 }
 
 /**
- * Bố cục 2 tầng eCore+ (Top Navbar thương hiệu + Sub-Sidebar trắng thu gọn + Breadcrumb Subbar).
+ * Bố cục 2 tầng Enterprise (Top Navbar thương hiệu + Sub-Sidebar trắng thu gọn + Breadcrumb Subbar).
  * @param {{ orgTick: number }} props
  */
 function Layout({ orgTick }) {
@@ -454,6 +454,20 @@ function Layout({ orgTick }) {
               <strong>{routeMatch.item.label}</strong>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn ghost sm"
+                onClick={() => api.exportPimExcel().catch(e => alert(e.message))}
+              >
+                <Icon name="file" size={14} /> Xuất Excel (.xlsx)
+              </button>
+              <button
+                type="button"
+                className="btn ghost sm"
+                onClick={() => api.exportPimPdf().catch(e => alert(e.message))}
+              >
+                <Icon name="printer" size={14} /> In / Tải PDF
+              </button>
               <span className="pill">Tổ chức: {orgName}</span>
             </div>
           </div>

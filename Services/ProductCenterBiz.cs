@@ -489,4 +489,84 @@ public static class ProductCenterBiz
         var eB = string.IsNullOrWhiteSpace(endB) ? "9999-12-31" : endB.Trim();
         return string.CompareOrdinal(sA, eB) <= 0 && string.CompareOrdinal(sB, eA) <= 0;
     }
+
+    public static readonly string[] TargetSyndicationChannels =
+        ["Shopee", "TikTokShop", "Lazada", "Website", "MiniDMS", "MiniWMS", "QinvoiceLite"];
+
+    public sealed record ChannelCheckItem(string Field, string Label, bool Passed, string Detail);
+
+    public sealed record ChannelEval(
+        bool Ready,
+        string Status,
+        int Score,
+        List<string> Reasons,
+        List<ChannelCheckItem> Checks,
+        DateTime? LastSyncedAtUtc);
+
+    public static ChannelEval EvaluateChannelReadiness(
+        Product p,
+        CompletenessResult comp,
+        string channel,
+        Dictionary<string, ChannelSyncLog>? latestByKey,
+        MstChannel? cfg = null,
+        List<MediaAsset>? skuMedia = null)
+    {
+        var checks = new List<ChannelCheckItem>();
+        void Check(string field, string label, bool passed, string detail) =>
+            checks.Add(new ChannelCheckItem(field, label, passed, detail));
+
+        Check("Status", "Trạng thái kinh doanh Active", p.Status == ProductStatus.Active,
+            p.Status == ProductStatus.Active ? "Đang kinh doanh" : "Sản phẩm đang ngừng kinh doanh");
+        Check("ApprovalStatus", "Phê duyệt Published", p.ApprovalStatus == "Published",
+            p.ApprovalStatus == "Published" ? "Đã phát hành" : $"Trạng thái duyệt phải là Published (hiện tại: {p.ApprovalStatus})");
+
+        var hasDamHero = !string.IsNullOrWhiteSpace(p.ImageUrl) || (skuMedia?.Any(m => m.ResourceType == "Images") ?? false);
+        var minPx = cfg?.MinImagePx ?? (channel is "Shopee" or "TikTokShop" or "Lazada" ? 800 : channel == "Website" ? 600 : 0);
+        var maxImgPx = skuMedia?.Where(m => m.ResourceType == "Images").Select(m => Math.Min(m.WidthPx, m.HeightPx)).DefaultIfEmpty(0).Max() ?? 0;
+        var imgSizeOk = minPx == 0 || (hasDamHero && (maxImgPx == 0 || maxImgPx >= minPx));
+
+        if (channel is "Shopee" or "TikTokShop" or "Lazada")
+        {
+            var minComp = cfg?.MinCompleteness ?? 75;
+            Check("Completeness", $"Completeness >= {minComp}%", comp.Score >= minComp, $"Điểm hiện tại {comp.Score}% / {minComp}%");
+            Check("ImageUrl", $"Ảnh đại diện DAM (>= {minPx}px)", hasDamHero && imgSizeOk, hasDamHero ? (imgSizeOk ? "Đạt chuẩn ảnh sàn" : $"Ảnh < {minPx}px") : "Thiếu ảnh đại diện DAM");
+            if (p.ProductType != "SERVICE")
+            {
+                Check("WeightGram", "Trọng lượng (gram) > 0", p.WeightGram > 0, p.WeightGram > 0 ? $"{p.WeightGram:N0} g" : "Thiếu trọng lượng (gram)");
+                Check("Dimensions", "Kích thước L×W×H", p.LengthCm > 0 && p.WidthCm > 0 && p.HeightCm > 0,
+                    p.LengthCm > 0 && p.WidthCm > 0 && p.HeightCm > 0 ? $"{p.LengthCm}×{p.WidthCm}×{p.HeightCm} cm" : "Thiếu kích thước L×W×H");
+            }
+            Check("SalePrice", "Giá bán > 0", p.SalePrice > 0, p.SalePrice > 0 ? $"{p.SalePrice:N0}đ" : "Chưa có giá bán");
+        }
+        else if (channel == "Website")
+        {
+            Check("ImageUrl", "Ảnh đại diện Website", hasDamHero, hasDamHero ? "Có ảnh sản phẩm" : "Thiếu ảnh đại diện DAM");
+            Check("SeoDescription", "Mô tả / Giới thiệu sản phẩm", !string.IsNullOrWhiteSpace(p.Description) || !string.IsNullOrWhiteSpace(p.ProductIntro),
+                !string.IsNullOrWhiteSpace(p.Description) || !string.IsNullOrWhiteSpace(p.ProductIntro) ? "Đã có mô tả SEO" : "Thiếu mô tả / giới thiệu Website");
+            Check("SalePrice", "Giá bán niêm yết > 0", p.SalePrice > 0, p.SalePrice > 0 ? $"{p.SalePrice:N0}đ" : "Chưa có giá bán");
+            Check("Attributes", "Thuộc tính thông số (>= 1)", p.Attributes.Count >= 1, $"{p.Attributes.Count} thuộc tính");
+        }
+        else if (channel == "QinvoiceLite")
+        {
+            Check("VatRateCode", "Mã thuế suất VAT (TT78)", !string.IsNullOrWhiteSpace(p.VatRateCode), p.VatRateCode ?? "Thiếu mã thuế suất VAT");
+            Check("Uom", "Đơn vị tính chuẩn", !string.IsNullOrWhiteSpace(p.Uom), !string.IsNullOrWhiteSpace(p.Uom) ? p.Uom : "Thiếu ĐVT");
+        }
+        else if (channel is "MiniDMS" or "MiniWMS")
+        {
+            Check("SalePrice", "Giá bán > 0", p.SalePrice > 0, p.SalePrice > 0 ? $"{p.SalePrice:N0}đ" : "Giá bán phải > 0");
+            Check("BarcodeGtin", "Mã vạch / GTIN", !string.IsNullOrWhiteSpace(p.Barcode) || !string.IsNullOrWhiteSpace(p.Gtin),
+                !string.IsNullOrWhiteSpace(p.Barcode) || !string.IsNullOrWhiteSpace(p.Gtin) ? (p.Gtin ?? p.Barcode!) : "Thiếu Barcode/GTIN");
+            if (channel == "MiniWMS" && p.ProductType != "SERVICE")
+                Check("WeightGram", "Trọng lượng (gram)", p.WeightGram > 0, p.WeightGram > 0 ? $"{p.WeightGram:N0} g" : "Thiếu trọng lượng (gram)");
+        }
+
+        var reasons = checks.Where(c => !c.Passed).Select(c => c.Detail).ToList();
+        var score = checks.Count > 0 ? (int)Math.Round(checks.Count(c => c.Passed) * 100.0 / checks.Count) : 100;
+
+        ChannelSyncLog? log = null;
+        latestByKey?.TryGetValue($"{p.Code}::{channel}", out log);
+        var ready = reasons.Count == 0;
+        var st = !ready ? "BLOCKED" : (log?.ReadinessStatus == "SYNCED" ? "SYNCED" : "READY");
+        return new ChannelEval(ready, st, score, reasons, checks, log?.SyncedAtUtc);
+    }
 }

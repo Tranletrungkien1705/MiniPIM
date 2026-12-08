@@ -8,6 +8,8 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { Link, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { api, getOrgName } from './api'
 import { CommandPalette, Icon } from './components/EnterprisePrimitives'
+import { Modal } from './components/UiKit'
+import { VinaCopilotDrawer, VinaConsentCheckbox, submitVinaConsent } from './vinacore-ui/index.js'
 import DashboardPage from './pages/DashboardPage'
 import ProductsPage from './pages/ProductsPage'
 import ProductHierarchyPage from './pages/ProductHierarchyPage'
@@ -279,6 +281,24 @@ function Layout({ orgTick }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [navQuery, setNavQuery] = useState('')
   const [cmdOpen, setCmdOpen] = useState(false)
+  const [pimRole, setPimRole] = useState('Product Manager')
+  const [consentOpen, setConsentOpen] = useState(false)
+  const [consentEmail, setConsentEmail] = useState('pm@minipim.vn')
+  const [consentName, setConsentName] = useState('Quản trị Danh mục PIM')
+  const [consentVal, setConsentVal] = useState({ consentProfileAndLogin: false, consentPreferencesAndAiHistory: true })
+  const [consentMsg, setConsentMsg] = useState('')
+
+  const syncWorkspaceRole = async (nextRole) => {
+    setPimRole(nextRole)
+    await fetch('/api/v1/auth/workspace-session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ role: nextRole, fullName: consentName, email: consentEmail })
+    }).catch(() => {})
+  }
+
+  useEffect(() => { syncWorkspaceRole(pimRole) }, [])
 
   const tabParam = useMemo(() => new URLSearchParams(loc.search).get('tab') || '', [loc.search])
   const routeMatch = useMemo(() => findRouteMatch(loc.pathname, loc.search), [loc.pathname, loc.search])
@@ -491,6 +511,24 @@ function Layout({ orgTick }) {
               <strong>{routeMatch.item.label}</strong>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <select
+                aria-label="Vai trò phiên làm việc"
+                value={pimRole}
+                onChange={e => syncWorkspaceRole(e.target.value)}
+                style={{ width: 'auto', padding: '4px 8px', fontSize: 12, fontWeight: 600 }}
+              >
+                <option value="Product Manager">Vai trò: Product Manager</option>
+                <option value="Merchandising">Vai trò: Merchandising</option>
+                <option value="Admin">Vai trò: Admin</option>
+                <option value="Guest">Vai trò: Guest</option>
+              </select>
+              <button
+                type="button"
+                className="btn ghost sm"
+                onClick={() => { setConsentMsg(''); setConsentOpen(true) }}
+              >
+                <Icon name="shield" size={14} /> NĐ 13/2023
+              </button>
               <button
                 type="button"
                 className="btn ghost sm"
@@ -520,6 +558,74 @@ function Layout({ orgTick }) {
         onClose={() => setCmdOpen(false)}
         items={flatCommands}
         onNavigate={(path) => navigate(path)}
+      />
+
+      {consentOpen && (
+        <Modal
+          title="Quyền riêng tư & Đồng thuận Dữ liệu (NĐ 13/2023)"
+          onClose={() => setConsentOpen(false)}
+          footer={
+            <>
+              <button type="button" className="btn gray sm" onClick={() => setConsentOpen(false)}>Đóng</button>
+              <button
+                type="button"
+                className="btn sm"
+                disabled={!consentVal.consentProfileAndLogin || !consentEmail.trim() || !consentName.trim()}
+                onClick={async () => {
+                  try {
+                    const saved = await submitVinaConsent('', {
+                      userId: consentEmail.trim(),
+                      email: consentEmail.trim(),
+                      fullName: consentName.trim(),
+                      role: pimRole,
+                      systemCode: 'MiniPIM',
+                      consentProfileAndLogin: consentVal.consentProfileAndLogin,
+                      consentPreferencesAndAiHistory: consentVal.consentPreferencesAndAiHistory
+                    })
+                    setConsentMsg(`Đã lưu xác nhận đồng thuận NĐ 13/2023 (v${saved.policyVersion || '2026.1'}).`)
+                  } catch (ex) {
+                    setConsentMsg(ex?.message || 'Lỗi lưu đồng thuận.')
+                  }
+                }}
+              >
+                Lưu đồng thuận
+              </button>
+            </>
+          }
+        >
+          <div style={{ display: 'grid', gap: 12 }}>
+            <div className="form-grid-2">
+              <div>
+                <label className="fld-lbl">Họ và tên *</label>
+                <input value={consentName} onChange={e => setConsentName(e.target.value)} required />
+              </div>
+              <div>
+                <label className="fld-lbl">Email công việc *</label>
+                <input type="email" value={consentEmail} onChange={e => setConsentEmail(e.target.value)} required />
+              </div>
+            </div>
+            {consentMsg && <div className="flash ok" role="status"><span>{consentMsg}</span></div>}
+            <VinaConsentCheckbox
+              consentProfileAndLogin={consentVal.consentProfileAndLogin}
+              consentPreferencesAndAiHistory={consentVal.consentPreferencesAndAiHistory}
+              onChange={setConsentVal}
+              showError={!consentVal.consentProfileAndLogin}
+            />
+          </div>
+        </Modal>
+      )}
+
+      <VinaCopilotDrawer
+        key={pimRole}
+        botName="PimCopilot"
+        roleLabel={pimRole}
+        welcomeMessage="Xin chào! Tôi là PimCopilot — trợ lý Product Manager & Merchandising của MiniPIM. Hãy hỏi về độ sẵn sàng kênh Shopee/TikTok/Website, tra cứu SKU & BOM roll-up, KPI DAM hoặc tạo SKU nháp (có Thẻ Xác Nhận)."
+        suggestedPrompts={[
+          'Thống kê DAM và KPI độ phủ Catalog hiện tại',
+          'Kiểm tra độ sẵn sàng phân phối đa kênh Shopee và Website',
+          'Tra cứu SKU và định mức BOM cuộn giá vốn',
+          'Tạo sản phẩm nháp mới Bộ lọc gió cabin mã PT-LOC-TEST giá bán 350000'
+        ]}
       />
     </div>
   )

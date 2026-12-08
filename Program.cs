@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -8,6 +9,8 @@ using MiniPIM.Data;
 using MiniPIM.Models;
 using MiniPIM.Services;
 using Serilog;
+using VinaCore.Core.Consent;
+using VinaCore.Core.Copilot;
 
 JwtSecurityTokenHandler.DefaultMapInboundClaims = false;   // giữ claim gốc (role/name/tenant) từ MiniSSO
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
@@ -29,6 +32,7 @@ builder.Services.AddScoped<IProductService, ProductService>();
 builder.Services.AddScoped<IMediaConnectorService, MediaConnectorService>();
 builder.Services.AddScoped<IPlatformPortalService, PlatformPortalService>();
 builder.Services.AddScoped<IPimExportService, PimExportService>();
+builder.Services.AddMiniPimVinaPlatform(conn);
 // SSO chung: tin token do MiniSSO cấp (OIDC RS256). Authority tự nạp discovery + JWKS.
 var ssoAuthority = Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? "https://minisso.onrender.com";
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
@@ -187,10 +191,33 @@ app.MapPost("/api/import/products", async (List<ImportProdDto> rows, AppDbContex
     return Results.Ok(new { added, skipped, total = added + skipped });
 });
 
+app.MapPost("/api/v1/auth/workspace-session", (
+    PimWorkspaceReq req,
+    HttpContext http,
+    IDataProtectionProvider dp) =>
+{
+    var role = string.IsNullOrWhiteSpace(req.Role) ? "Product Manager" : req.Role.Trim();
+    var userId = string.IsNullOrWhiteSpace(req.UserId) ? $"pim-{role.ToLowerInvariant().Replace(" ", "-")}" : req.UserId.Trim();
+    var fullName = string.IsNullOrWhiteSpace(req.FullName) ? $"Chuyên viên {role}" : req.FullName.Trim();
+    var token = PimActorAuth.ProtectSessionCookie(dp, userId, req.Email, fullName, role);
+    http.Response.Cookies.Append(PimActorAuth.SessionCookieName, token, new CookieOptions
+    {
+        HttpOnly = true,
+        SameSite = SameSiteMode.Lax,
+        Secure = http.Request.IsHttps,
+        Path = "/",
+        Expires = DateTimeOffset.UtcNow.AddHours(12)
+    });
+    return Results.Ok(new { ok = true, userId, fullName, role, roles = PimActorAuth.MapRole(role) });
+});
+
 app.MapControllers();
+app.MapVinaConsentEndpoints();
+app.MapVinaCopilotEndpoints("/api/v1/copilot", PimActorAuth.ResolveActor);
 app.MapFallbackToFile("index.html");
 app.Run();
 
 record RegisterOrgDto(string Name);
 record ImportGroupDto(string? Code, string? Name);
 record ImportProdDto(string? Code, string? Name, string? GroupCode, string? Uom, decimal CostPrice, decimal SalePrice);
+record PimWorkspaceReq(string? UserId, string? Email, string? FullName, string? Role);

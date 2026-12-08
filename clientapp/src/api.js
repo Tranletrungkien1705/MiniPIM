@@ -132,11 +132,20 @@ export const api = {
   getOtherInfo: (id) => req(`${BASE_V1}/products/${id}/other-info`),
   updateOtherInfo: (id, b) => req(`${BASE_V1}/products/${id}/other-info`, { method: 'PUT', body: b }),
 
-  // Syndication Readiness, Outbox & BI Report
+  // Syndication Readiness, Outbox & BI Report + Bulk Preview/Diff + Versions + Approvals
+  syndicationChannels: () => req(`${BASE_V1}/syndication/channels`),
+  updateSyndicationChannel: (code, b) => req(`${BASE_V1}/syndication/channels/${encodeURIComponent(code)}`, { method: 'PUT', body: b }),
   syndicationReadiness: (params = {}) => req(`${BASE_V1}/syndication/readiness${qs(params)}`),
   syndicationSync: (b) => req(`${BASE_V1}/syndication/sync`, { method: 'POST', body: b }),
   syndicationOutbox: (params = {}) => req(`${BASE_V1}/syndication/outbox${qs(params)}`),
+  retryOutboxJob: (id) => req(`${BASE_V1}/syndication/outbox/${id}/retry`, { method: 'POST' }),
   pimBiReport: () => req(`${BASE_V1}/reports/pim-bi`),
+  bulkImportPreview: (rows) => req(`${BASE_V1}/import/bulk-preview`, { method: 'POST', body: { rows } }),
+  bulkImportCommit: (rows) => req(`${BASE_V1}/import/bulk-commit`, { method: 'POST', body: { rows } }),
+  productVersions: (id) => req(`${BASE_V1}/products/${id}/versions`),
+  createProductSnapshot: (id, b) => req(`${BASE_V1}/products/${id}/snapshot`, { method: 'POST', body: b || {} }),
+  rollbackProductVersion: (id, versionNo) => req(`${BASE_V1}/products/${id}/rollback/${versionNo}`, { method: 'POST' }),
+  approvalsCenter: () => req(`${BASE_V1}/approvals`),
 
   // Mst_Customer
   customers: (params = {}) => req(`${BASE_V1}/customers${qs(params)}`),
@@ -199,9 +208,11 @@ export const api = {
   updateGovIdType: (code, b) => req(`${BASE_V1}/gov-id-types/${encodeURIComponent(code)}`, { method: 'PUT', body: b }),
   deleteGovIdType: (code) => req(`${BASE_V1}/gov-id-types/${encodeURIComponent(code)}`, { method: 'DELETE' }),
 
-  // Wave 5: CKFinder Media Connector & Repository (connector.aspx / standalone.aspx / popup.aspx / popups.aspx)
+  // Wave 5: CKFinder Media Connector & DAM Repository
   mediaConnector: (params = {}) => req(`${BASE_V1}/media/connector${qs(params)}`),
   mediaList: (params = {}) => req(`${BASE_V1}/media${qs(params)}`),
+  damStats: () => req(`${BASE_V1}/media/dam-stats`),
+  tagMediaAsset: (id, b) => req(`${BASE_V1}/media/${id}/tag`, { method: 'POST', body: b }),
   createMediaFolder: (b) => req(`${BASE_V1}/media/folders`, { method: 'POST', body: b }),
   uploadMediaJson: (b) => req(`${BASE_V1}/media/upload`, { method: 'POST', body: b }),
   uploadMediaFile: async (file, resourceType = 'Images', folderPath = '/', description = '') => {

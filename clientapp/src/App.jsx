@@ -20,6 +20,7 @@ import SpecPricesPage from './pages/SpecPricesPage'
 import SystemPortalPage from './pages/SystemPortalPage'
 import ScreensCatalogPage from './pages/ScreensCatalogPage'
 import BiReportsPage from './pages/BiReportsPage'
+import ApprovalCenterPage from './pages/ApprovalCenterPage'
 
 const MASTER_SIDEBAR_ITEMS = [
   { to: '/customers', path: '/customers', label: 'Khách hàng Mst_Customer', icon: 'users', end: true, keywords: 'khach hang mst_customer' },
@@ -55,6 +56,14 @@ const MODULES = [
         icon: 'chart',
         end: true,
         keywords: 'bao cao bi completeness bom margin syndication'
+      },
+      {
+        to: '/approvals',
+        path: '/approvals',
+        label: 'Trung tâm Phê duyệt & Phiên bản',
+        icon: 'shield',
+        end: true,
+        keywords: 'phe duyet maker checker approval version rollback'
       },
       {
         to: '/portal?tab=about',
@@ -125,10 +134,10 @@ const MODULES = [
       {
         to: '/groups?tab=import_groups',
         path: '/groups',
-        tabs: ['import_groups', 'import_products'],
-        label: 'Nhập dữ liệu hàng loạt',
+        tabs: ['import_groups', 'import_products', 'bulk_diff'],
+        label: 'Nhập & Đối chiếu Diff hàng loạt',
         icon: 'warehouse',
-        keywords: 'import hang loat nhom san pham'
+        keywords: 'import hang loat nhom san pham preview diff'
       },
       {
         to: '/master-data?tab=areas',
@@ -267,6 +276,7 @@ function Layout({ orgTick }) {
   const loc = useLocation()
   const navigate = useNavigate()
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [navQuery, setNavQuery] = useState('')
   const [cmdOpen, setCmdOpen] = useState(false)
 
@@ -276,7 +286,8 @@ function Layout({ orgTick }) {
 
   useEffect(() => {
     setActiveModuleKey(routeMatch.mod.key)
-  }, [routeMatch.mod.key])
+    setMobileNavOpen(false)
+  }, [routeMatch.mod.key, loc.pathname, loc.search])
 
   useEffect(() => {
     const onKeyDown = (e) => {
@@ -334,6 +345,14 @@ function Layout({ orgTick }) {
   return (
     <div className="pim-shell">
       <header className="pim-topbar">
+        <button
+          type="button"
+          className="mobile-menu-btn"
+          aria-label="Mở menu"
+          onClick={() => setMobileNavOpen(o => !o)}
+        >
+          <Icon name="menu" size={18} />
+        </button>
         <Link to="/" className="pim-brand" onClick={() => setActiveModuleKey('overview')}>
           <div className="pim-brand-mark">P</div>
           <div>
@@ -382,7 +401,8 @@ function Layout({ orgTick }) {
       </header>
 
       <div className="pim-body">
-        <aside className={`pim-sidebar${sidebarCollapsed ? ' collapsed' : ''}`}>
+        {mobileNavOpen && <div className="mobile-nav-backdrop" onClick={() => setMobileNavOpen(false)} />}
+        <aside className={`pim-sidebar${sidebarCollapsed ? ' collapsed' : ''}${mobileNavOpen ? ' mobile-open' : ''}`}>
           <div className="pim-sidebar-head">
             <span className="pim-sidebar-title">{activeModule.label}</span>
             <button
@@ -525,6 +545,7 @@ export default function App() {
         <Route path="portal" element={<SystemPortalPage />} />
         <Route path="screens-catalog" element={<ScreensCatalogPage />} />
         <Route path="reports" element={<BiReportsPage />} />
+        <Route path="approvals" element={<ApprovalCenterPage />} />
       </Route>
     </Routes>
   )

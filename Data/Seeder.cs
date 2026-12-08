@@ -1037,6 +1037,100 @@ public static class Seeder
                 await db.SaveChangesAsync();
             }
         }
+
+        // 10. Backfill DAM metadata (Tags, AssetCategory, WidthPx/HeightPx, Sha256Hash, ProductCode)
+        var mediaList = await db.MediaAssets.Where(m => !m.IsFolder).ToListAsync();
+        var mediaUpdated = false;
+        foreach (var m in mediaList)
+        {
+            if (string.IsNullOrWhiteSpace(m.Sha256Hash) && !string.IsNullOrWhiteSpace(m.DataBase64))
+            {
+                try
+                {
+                    var rawBytes = Convert.FromBase64String(m.DataBase64);
+                    m.Sha256Hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(rawBytes)).ToLowerInvariant();
+                    mediaUpdated = true;
+                }
+                catch { }
+            }
+            if (string.IsNullOrWhiteSpace(m.Tags))
+            {
+                if (m.FileName.Contains("loc-dau", StringComparison.OrdinalIgnoreCase))
+                { m.Tags = "hero,shopee,tiktok,website,oem"; m.AssetCategory = "ProductHero"; m.ProductCode = "PT-LOC-DAU"; m.WidthPx = 1000; m.HeightPx = 1000; }
+                else if (m.FileName.Contains("ma-phanh", StringComparison.OrdinalIgnoreCase))
+                { m.Tags = "hero,shopee,brembo,website"; m.AssetCategory = "ProductHero"; m.ProductCode = "PT-MA-PHANH-TR"; m.WidthPx = 1000; m.HeightPx = 1000; }
+                else if (m.FileName.Contains("lop-michelin", StringComparison.OrdinalIgnoreCase))
+                { m.Tags = "hero,tiktok,michelin,gallery"; m.AssetCategory = "ProductHero"; m.ProductCode = "PT-LOP"; m.WidthPx = 1200; m.HeightPx = 1200; }
+                else if (m.FileName.Contains("bom-combo", StringComparison.OrdinalIgnoreCase))
+                { m.Tags = "datasheet,bom,diagram"; m.AssetCategory = "Datasheet"; m.ProductCode = "COMBO-BD1"; m.WidthPx = 1080; m.HeightPx = 720; }
+                else if (m.ResourceType == "Files")
+                { m.Tags = "datasheet,price-list,api"; m.AssetCategory = "Datasheet"; }
+                else
+                { m.Tags = "gallery,pim"; m.AssetCategory = "Gallery"; if (m.WidthPx == 0) { m.WidthPx = 900; m.HeightPx = 900; } }
+                mediaUpdated = true;
+            }
+        }
+        if (mediaUpdated) await db.SaveChangesAsync();
+
+        // 11. Seed Cấu hình Kênh phân phối (MstChannels: Shopee, TikTokShop, Lazada, Website, MiniDMS, MiniWMS, QinvoiceLite)
+        var seedChannels = new (string Code, string Name, string Type, int MinPx, bool Dims, bool Vat, int MinComp)[]
+        {
+            ("Shopee", "Shopee Mall / Marketplace", "Marketplace", 800, true, true, 75),
+            ("TikTokShop", "TikTok Shop VN", "Marketplace", 800, true, true, 75),
+            ("Lazada", "Lazada LazMall", "Marketplace", 800, true, true, 75),
+            ("Website", "Website TMĐT & Catalog Online", "WebCatalog", 600, false, true, 70),
+            ("MiniDMS", "Hệ thống Phân phối Đại lý (DMS)", "Ecosystem", 0, false, true, 65),
+            ("MiniWMS", "Quản lý Kho & Logistics (WMS)", "Ecosystem", 0, true, false, 65),
+            ("QinvoiceLite", "Hóa đơn Điện tử TT78 (QinvoiceLite)", "Ecosystem", 0, false, true, 55)
+        };
+        var existChannels = (await db.MstChannels.Select(c => c.ChannelCode).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var addedCh = false;
+        foreach (var ch in seedChannels)
+        {
+            if (existChannels.Add(ch.Code))
+            {
+                db.MstChannels.Add(new MstChannel
+                {
+                    ChannelCode = ch.Code,
+                    ChannelName = ch.Name,
+                    ChannelType = ch.Type,
+                    MinImagePx = ch.MinPx,
+                    RequireDims = ch.Dims,
+                    RequireVat = ch.Vat,
+                    MinCompleteness = ch.MinComp,
+                    AutoSyncOnPublish = true,
+                    FlagActive = "1"
+                });
+                addedCh = true;
+            }
+        }
+        if (addedCh) await db.SaveChangesAsync();
+
+        // 12. Seed ProductVersions v1 cho các sản phẩm đã Published
+        if (!await db.ProductVersions.AnyAsync())
+        {
+            var pubs = await db.Products.Where(p => p.ApprovalStatus == "Published").OrderBy(p => p.Code).Take(12).ToListAsync();
+            foreach (var pr in pubs)
+            {
+                db.ProductVersions.Add(new ProductVersion
+                {
+                    ProductId = pr.Id,
+                    ProductCode = pr.Code,
+                    VersionNo = 1,
+                    ApprovalStatus = pr.ApprovalStatus,
+                    SnapshotJson = System.Text.Json.JsonSerializer.Serialize(new
+                    {
+                        pr.Code, pr.Name, pr.ProductNameEn, pr.Uom, pr.VatRateCode,
+                        pr.CostPrice, pr.SalePrice, pr.WeightGram, pr.LengthCm, pr.WidthCm, pr.HeightCm,
+                        pr.ProductOrigin, pr.ProductStd, pr.Gtin, pr.Barcode, pr.Description
+                    }),
+                    ChangeSummary = "Phiên bản phát hành chuẩn ban đầu (v1)",
+                    CreatedBy = pr.ReviewedBy ?? "category.mgr",
+                    CreatedAtUtc = pr.ReviewedAtUtc ?? DateTime.UtcNow
+                });
+            }
+            if (pubs.Count > 0) await db.SaveChangesAsync();
+        }
     }
 
     private static MediaAsset CreateSeedSvgMedia(string resourceType, string folder, string fileName, string desc, string hex, string title, string subtitle)
@@ -1573,6 +1667,71 @@ public static class Seeder
         {
             await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"SpecPrices\" ADD COLUMN \"AllowBelowCostOverride\" INTEGER NOT NULL DEFAULT 0");
         }
+
+        var mediaCols = await GetSqliteColumnsAsync(db, "MediaAssets");
+        var addMediaCols = new (string col, string def)[]
+        {
+            ("Tags", "TEXT NULL"),
+            ("AssetCategory", "TEXT NOT NULL DEFAULT 'Gallery'"),
+            ("WidthPx", "INTEGER NOT NULL DEFAULT 0"),
+            ("HeightPx", "INTEGER NOT NULL DEFAULT 0"),
+            ("Sha256Hash", "TEXT NULL"),
+            ("ProductCode", "TEXT NULL")
+        };
+        foreach (var (col, def) in addMediaCols)
+        {
+            if (!mediaCols.Contains(col))
+            {
+                await using var cmd = db.Database.GetDbConnection().CreateCommand();
+                if (cmd.Connection!.State != System.Data.ConnectionState.Open) await cmd.Connection.OpenAsync();
+                cmd.CommandText = $"ALTER TABLE \"MediaAssets\" ADD COLUMN \"{col}\" {def}";
+                await cmd.ExecuteNonQueryAsync();
+            }
+        }
+
+        var sqliteTables = new[]
+        {
+            """
+            CREATE TABLE IF NOT EXISTS "MstChannels" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_MstChannels" PRIMARY KEY AUTOINCREMENT,
+                "OrgId" TEXT NOT NULL,
+                "ChannelCode" TEXT NOT NULL DEFAULT '',
+                "ChannelName" TEXT NOT NULL DEFAULT '',
+                "ChannelType" TEXT NOT NULL DEFAULT 'Marketplace',
+                "MinImagePx" INTEGER NOT NULL DEFAULT 800,
+                "RequireDims" INTEGER NOT NULL DEFAULT 1,
+                "RequireVat" INTEGER NOT NULL DEFAULT 1,
+                "MinCompleteness" INTEGER NOT NULL DEFAULT 75,
+                "AutoSyncOnPublish" INTEGER NOT NULL DEFAULT 1,
+                "FlagActive" TEXT NOT NULL DEFAULT '1',
+                "UpdatedAtUtc" TEXT NOT NULL DEFAULT '2026-01-01 00:00:00'
+            )
+            """,
+            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_MstChannels_OrgId_ChannelCode" ON "MstChannels" ("OrgId", "ChannelCode")""",
+            """
+            CREATE TABLE IF NOT EXISTS "ProductVersions" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_ProductVersions" PRIMARY KEY AUTOINCREMENT,
+                "OrgId" TEXT NOT NULL,
+                "ProductId" INTEGER NOT NULL,
+                "ProductCode" TEXT NOT NULL DEFAULT '',
+                "VersionNo" INTEGER NOT NULL DEFAULT 1,
+                "ApprovalStatus" TEXT NOT NULL DEFAULT 'Published',
+                "SnapshotJson" TEXT NOT NULL DEFAULT '{}',
+                "ChangeSummary" TEXT NULL,
+                "CreatedBy" TEXT NULL,
+                "CreatedAtUtc" TEXT NOT NULL DEFAULT '2026-01-01 00:00:00'
+            )
+            """,
+            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_ProductVersions_OrgId_ProductId_VersionNo" ON "ProductVersions" ("OrgId", "ProductId", "VersionNo")"""
+        };
+        var sConn = db.Database.GetDbConnection();
+        if (sConn.State != System.Data.ConnectionState.Open) await sConn.OpenAsync();
+        foreach (var tSql in sqliteTables)
+        {
+            await using var cmd = sConn.CreateCommand();
+            cmd.CommandText = tSql;
+            await cmd.ExecuteNonQueryAsync();
+        }
     }
 
     private static async Task<HashSet<string>> GetSqliteColumnsAsync(AppDbContext db, string tableName)
@@ -1704,9 +1863,38 @@ public static class Seeder
             "ALTER TABLE minipim.\"SpecPrices\" ADD COLUMN IF NOT EXISTS \"AllowBelowCostOverride\" boolean NOT NULL DEFAULT false",
             "CREATE TABLE IF NOT EXISTS minipim.\"ProductVariants\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"ProductId\" int NOT NULL REFERENCES minipim.\"Products\"(\"Id\") ON DELETE CASCADE, \"SkuCode\" text NOT NULL DEFAULT '', \"Color\" text NOT NULL DEFAULT '', \"Size\" text NOT NULL DEFAULT '', \"SpecLabel\" text NULL, \"CostPrice\" numeric(18,2) NOT NULL DEFAULT 0, \"SalePrice\" numeric(18,2) NOT NULL DEFAULT 0, \"StockQty\" int NOT NULL DEFAULT 0, \"Barcode\" text NULL, \"FlagActive\" text NOT NULL DEFAULT '1', \"CreatedAtUtc\" timestamp NOT NULL DEFAULT now())",
             "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_ProductVariants_OrgId_SkuCode\" ON minipim.\"ProductVariants\" (\"OrgId\", \"SkuCode\")",
-            "CREATE TABLE IF NOT EXISTS minipim.\"ChannelSyncLogs\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"ProductId\" int NOT NULL, \"ProductCode\" text NOT NULL DEFAULT '', \"ChannelCode\" text NOT NULL DEFAULT '', \"CompletenessScore\" int NOT NULL DEFAULT 0, \"ReadinessStatus\" text NOT NULL DEFAULT 'READY', \"MissingFieldsJson\" text NULL, \"PayloadPreviewJson\" text NULL, \"SyncedBy\" text NULL, \"SyncedAtUtc\" timestamp NOT NULL DEFAULT now())"
+            "CREATE TABLE IF NOT EXISTS minipim.\"ChannelSyncLogs\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"ProductId\" int NOT NULL, \"ProductCode\" text NOT NULL DEFAULT '', \"ChannelCode\" text NOT NULL DEFAULT '', \"CompletenessScore\" int NOT NULL DEFAULT 0, \"ReadinessStatus\" text NOT NULL DEFAULT 'READY', \"MissingFieldsJson\" text NULL, \"PayloadPreviewJson\" text NULL, \"SyncedBy\" text NULL, \"SyncedAtUtc\" timestamp NOT NULL DEFAULT now())",
+            "ALTER TABLE minipim.\"MediaAssets\" ADD COLUMN IF NOT EXISTS \"Tags\" text NULL",
+            "ALTER TABLE minipim.\"MediaAssets\" ADD COLUMN IF NOT EXISTS \"AssetCategory\" text NOT NULL DEFAULT 'Gallery'",
+            "ALTER TABLE minipim.\"MediaAssets\" ADD COLUMN IF NOT EXISTS \"WidthPx\" integer NOT NULL DEFAULT 0",
+            "ALTER TABLE minipim.\"MediaAssets\" ADD COLUMN IF NOT EXISTS \"HeightPx\" integer NOT NULL DEFAULT 0",
+            "ALTER TABLE minipim.\"MediaAssets\" ADD COLUMN IF NOT EXISTS \"Sha256Hash\" text NULL",
+            "ALTER TABLE minipim.\"MediaAssets\" ADD COLUMN IF NOT EXISTS \"ProductCode\" text NULL",
+            $"CREATE TABLE IF NOT EXISTS minipim.\"MstChannels\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"ChannelCode\" text NOT NULL DEFAULT '', \"ChannelName\" text NOT NULL DEFAULT '', \"ChannelType\" text NOT NULL DEFAULT 'Marketplace', \"MinImagePx\" integer NOT NULL DEFAULT 800, \"RequireDims\" boolean NOT NULL DEFAULT true, \"RequireVat\" boolean NOT NULL DEFAULT true, \"MinCompleteness\" integer NOT NULL DEFAULT 75, \"AutoSyncOnPublish\" boolean NOT NULL DEFAULT true, \"FlagActive\" text NOT NULL DEFAULT '1', \"UpdatedAtUtc\" timestamp NOT NULL DEFAULT now())",
+            "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_MstChannels_OrgId_ChannelCode\" ON minipim.\"MstChannels\" (\"OrgId\", \"ChannelCode\")",
+            $"CREATE TABLE IF NOT EXISTS minipim.\"ProductVersions\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"ProductId\" integer NOT NULL, \"ProductCode\" text NOT NULL DEFAULT '', \"VersionNo\" integer NOT NULL DEFAULT 1, \"ApprovalStatus\" text NOT NULL DEFAULT 'Published', \"SnapshotJson\" text NOT NULL DEFAULT '{{}}', \"ChangeSummary\" text NULL, \"CreatedBy\" text NULL, \"CreatedAtUtc\" timestamp NOT NULL DEFAULT now())",
+            "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_ProductVersions_OrgId_ProductId_VersionNo\" ON minipim.\"ProductVersions\" (\"OrgId\", \"ProductId\", \"VersionNo\")"
         };
         foreach (var t in tables) sql.Add($"ALTER TABLE minipim.\"{t}\" ADD COLUMN IF NOT EXISTS \"OrgId\" uuid NOT NULL DEFAULT '{def}'");
-        foreach (var s in sql) try { await db.Database.ExecuteSqlRawAsync(s); } catch { }
+        var conn = db.Database.GetDbConnection();
+        var wasOpen = conn.State == System.Data.ConnectionState.Open;
+        if (!wasOpen) await conn.OpenAsync();
+        try
+        {
+            foreach (var s in sql)
+            {
+                try
+                {
+                    await using var cmd = conn.CreateCommand();
+                    cmd.CommandText = s;
+                    await cmd.ExecuteNonQueryAsync();
+                }
+                catch { }
+            }
+        }
+        finally
+        {
+            if (!wasOpen) await conn.CloseAsync();
+        }
     }
 }

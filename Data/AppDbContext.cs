@@ -29,6 +29,8 @@ public class AppDbContext : DbContext
     public DbSet<MstGovIdType> MstGovIdTypes => Set<MstGovIdType>();
     public DbSet<MediaAsset> MediaAssets => Set<MediaAsset>();
     public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
+    public DbSet<MstChannel> MstChannels => Set<MstChannel>();
+    public DbSet<ProductVersion> ProductVersions => Set<ProductVersion>();
     public DbSet<ChannelSyncLog> ChannelSyncLogs => Set<ChannelSyncLog>();
 
     protected override void OnModelCreating(ModelBuilder b)
@@ -175,6 +177,16 @@ public class AppDbContext : DbContext
         b.Entity<ChannelSyncLog>(e =>
         {
             e.HasIndex(x => new { x.OrgId, x.ChannelCode, x.ProductCode });
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
+        b.Entity<MstChannel>(e =>
+        {
+            e.HasIndex(x => new { x.OrgId, x.ChannelCode }).IsUnique();
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
+        b.Entity<ProductVersion>(e =>
+        {
+            e.HasIndex(x => new { x.OrgId, x.ProductId, x.VersionNo }).IsUnique();
             e.HasQueryFilter(x => x.OrgId == _orgId);
         });
     }

@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api, fmtDateTime, fmtMoney } from '../api'
-import { ApprovalStatusBadge, CompletenessBadge, Field, Flash, Pagination } from '../components/UiKit'
+import { ApprovalStatusBadge, CompletenessBadge, DetailDrawer, Field, Flash, Modal, Pagination } from '../components/UiKit'
 import { EnterpriseBarChart, EnterpriseDonutChart, Icon } from '../components/EnterprisePrimitives'
 
-const REPORT_TABS = ['completeness', 'bom_margin', 'price_gov', 'syndication']
+const REPORT_TABS = ['completeness', 'bom_margin', 'price_gov', 'syndication', 'dam_compliance']
 
 export default function BiReportsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -19,8 +19,11 @@ export default function BiReportsPage() {
   const [q, setQ] = useState('')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(15)
-  const [selectedChannels, setSelectedChannels] = useState(['Shopee', 'TikTokShop', 'MiniDMS', 'QinvoiceLite'])
+  const [selectedChannels, setSelectedChannels] = useState(['Shopee', 'TikTokShop', 'Website', 'MiniDMS', 'QinvoiceLite'])
   const [syncing, setSyncing] = useState(false)
+  const [channelConfigs, setChannelConfigs] = useState([])
+  const [inspectRow, setInspectRow] = useState(null)
+  const [bomTreeModal, setBomTreeModal] = useState(null)
 
   const setTab = (next) => {
     setTabState(next)
@@ -31,14 +34,16 @@ export default function BiReportsPage() {
   const loadAll = async () => {
     setLoading(true)
     try {
-      const [biRes, rdRes, obRes] = await Promise.all([
+      const [biRes, rdRes, obRes, chRes] = await Promise.all([
         api.pimBiReport(),
         api.syndicationReadiness(),
-        api.syndicationOutbox({ limit: 50 })
+        api.syndicationOutbox({ limit: 50 }),
+        api.syndicationChannels().catch(() => ({ data: { items: [] } }))
       ])
       setBi(biRes.data)
       setReadiness(rdRes.data)
       setOutbox(obRes.data?.items || [])
+      setChannelConfigs(chRes?.data?.items || [])
     } catch (e) {
       setMsg({ ok: false, text: e.message })
     } finally {
@@ -116,6 +121,21 @@ export default function BiReportsPage() {
     } finally {
       setSyncing(false)
     }
+  }
+
+  const retryOutbox = async (jobId) => {
+    try {
+      const r = await api.retryOutboxJob(jobId)
+      setMsg({ ok: r.data?.ok, warn: !r.data?.ok, text: r.data?.message })
+      await loadAll()
+    } catch (e) { setMsg({ ok: false, text: e.message }) }
+  }
+
+  const openBomTree = async (skuRow) => {
+    try {
+      const r = await api.bomRollup(skuRow.id)
+      setBomTreeModal({ sku: skuRow, rollup: r.data })
+    } catch (e) { setMsg({ ok: false, text: e.message }) }
   }
 
   const exportCurrentBi = async (fmt) => {
@@ -249,6 +269,9 @@ export default function BiReportsPage() {
             <button className={`tab-btn ${tab === 'syndication' ? 'active' : ''}`} onClick={() => setTab('syndication')}>
               4. Phân phối Đa kênh &amp; Outbox ({readinessRows.length})
             </button>
+            <button className={`tab-btn ${tab === 'dam_compliance' ? 'active' : ''}`} onClick={() => setTab('dam_compliance')}>
+              5. DAM &amp; Tuân thủ VN 2026
+            </button>
           </div>
 
           <div className="card">
@@ -263,7 +286,7 @@ export default function BiReportsPage() {
               {tab === 'syndication' && (
                 <>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignSelf: 'flex-end' }}>
-                    {['Shopee', 'TikTokShop', 'Lazada', 'MiniDMS', 'MiniWMS', 'QinvoiceLite'].map(ch => (
+                    {['Shopee', 'TikTokShop', 'Lazada', 'Website', 'MiniDMS', 'MiniWMS', 'QinvoiceLite'].map(ch => (
                       <label key={ch} className={`check-chip ${selectedChannels.includes(ch) ? 'on' : ''}`}>
                         <input type="checkbox" checked={selectedChannels.includes(ch)} onChange={() => toggleChannel(ch)} /> {ch}
                       </label>
@@ -334,8 +357,9 @@ export default function BiReportsPage() {
                       <th className="right">BOM Roll-up</th>
                       <th className="right">Giá bán</th>
                       <th className="right">Biên LN %</th>
-                      <th className="center">Độ sâu BOM</th>
+                      <th>Độ sâu BOM</th>
                       <th>Cảnh báo biên</th>
+                      <th className="right">Cấu thành</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -355,6 +379,9 @@ export default function BiReportsPage() {
                           {r.marginErosionAlert
                             ? <span className="badge danger">Xói mòn biên</span>
                             : <span className="badge success">An toàn</span>}
+                        </td>
+                        <td className="right">
+                          {r.bomCount > 0 ? <button type="button" className="btn ghost xs" onClick={() => openBomTree(r)}>Cây BOM</button> : '—'}
                         </td>
                       </tr>
                     ))}
@@ -434,27 +461,30 @@ export default function BiReportsPage() {
                         <th>Completeness</th>
                         <th>Shopee</th>
                         <th>TikTokShop</th>
+                        <th>Website</th>
                         <th>MiniDMS</th>
                         <th>QinvoiceLite</th>
+                        <th className="right">Kiểm định</th>
                       </tr>
                     </thead>
                     <tbody>
                       {pagedReadiness.map(r => (
-                        <tr key={r.id}>
+                        <tr key={r.id} className="tr-click" onClick={() => setInspectRow(r)}>
                           <td className="mono"><b>{r.code}</b></td>
                           <td>{r.name}</td>
                           <td><ApprovalStatusBadge status={r.approvalStatus} /></td>
                           <td><CompletenessBadge score={r.completenessScore} /></td>
-                          {['Shopee', 'TikTokShop', 'MiniDMS', 'QinvoiceLite'].map(ch => {
+                          {['Shopee', 'TikTokShop', 'Website', 'MiniDMS', 'QinvoiceLite'].map(ch => {
                             const ev = r.channels?.[ch]
                             const cls = ev?.status === 'SYNCED' ? 'success' : ev?.ready ? 'info' : 'danger'
-                            const lbl = ev?.status === 'SYNCED' ? 'Đã đồng bộ' : ev?.ready ? 'Sẵn sàng' : 'Chưa đủ'
+                            const lbl = ev?.status === 'SYNCED' ? `${ev.score ?? 100}% Synced` : ev?.ready ? `${ev.score ?? 100}% Sẵn sàng` : `${ev?.score ?? 0}% Chặn`
                             return (
                               <td key={ch} title={(ev?.reasons || []).join('; ')}>
                                 <span className={`badge ${cls}`}>{lbl}</span>
                               </td>
                             )
                           })}
+                          <td className="right"><button type="button" className="btn ghost xs" onClick={e => { e.stopPropagation(); setInspectRow(r) }}>Chi tiết</button></td>
                         </tr>
                       ))}
                     </tbody>
@@ -473,7 +503,7 @@ export default function BiReportsPage() {
                 <div className="card-header">
                   <div>
                     <h2 className="card-title">Lịch sử Outbox Đồng bộ Đa kênh gần đây ({outbox.length})</h2>
-                    <div className="muted">Ghi nhận trạng thái SYNCED / BLOCKED và nguyên nhân thiếu dữ liệu khi đẩy kênh</div>
+                    <div className="muted">Ghi nhận trạng thái SYNCED / BLOCKED và hỗ trợ Retry sau khi bổ sung dữ liệu</div>
                   </div>
                 </div>
                 <div className="table-wrap">
@@ -483,9 +513,10 @@ export default function BiReportsPage() {
                         <th>Thời điểm</th>
                         <th>Mã SKU</th>
                         <th>Kênh</th>
-                        <th>Completeness</th>
+                        <th>Điểm kênh</th>
                         <th>Trạng thái</th>
                         <th>Chi tiết / Lý do</th>
+                        <th className="right">Thao tác</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -503,6 +534,9 @@ export default function BiReportsPage() {
                           <td className="muted" style={{ fontSize: 12 }}>
                             {(l.missingFields || []).length > 0 ? l.missingFields.join('; ') : 'Payload hợp lệ — đã ghi nhận đồng bộ'}
                           </td>
+                          <td className="right">
+                            <button type="button" className="btn ghost xs" onClick={() => retryOutbox(l.id)}>Retry</button>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -510,6 +544,115 @@ export default function BiReportsPage() {
                 </div>
               </div>
             </>
+          )}
+
+          {tab === 'dam_compliance' && (
+            <div className="split-2">
+              <div className="card">
+                <div className="card-header"><h2 className="card-title">Độ phủ Tài nguyên Số DAM</h2></div>
+                <div className="dl">
+                  <div className="dl-item"><span className="k">Tổng tệp DAM</span><span className="v">{bi?.damCoverage?.totalAssets ?? 0} ({bi?.damCoverage?.totalImages ?? 0} ảnh)</span></div>
+                  <div className="dl-item"><span className="k">Ảnh đạt chuẩn ≥800px</span><span className="v" style={{ color: 'var(--ok)' }}>{bi?.damCoverage?.channelReadyImages ?? 0}</span></div>
+                  <div className="dl-item"><span className="k">Đã gắn thẻ DAM Tags</span><span className="v">{bi?.damCoverage?.taggedAssets ?? 0}</span></div>
+                  <div className="dl-item"><span className="k">SKU có ảnh đại diện</span><span className="v" style={{ color: 'var(--brand)' }}>{bi?.damCoverage?.skusWithImagePct ?? 100}%</span></div>
+                </div>
+                <div className="section-h">Cấu hình Quy tắc Chuẩn Kênh ({channelConfigs.length})</div>
+                <div className="table-wrap">
+                  <table>
+                    <thead><tr><th>Kênh</th><th>Loại</th><th>Ảnh Min (px)</th><th>Min Score</th><th>Auto-Sync</th></tr></thead>
+                    <tbody>
+                      {channelConfigs.map(ch => (
+                        <tr key={ch.channelCode}>
+                          <td className="mono"><b>{ch.channelCode}</b></td>
+                          <td><span className="pill">{ch.channelType}</span></td>
+                          <td className="mono">{ch.minImagePx}px</td>
+                          <td className="mono">{ch.minCompleteness}%</td>
+                          <td><span className={`badge ${ch.autoSyncOnPublish ? 'success' : 'secondary'}`}>{ch.autoSyncOnPublish ? 'Bật' : 'Tắt'}</span></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div className="card">
+                <div className="card-header"><h2 className="card-title">Tuân thủ Pháp lý VN 2026 (NĐ 111/2021 &amp; TT78)</h2></div>
+                <div className="dl">
+                  <div className="dl-item"><span className="k">Có Xuất xứ hàng hóa</span><span className="v" style={{ color: 'var(--ok)' }}>{bi?.compliance2026?.withOriginPct ?? 0}%</span></div>
+                  <div className="dl-item"><span className="k">Đủ mã Thuế suất VAT</span><span className="v" style={{ color: 'var(--ok)' }}>{bi?.compliance2026?.withVatPct ?? 0}%</span></div>
+                  <div className="dl-item"><span className="k">Có Barcode / GTIN GS1</span><span className="v">{bi?.compliance2026?.withBarcodeOrGtinPct ?? 0}%</span></div>
+                  <div className="dl-item"><span className="k">Tiêu chuẩn / ISO công bố</span><span className="v">{bi?.compliance2026?.withStdOrExpiryPct ?? 0}%</span></div>
+                </div>
+                <div className="muted" style={{ fontSize: 12.5 }}>
+                  Hàng hóa muốn xuất hóa đơn QinvoiceLite hoặc đồng bộ sàn TMĐT phải đảm bảo đủ mã thuế suất VAT, ĐVT, nhãn gốc xuất xứ theo NĐ 111/2021 và ảnh DAM đạt chuẩn độ phân giải.
+                </div>
+              </div>
+            </div>
+          )}
+
+          <DetailDrawer
+            open={!!inspectRow}
+            wide
+            title={inspectRow ? `Kiểm định Đa kênh: ${inspectRow.code} — ${inspectRow.name}` : ''}
+            subtitle="Chi tiết từng trường dữ liệu bắt buộc theo Shopee, TikTokShop, Website, MiniDMS, MiniWMS, QinvoiceLite"
+            onClose={() => setInspectRow(null)}
+            footer={<button type="button" className="btn gray" onClick={() => setInspectRow(null)}>Đóng</button>}
+          >
+            {inspectRow && Object.entries(inspectRow.channels || {}).map(([chName, ev]) => (
+              <div key={chName} className="card" style={{ marginBottom: 12, padding: 12 }}>
+                <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
+                  <strong>{chName}</strong>
+                  <span className={`badge ${ev.ready ? 'success' : 'danger'}`}>{ev.status} · {ev.score ?? 0}%</span>
+                </div>
+                <div className="table-wrap">
+                  <table>
+                    <thead><tr><th>Tiêu chí kiểm tra</th><th>Trạng thái</th><th>Chi tiết</th></tr></thead>
+                    <tbody>
+                      {(ev.checks || []).map((ck, idx) => (
+                        <tr key={idx}>
+                          <td>{ck.label}</td>
+                          <td><span className={`badge ${ck.passed ? 'success' : 'danger'}`}>{ck.passed ? 'Đạt' : 'Thiếu'}</span></td>
+                          <td className="muted" style={{ fontSize: 12 }}>{ck.detail}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ))}
+          </DetailDrawer>
+
+          {bomTreeModal && (
+            <Modal
+              title={`Cây Giá thành BOM Đa cấp: ${bomTreeModal.sku.code} — ${bomTreeModal.sku.name}`}
+              wide
+              onClose={() => setBomTreeModal(null)}
+              footer={<button type="button" className="btn gray" onClick={() => setBomTreeModal(null)}>Đóng</button>}
+            >
+              <div className="dl">
+                <div className="dl-item"><span className="k">Giá thành Roll-up</span><span className="v">{fmtMoney(bomTreeModal.rollup.rolledUpCost)}</span></div>
+                <div className="dl-item"><span className="k">Giá bán niêm yết</span><span className="v">{fmtMoney(bomTreeModal.sku.salePrice)}</span></div>
+                <div className="dl-item"><span className="k">Biên lợi nhuận</span><span className="v" style={{ color: bomTreeModal.rollup.marginErosionAlert ? 'var(--err)' : 'var(--ok)' }}>{bomTreeModal.rollup.marginPct}%</span></div>
+                <div className="dl-item"><span className="k">Độ sâu BOM</span><span className="v">Cấp {bomTreeModal.rollup.maxDepth}</span></div>
+              </div>
+              <div className="table-wrap">
+                <table>
+                  <thead><tr><th>Cấp</th><th>Mã thành phần</th><th>Tên thành phần</th><th className="right">SL (gồm hao hụt)</th><th className="right">Đơn giá</th><th className="right">Thành tiền Roll-up</th></tr></thead>
+                  <tbody>
+                    {(bomTreeModal.rollup.breakdown || []).map((b, i) => (
+                      <tr key={i}>
+                        <td className="mono">L{b.level}</td>
+                        <td className="mono">{'— '.repeat(Math.max(0, b.level - 1))}{b.componentCode}</td>
+                        <td>{b.componentName}</td>
+                        <td className="right tnum">{b.effectiveQty} {b.uom} ({b.scrapPct}%)</td>
+                        <td className="right tnum">{fmtMoney(b.unitCost)}</td>
+                        <td className="right tnum"><b>{fmtMoney(b.rolledUpCost)}</b></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Modal>
           )}
         </>
       )}

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
@@ -35,7 +36,7 @@ public sealed class MediaConnectorService(AppDbContext db) : IMediaConnectorServ
     private static readonly Regex UnsafeNameRx = new(@"[<>:""/\\|?*\x00-\x1F]", RegexOptions.Compiled);
 
     /// <inheritdoc />
-    public async Task<List<MediaAssetDto>> ListAssetsAsync(string? resourceType, string? folderPath, string? q, bool includeFolders = true)
+    public async Task<List<MediaAssetDto>> ListAssetsAsync(string? resourceType, string? folderPath, string? q, bool includeFolders = true, string? tag = null, string? assetCategory = null, string? productCode = null)
     {
         var rType = NormalizeResourceType(resourceType, allowAll: true);
         var folder = string.IsNullOrWhiteSpace(folderPath) ? null : NormalizeFolderPath(folderPath);
@@ -47,6 +48,10 @@ public sealed class MediaConnectorService(AppDbContext db) : IMediaConnectorServ
             query = query.Where(x => x.FolderPath == folder);
         if (!includeFolders)
             query = query.Where(x => !x.IsFolder);
+        if (!string.IsNullOrWhiteSpace(assetCategory))
+            query = query.Where(x => x.AssetCategory == assetCategory.Trim());
+        if (!string.IsNullOrWhiteSpace(productCode))
+            query = query.Where(x => x.ProductCode == productCode.Trim());
 
         if (!string.IsNullOrWhiteSpace(q))
         {
@@ -54,6 +59,8 @@ public sealed class MediaConnectorService(AppDbContext db) : IMediaConnectorServ
             query = query.Where(x =>
                 EF.Functions.Like(x.FileName, pat) ||
                 (x.Description != null && EF.Functions.Like(x.Description, pat)) ||
+                (x.Tags != null && EF.Functions.Like(x.Tags, pat)) ||
+                (x.ProductCode != null && EF.Functions.Like(x.ProductCode, pat)) ||
                 EF.Functions.Like(x.Extension, pat));
         }
 
@@ -63,7 +70,66 @@ public sealed class MediaConnectorService(AppDbContext db) : IMediaConnectorServ
             .ThenBy(x => x.FileName)
             .ToListAsync();
 
-        return rows.Select(ToDto).ToList();
+        if (!string.IsNullOrWhiteSpace(tag))
+        {
+            var tagKw = tag.Trim();
+            rows = rows.Where(x => !string.IsNullOrWhiteSpace(x.Tags) &&
+                x.Tags.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Any(t => t.Equals(tagKw, StringComparison.OrdinalIgnoreCase))).ToList();
+        }
+
+        var hashCounts = rows
+            .Where(x => !x.IsFolder && !string.IsNullOrWhiteSpace(x.Sha256Hash))
+            .GroupBy(x => x.Sha256Hash!, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+
+        return rows.Select(x => ToDto(x, !string.IsNullOrWhiteSpace(x.Sha256Hash) && hashCounts.GetValueOrDefault(x.Sha256Hash) > 1)).ToList();
+    }
+
+    /// <inheritdoc />
+    public async Task<object> GetDamStatsAsync()
+    {
+        var files = await db.MediaAssets.Where(x => x.FlagActive == "1" && !x.IsFolder).ToListAsync();
+        var products = await db.Products.Where(p => p.Status == ProductStatus.Active).ToListAsync();
+        var hashGroups = files.Where(f => !string.IsNullOrWhiteSpace(f.Sha256Hash))
+            .GroupBy(f => f.Sha256Hash!, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() > 1)
+            .ToList();
+        var images = files.Where(f => f.ResourceType == "Images").ToList();
+        var channelReadyImages = images.Count(f => f.WidthPx >= 800 && f.HeightPx >= 800);
+        var taggedFiles = files.Count(f => !string.IsNullOrWhiteSpace(f.Tags));
+        var linkedSkus = files.Where(f => !string.IsNullOrWhiteSpace(f.ProductCode))
+            .Select(f => f.ProductCode!).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        var prodsWithImage = products.Count(p => !string.IsNullOrWhiteSpace(p.ImageUrl));
+        var topTags = files
+            .Where(f => !string.IsNullOrWhiteSpace(f.Tags))
+            .SelectMany(f => f.Tags!.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .GroupBy(t => t.ToLowerInvariant())
+            .Select(g => new { tag = g.Key, count = g.Count() })
+            .OrderByDescending(g => g.count)
+            .Take(12)
+            .ToList();
+        var byCategory = files
+            .GroupBy(f => string.IsNullOrWhiteSpace(f.AssetCategory) ? "Gallery" : f.AssetCategory)
+            .Select(g => new { category = g.Key, count = g.Count() })
+            .OrderByDescending(g => g.count)
+            .ToList();
+
+        return new
+        {
+            totalAssets = files.Count,
+            totalImages = images.Count,
+            totalDocuments = files.Count - images.Count,
+            taggedFiles,
+            channelReadyImages,
+            duplicateHashGroups = hashGroups.Count,
+            duplicateAssetsCount = hashGroups.Sum(g => g.Count() - 1),
+            linkedSkuCount = linkedSkus,
+            productImageCoveragePct = products.Count > 0 ? Math.Round(prodsWithImage * 100.0 / products.Count, 1) : 100.0,
+            totalSizeKb = Math.Round(files.Sum(f => f.SizeBytes) / 1024.0, 1),
+            topTags,
+            byCategory
+        };
     }
 
     /// <inheritdoc />
@@ -107,7 +173,7 @@ public sealed class MediaConnectorService(AppDbContext db) : IMediaConnectorServ
                     command = "GetFolders",
                     resourceType = rType,
                     currentFolder = folder,
-                    folders = folders.Select(ToDto).ToList()
+                    folders = folders.Select(f => ToDto(f)).ToList()
                 });
             }
 
@@ -122,7 +188,7 @@ public sealed class MediaConnectorService(AppDbContext db) : IMediaConnectorServ
                     command = "GetFiles",
                     resourceType = rType,
                     currentFolder = folder,
-                    files = files.Select(ToDto).ToList()
+                    files = files.Select(f => ToDto(f)).ToList()
                 });
             }
 
@@ -218,7 +284,12 @@ public sealed class MediaConnectorService(AppDbContext db) : IMediaConnectorServ
         string? contentType,
         byte[] bytes,
         string? description,
-        string? actor)
+        string? actor,
+        string? tags = null,
+        string? assetCategory = null,
+        int widthPx = 0,
+        int heightPx = 0,
+        string? productCode = null)
     {
         var rType = NormalizeResourceType(resourceType, allowAll: false);
         var folder = NormalizeFolderPath(folderPath);
@@ -253,6 +324,13 @@ public sealed class MediaConnectorService(AppDbContext db) : IMediaConnectorServ
             finalName = $"{baseName}_{DateTime.UtcNow:HHmmssfff}.{ext}";
         }
 
+        var sha256 = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+        var hasDuplicate = await db.MediaAssets.AnyAsync(x => !x.IsFolder && x.Sha256Hash == sha256);
+        var (w, h) = InferImageDimensions(ext, bytes, widthPx, heightPx);
+        var category = string.IsNullOrWhiteSpace(assetCategory)
+            ? (rType == "Images" ? "Gallery" : "Datasheet")
+            : assetCategory.Trim();
+
         var mime = string.IsNullOrWhiteSpace(contentType) ? InferContentType(ext) : contentType.Trim();
         var entity = new MediaAsset
         {
@@ -265,6 +343,12 @@ public sealed class MediaConnectorService(AppDbContext db) : IMediaConnectorServ
             IsFolder = false,
             DataBase64 = Convert.ToBase64String(bytes),
             Description = description?.Trim(),
+            Tags = NormalizeTags(tags),
+            AssetCategory = category,
+            WidthPx = w,
+            HeightPx = h,
+            Sha256Hash = sha256,
+            ProductCode = string.IsNullOrWhiteSpace(productCode) ? null : productCode.Trim(),
             FlagActive = "1",
             CreateBy = actor ?? "system",
             CreatedAt = DateTime.UtcNow,
@@ -277,7 +361,7 @@ public sealed class MediaConnectorService(AppDbContext db) : IMediaConnectorServ
         entity.ThumbUrl = ImageExtensions.Contains(ext) ? entity.UrlPath : null;
         await db.SaveChangesAsync();
 
-        return new MediaOpResult(true, Payload: ToDto(entity));
+        return new MediaOpResult(true, Payload: ToDto(entity, hasDuplicate));
     }
 
     /// <inheritdoc />
@@ -320,9 +404,16 @@ public sealed class MediaConnectorService(AppDbContext db) : IMediaConnectorServ
         }
 
         if (req.Description != null) entity.Description = req.Description.Trim();
+        if (req.Tags != null) entity.Tags = NormalizeTags(req.Tags);
+        if (!string.IsNullOrWhiteSpace(req.AssetCategory)) entity.AssetCategory = req.AssetCategory.Trim();
+        if (req.WidthPx.HasValue && req.WidthPx.Value >= 0) entity.WidthPx = req.WidthPx.Value;
+        if (req.HeightPx.HasValue && req.HeightPx.Value >= 0) entity.HeightPx = req.HeightPx.Value;
+        if (req.ProductCode != null) entity.ProductCode = string.IsNullOrWhiteSpace(req.ProductCode) ? null : req.ProductCode.Trim();
         entity.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync();
-        return new MediaOpResult(true, Payload: ToDto(entity));
+        var dup = !entity.IsFolder && !string.IsNullOrWhiteSpace(entity.Sha256Hash) &&
+            await db.MediaAssets.AnyAsync(x => x.Id != id && !x.IsFolder && x.Sha256Hash == entity.Sha256Hash);
+        return new MediaOpResult(true, Payload: ToDto(entity, dup));
     }
 
     /// <inheritdoc />
@@ -416,7 +507,37 @@ public sealed class MediaConnectorService(AppDbContext db) : IMediaConnectorServ
             """;
     }
 
-    private static MediaAssetDto ToDto(MediaAsset x) => new(
+    private static string? NormalizeTags(string? tags)
+    {
+        if (string.IsNullOrWhiteSpace(tags)) return null;
+        var clean = tags.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(t => t.ToLowerInvariant())
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+        var joined = string.Join(",", clean);
+        return string.IsNullOrEmpty(joined) ? null : joined;
+    }
+
+    private static (int w, int h) InferImageDimensions(string ext, byte[] bytes, int reqW, int reqH)
+    {
+        if (reqW > 0 && reqH > 0) return (reqW, reqH);
+        if (ext == "svg")
+        {
+            var txt = Encoding.UTF8.GetString(bytes, 0, Math.Min(bytes.Length, 2048));
+            var wm = Regex.Match(txt, @"\bwidth\s*=\s*[""'](\d+)", RegexOptions.IgnoreCase);
+            var hm = Regex.Match(txt, @"\bheight\s*=\s*[""'](\d+)", RegexOptions.IgnoreCase);
+            if (wm.Success && hm.Success && int.TryParse(wm.Groups[1].Value, out var sw) && int.TryParse(hm.Groups[1].Value, out var sh))
+                return (sw, sh);
+        }
+        else if (ext == "png" && bytes.Length >= 24 && bytes[0] == 0x89 && bytes[1] == 0x50)
+        {
+            var pw = (bytes[16] << 24) | (bytes[17] << 16) | (bytes[18] << 8) | bytes[19];
+            var ph = (bytes[20] << 24) | (bytes[21] << 16) | (bytes[22] << 8) | bytes[23];
+            if (pw > 0 && ph > 0) return (pw, ph);
+        }
+        return (reqW, reqH);
+    }
+
+    private static MediaAssetDto ToDto(MediaAsset x, bool isDuplicate = false) => new(
         x.Id,
         x.ResourceType,
         x.FolderPath,
@@ -428,6 +549,13 @@ public sealed class MediaConnectorService(AppDbContext db) : IMediaConnectorServ
         string.IsNullOrWhiteSpace(x.UrlPath) ? $"/api/v1/media/content/{x.Id}" : x.UrlPath,
         x.ThumbUrl,
         x.Description,
+        x.Tags,
+        string.IsNullOrWhiteSpace(x.AssetCategory) ? (x.ResourceType == "Images" ? "Gallery" : "Datasheet") : x.AssetCategory,
+        x.WidthPx,
+        x.HeightPx,
+        x.Sha256Hash,
+        x.ProductCode,
+        isDuplicate,
         x.CreateBy,
         x.CreatedAt,
         x.UpdatedAt

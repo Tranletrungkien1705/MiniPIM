@@ -15,6 +15,13 @@ public sealed record MediaAssetDto(
     string UrlPath,
     string? ThumbUrl,
     string? Description,
+    string? Tags,
+    string AssetCategory,
+    int WidthPx,
+    int HeightPx,
+    string? Sha256Hash,
+    string? ProductCode,
+    bool IsDuplicate,
     string? CreateBy,
     DateTime CreatedAt,
     DateTime UpdatedAt
@@ -39,6 +46,16 @@ public sealed class MediaUploadJsonReq
     public string? TextContent { get; set; }
     /// <summary>Mô tả / ghi chú tài nguyên.</summary>
     public string? Description { get; set; }
+    /// <summary>DAM Tags phân cách dấu phẩy.</summary>
+    public string? Tags { get; set; }
+    /// <summary>Nhóm DAM (ProductHero | Gallery | Datasheet | Manual | ChannelBanner).</summary>
+    public string? AssetCategory { get; set; }
+    /// <summary>Chiều rộng ảnh (px).</summary>
+    public int WidthPx { get; set; }
+    /// <summary>Chiều cao ảnh (px).</summary>
+    public int HeightPx { get; set; }
+    /// <summary>Mã SKU gắn với tài nguyên.</summary>
+    public string? ProductCode { get; set; }
     /// <summary>Người thực hiện tải lên.</summary>
     public string? CreateBy { get; set; }
 }
@@ -67,6 +84,16 @@ public sealed class MediaUpdateReq
     public string? FileName { get; set; }
     /// <summary>Mô tả mới (tùy chọn).</summary>
     public string? Description { get; set; }
+    /// <summary>Thẻ tag DAM mới.</summary>
+    public string? Tags { get; set; }
+    /// <summary>Nhóm DAM mới.</summary>
+    public string? AssetCategory { get; set; }
+    /// <summary>Chiều rộng ảnh (px).</summary>
+    public int? WidthPx { get; set; }
+    /// <summary>Chiều cao ảnh (px).</summary>
+    public int? HeightPx { get; set; }
+    /// <summary>Mã SKU liên kết.</summary>
+    public string? ProductCode { get; set; }
 }
 
 /// <summary>
@@ -85,8 +112,11 @@ public sealed record MediaOpResult(
 /// </summary>
 public interface IMediaConnectorService
 {
-    /// <summary>Liệt kê danh sách thư mục và tệp theo ResourceType, FolderPath và từ khóa tìm kiếm.</summary>
-    Task<List<MediaAssetDto>> ListAssetsAsync(string? resourceType, string? folderPath, string? q, bool includeFolders = true);
+    /// <summary>Liệt kê danh sách thư mục và tệp theo ResourceType, FolderPath, tag, category và từ khóa tìm kiếm.</summary>
+    Task<List<MediaAssetDto>> ListAssetsAsync(string? resourceType, string? folderPath, string? q, bool includeFolders = true, string? tag = null, string? assetCategory = null, string? productCode = null);
+
+    /// <summary>Thống kê kho tài nguyên DAM (tổng file, trùng lặp SHA-256, phủ chuẩn ảnh sàn >=800px, độ phủ SKU).</summary>
+    Task<object> GetDamStatsAsync();
 
     /// <summary>Lấy chi tiết cấu hình &amp; danh sách cây thư mục theo chuẩn lệnh CKFinder Init / GetFolders / GetFiles.</summary>
     Task<MediaOpResult> DispatchConnectorCommandAsync(string? command, string? resourceType, string? currentFolder, string? newFolderName, string? fileName, string? newFileName, string? actor);
@@ -95,7 +125,7 @@ public interface IMediaConnectorService
     Task<MediaOpResult> CreateFolderAsync(MediaFolderReq req, string? actor);
 
     /// <summary>Lưu tệp tải lên (từ IFormFile hoặc JSON Base64/SVG) với kiểm tra định dạng, double-extension và dung lượng tối đa 25MB.</summary>
-    Task<MediaOpResult> SaveUploadAsync(string? resourceType, string? folderPath, string fileName, string? contentType, byte[] bytes, string? description, string? actor);
+    Task<MediaOpResult> SaveUploadAsync(string? resourceType, string? folderPath, string fileName, string? contentType, byte[] bytes, string? description, string? actor, string? tags = null, string? assetCategory = null, int widthPx = 0, int heightPx = 0, string? productCode = null);
 
     /// <summary>Đổi tên tệp/thư mục hoặc cập nhật mô tả.</summary>
     Task<MediaOpResult> UpdateAssetAsync(int id, MediaUpdateReq req);

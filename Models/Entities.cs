@@ -518,6 +518,12 @@ public class MediaAsset : IOrgOwned
     public string? ThumbUrl { get; set; }                     // ThumbUrl — Đường dẫn ảnh thu nhỏ
     public string? DataBase64 { get; set; }                   // DataBase64 — Nội dung mã hóa Base64 (an toàn cho Neon Postgres & SQLite)
     public string? Description { get; set; }                  // Description — Mô tả / thẻ alt tài nguyên
+    public string? Tags { get; set; }                         // Tags DAM phân cách dấu phẩy (hero,shopee,tiktok,datasheet)
+    public string AssetCategory { get; set; } = "Gallery";    // ProductHero | Gallery | Datasheet | Manual | ChannelBanner
+    public int WidthPx { get; set; }                          // Chiều rộng ảnh (px)
+    public int HeightPx { get; set; }                         // Chiều cao ảnh (px)
+    public string? Sha256Hash { get; set; }                   // SHA-256 kiểm tra trùng lặp file
+    public string? ProductCode { get; set; }                  // Mã SKU liên kết chính (nếu có)
     public string FlagActive { get; set; } = "1";             // FlagActive — Trạng thái hoạt động ('1'/'0')
     public string? CreateBy { get; set; }                     // CreateBy — Người tải lên
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow; // CreatedAt — Thời điểm tạo UTC
@@ -543,7 +549,39 @@ public class ProductVariant : IOrgOwned
     public Product Product { get; set; } = null!;
 }
 
-/// <summary>Nhật ký đồng bộ &amp; Outbox phân phối đa kênh (Shopee, TikTokShop, Lazada, MiniDMS, MiniWMS, QinvoiceLite).</summary>
+/// <summary>Cấu hình kênh phân phối &amp; luật kiểm định chuẩn dữ liệu đầu ra (Shopee, TikTokShop, Website, MiniDMS...).</summary>
+public class MstChannel : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public string ChannelCode { get; set; } = "";
+    public string ChannelName { get; set; } = "";
+    public string ChannelType { get; set; } = "Marketplace";   // Marketplace | WebCatalog | Ecosystem
+    public int MinImagePx { get; set; } = 800;
+    public bool RequireDims { get; set; } = true;
+    public bool RequireVat { get; set; } = true;
+    public int MinCompleteness { get; set; } = 75;
+    public bool AutoSyncOnPublish { get; set; } = true;
+    public string FlagActive { get; set; } = "1";
+    public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>Bản chụp phiên bản bất biến của sản phẩm phục vụ kiểm toán &amp; Rollback.</summary>
+public class ProductVersion : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public int ProductId { get; set; }
+    public string ProductCode { get; set; } = "";
+    public int VersionNo { get; set; } = 1;
+    public string ApprovalStatus { get; set; } = "Published";
+    public string SnapshotJson { get; set; } = "{}";
+    public string? ChangeSummary { get; set; }
+    public string? CreatedBy { get; set; }
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>Nhật ký đồng bộ &amp; Outbox phân phối đa kênh (Shopee, TikTokShop, Lazada, Website, MiniDMS, MiniWMS, QinvoiceLite).</summary>
 public class ChannelSyncLog : IOrgOwned
 {
     public int Id { get; set; }

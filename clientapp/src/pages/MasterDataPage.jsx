@@ -561,6 +561,7 @@ export default function MasterDataPage() {
                 <div className="sp" />
                 <button className="btn sm" onClick={() => setModal({ kind: 'province', isNew: true, data: { provinceCode: '', provinceName: '', flagActive: '1' } })}>+ Thêm</button>
               </div>
+              <div className="table-wrap">
               <table>
                 <thead><tr><th>Mã</th><th>Tên Tỉnh/TP</th><th>Quận</th><th className="right">Thao tác</th></tr></thead>
                 <tbody>
@@ -577,6 +578,7 @@ export default function MasterDataPage() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
 
             <div className="card">
@@ -585,6 +587,7 @@ export default function MasterDataPage() {
                 <div className="sp" />
                 <button className="btn sm" onClick={() => setModal({ kind: 'district', isNew: true, data: { districtCode: '', provinceCode: geoProv || provinces[0]?.provinceCode || '', districtName: '', flagActive: '1' } })}>+ Thêm</button>
               </div>
+              <div className="table-wrap">
               <table>
                 <thead><tr><th>Mã</th><th>Tỉnh</th><th>Tên Quận/Huyện</th><th className="right">Thao tác</th></tr></thead>
                 <tbody>
@@ -601,6 +604,7 @@ export default function MasterDataPage() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
 
             <div className="card">
@@ -609,6 +613,7 @@ export default function MasterDataPage() {
                 <div className="sp" />
                 <button className="btn sm" onClick={() => setModal({ kind: 'ward', isNew: true, data: { wardCode: '', provinceCode: geoProv || provinces[0]?.provinceCode || '', districtCode: geoDist || districts[0]?.districtCode || '', wardName: '', flagActive: '1' } })}>+ Thêm</button>
               </div>
+              <div className="table-wrap">
               <table>
                 <thead><tr><th>Mã</th><th>Quận</th><th>Tên Phường/Xã</th><th className="right">Thao tác</th></tr></thead>
                 <tbody>
@@ -625,6 +630,7 @@ export default function MasterDataPage() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
           </div>
         </>

@@ -45,11 +45,18 @@ public class ApiV1Wave5Controller(IMediaConnectorService mediaSvc, IPlatformPort
         [FromQuery] string? resourceType,
         [FromQuery] string? folderPath,
         [FromQuery] string? q,
-        [FromQuery] bool includeFolders = true)
+        [FromQuery] bool includeFolders = true,
+        [FromQuery] string? tag = null,
+        [FromQuery] string? assetCategory = null,
+        [FromQuery] string? productCode = null)
     {
-        var items = await mediaSvc.ListAssetsAsync(resourceType, folderPath, q, includeFolders);
+        var items = await mediaSvc.ListAssetsAsync(resourceType, folderPath, q, includeFolders, tag, assetCategory, productCode);
         return Ok(new { items, count = items.Count });
     }
+
+    [HttpGet("media/dam-stats")]
+    public async Task<IActionResult> GetDamStats()
+        => Ok(await mediaSvc.GetDamStatsAsync());
 
     /// <summary>
     /// Tạo thư mục mới trong kho Media CKFinder.
@@ -73,7 +80,10 @@ public class ApiV1Wave5Controller(IMediaConnectorService mediaSvc, IPlatformPort
         [FromForm] IFormFile? file,
         [FromForm] string? resourceType,
         [FromForm] string? folderPath,
-        [FromForm] string? description)
+        [FromForm] string? description,
+        [FromForm] string? tags = null,
+        [FromForm] string? assetCategory = null,
+        [FromForm] string? productCode = null)
     {
         if (file == null || file.Length == 0)
             return BadRequest(new { errorCode = "CKFinder_EmptyFile", error = "Chưa chọn tệp tải lên!" });
@@ -82,7 +92,8 @@ public class ApiV1Wave5Controller(IMediaConnectorService mediaSvc, IPlatformPort
         await file.CopyToAsync(ms);
         var actor = User?.Identity?.Name ?? "system";
         var res = await mediaSvc.SaveUploadAsync(
-            resourceType, folderPath, file.FileName, file.ContentType, ms.ToArray(), description, actor);
+            resourceType, folderPath, file.FileName, file.ContentType, ms.ToArray(), description, actor,
+            tags, assetCategory, 0, 0, productCode);
         if (!res.Success)
             return BadRequest(new { errorCode = res.ErrorCode, error = res.ErrorMessage });
         return Ok(new { asset = res.Payload, message = "Tải lên tệp thành công!" });
@@ -121,10 +132,22 @@ public class ApiV1Wave5Controller(IMediaConnectorService mediaSvc, IPlatformPort
 
         var actor = User?.Identity?.Name ?? req.CreateBy ?? "system";
         var res = await mediaSvc.SaveUploadAsync(
-            req.ResourceType, req.FolderPath, req.FileName, req.ContentType, bytes, req.Description, actor);
+            req.ResourceType, req.FolderPath, req.FileName, req.ContentType, bytes, req.Description, actor,
+            req.Tags, req.AssetCategory, req.WidthPx, req.HeightPx, req.ProductCode);
         if (!res.Success)
             return BadRequest(new { errorCode = res.ErrorCode, error = res.ErrorMessage });
         return Ok(new { asset = res.Payload, message = "Lưu tài nguyên Media thành công!" });
+    }
+
+    [HttpPost("media/{id:int}/tag")]
+    public async Task<IActionResult> TagAsset(int id, [FromBody] MediaUpdateReq req)
+    {
+        var res = await mediaSvc.UpdateAssetAsync(id, req);
+        if (!res.Success)
+            return res.ErrorCode == "CKFinder_AssetNotFound"
+                ? NotFound(new { errorCode = res.ErrorCode, error = res.ErrorMessage })
+                : BadRequest(new { errorCode = res.ErrorCode, error = res.ErrorMessage });
+        return Ok(new { asset = res.Payload, message = "Đã cập nhật thẻ DAM & phân loại!" });
     }
 
     /// <summary>

@@ -490,6 +490,29 @@ public class ApiV1Controller(IProductService svc, AppDbContext db, ICache cache,
         prod.UpdatedAt = DateTime.Now;
         await db.SaveChangesAsync();
 
+        if (next == "Published")
+        {
+            var nextVer = (await db.ProductVersions.Where(v => v.ProductId == prod.Id).MaxAsync(v => (int?)v.VersionNo) ?? 0) + 1;
+            var snap = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                prod.Code, prod.Name, prod.ProductNameEn, prod.Uom, prod.VatRateCode,
+                prod.CostPrice, prod.SalePrice, prod.WeightGram, prod.LengthCm, prod.WidthCm, prod.HeightCm,
+                prod.ProductOrigin, prod.ProductStd, prod.Gtin, prod.Barcode, prod.Description
+            });
+            db.ProductVersions.Add(new ProductVersion
+            {
+                ProductId = prod.Id,
+                ProductCode = prod.Code,
+                VersionNo = nextVer,
+                ApprovalStatus = "Published",
+                SnapshotJson = snap,
+                ChangeSummary = string.IsNullOrWhiteSpace(r.Note) ? $"Phát hành phiên bản v{nextVer}" : r.Note.Trim(),
+                CreatedBy = actor,
+                CreatedAtUtc = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync();
+        }
+
         var saved = await svc.GetAsync(id);
         return Ok(new { id = prod.Id, approvalStatus = prod.ApprovalStatus, product = saved != null ? ToDetailDto(saved) : null });
     }

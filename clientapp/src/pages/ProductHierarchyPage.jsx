@@ -338,14 +338,16 @@ export default function ProductHierarchyPage() {
                   <span className="pill" style={{ flex: 'none' }}>{item.bomCount} thành phần · Bán: {fmtMoney(item.totalSellAmount)}</span>
                 </div>
                 {item.lstPrdBom?.length > 0 && (
-                  <table style={{ marginTop: 8 }}>
-                    <thead><tr><th>Mã</th><th>Tên</th><th className="right">SL</th><th className="right">TT Bán</th></tr></thead>
-                    <tbody>
-                      {item.lstPrdBom.map((l, idx) => (
-                        <tr key={idx} className="tr-click" onClick={() => setDetailNode({ kind: 'bom', item: l })}><td className="mono">{l.productCodeUser}</td><td>{l.productName}</td><td className="right">{l.qty} {l.uom}</td><td className="right">{fmtMoney(l.amountSell)}</td></tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  <div className="table-wrap" style={{ marginTop: 8 }}>
+                    <table>
+                      <thead><tr><th>Mã</th><th>Tên</th><th className="right">SL</th><th className="right">TT Bán</th></tr></thead>
+                      <tbody>
+                        {item.lstPrdBom.map((l, idx) => (
+                          <tr key={idx} className="tr-click" onClick={() => setDetailNode({ kind: 'bom', item: l })}><td className="mono">{l.productCodeUser}</td><td>{l.productName}</td><td className="right">{l.qty} {l.uom}</td><td className="right">{fmtMoney(l.amountSell)}</td></tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 )}
               </div>
             ))}

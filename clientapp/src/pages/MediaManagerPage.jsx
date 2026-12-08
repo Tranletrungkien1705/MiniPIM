@@ -21,7 +21,10 @@ export default function MediaManagerPage() {
   const [resourceType, setResourceType] = useState('Images')
   const [folderPath, setFolderPath] = useState('/')
   const [q, setQ] = useState('')
+  const [tagFilter, setTagFilter] = useState('')
+  const [catFilter, setCatFilter] = useState('')
   const [allAssets, setAllAssets] = useState([])
+  const [damStats, setDamStats] = useState(null)
   const [selectedAsset, setSelectedAsset] = useState(null)
 
   // Modals
@@ -29,7 +32,7 @@ export default function MediaManagerPage() {
   const [newFolderName, setNewFolderName] = useState('')
   const [renameModal, setRenameModal] = useState(null)
   const [quickSvgOpen, setQuickSvgOpen] = useState(false)
-  const [svgForm, setSvgForm] = useState({ fileName: 'mau-tem-nhan.svg', title: 'TEM PHỤ TÙNG OEM', description: 'Tài nguyên vector tạo nhanh' })
+  const [svgForm, setSvgForm] = useState({ fileName: 'mau-tem-nhan.svg', title: 'TEM PHỤ TÙNG OEM', description: 'Tài nguyên vector tạo nhanh', tags: 'hero,shopee,website', assetCategory: 'ProductHero', productCode: '', widthPx: 1000, heightPx: 1000 })
 
   // Popup / Popups Demo State
   const [pickerMode, setPickerMode] = useState(null) // 'single' | 'multi'
@@ -42,8 +45,12 @@ export default function MediaManagerPage() {
 
   const loadAssets = async () => {
     try {
-      const r = await api.mediaList({ resourceType, q: q.trim() })
+      const [r, st] = await Promise.all([
+        api.mediaList({ resourceType, q: q.trim(), tag: tagFilter || undefined, assetCategory: catFilter || undefined }),
+        api.damStats().catch(() => ({ data: null }))
+      ])
       setAllAssets(r.data?.items || [])
+      if (st?.data) setDamStats(st.data)
     } catch (e) {
       setMsg({ ok: false, text: e.message })
     }
@@ -51,7 +58,7 @@ export default function MediaManagerPage() {
 
   useEffect(() => {
     loadAssets()
-  }, [resourceType])
+  }, [resourceType, tagFilter, catFilter])
 
   const folderList = useMemo(() => {
     const folders = allAssets.filter(x => x.isFolder)
@@ -92,16 +99,23 @@ export default function MediaManagerPage() {
 
   const createQuickSvg = async () => {
     try {
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="220" viewBox="0 0 360 220"><rect width="360" height="220" rx="14" fill="#059669"/><text x="180" y="106" text-anchor="middle" font-family="sans-serif" font-size="20" font-weight="800" fill="#ffffff">${svgForm.title}</text><text x="180" y="136" text-anchor="middle" font-family="monospace" font-size="12" fill="#d1fae5">${svgForm.fileName}</text></svg>`
+      const w = Number(svgForm.widthPx) || 1000
+      const h = Number(svgForm.heightPx) || 1000
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 360 220"><rect width="360" height="220" rx="14" fill="#059669"/><text x="180" y="106" text-anchor="middle" font-family="sans-serif" font-size="20" font-weight="800" fill="#ffffff">${svgForm.title}</text><text x="180" y="136" text-anchor="middle" font-family="monospace" font-size="12" fill="#d1fae5">${svgForm.fileName}</text></svg>`
       await api.uploadMediaJson({
         resourceType: 'Images',
         folderPath,
         fileName: svgForm.fileName.endsWith('.svg') ? svgForm.fileName : `${svgForm.fileName}.svg`,
         contentType: 'image/svg+xml',
         textContent: svg,
-        description: svgForm.description
+        description: svgForm.description,
+        tags: svgForm.tags,
+        assetCategory: svgForm.assetCategory,
+        widthPx: w,
+        heightPx: h,
+        productCode: svgForm.productCode
       })
-      setMsg({ ok: true, text: 'Đã tạo nhanh ảnh SVG trong kho Media!' })
+      setMsg({ ok: true, text: 'Đã tạo nhanh ảnh SVG chuẩn DAM trong kho Media!' })
       setQuickSvgOpen(false)
       await loadAssets()
     } catch (e) { setMsg({ ok: false, text: e.message }) }
@@ -110,8 +124,16 @@ export default function MediaManagerPage() {
   const saveRename = async () => {
     if (!renameModal) return
     try {
-      await api.updateMediaAsset(renameModal.id, { fileName: renameModal.fileName, description: renameModal.description })
-      setMsg({ ok: true, text: 'Đã cập nhật thông tin tài nguyên!' })
+      await api.updateMediaAsset(renameModal.id, {
+        fileName: renameModal.fileName,
+        description: renameModal.description,
+        tags: renameModal.tags,
+        assetCategory: renameModal.assetCategory,
+        productCode: renameModal.productCode,
+        widthPx: Number(renameModal.widthPx) || 0,
+        heightPx: Number(renameModal.heightPx) || 0
+      })
+      setMsg({ ok: true, text: 'Đã cập nhật thông tin & thẻ DAM tài nguyên!' })
       setRenameModal(null)
       await loadAssets()
     } catch (e) { setMsg({ ok: false, text: e.message }) }
@@ -139,10 +161,22 @@ export default function MediaManagerPage() {
     <>
       <div className="toolbar">
         <div>
-          <h1 style={{ margin: 0 }}>Kho Tài nguyên Media &amp; Hình ảnh</h1>
-          <div className="muted">Quản lý thư mục, tải tệp lên và chọn ảnh đại diện hoặc tài liệu kỹ thuật sản phẩm</div>
+          <h1 style={{ margin: 0 }}>DAM — Quản trị Tài nguyên Số &amp; Media Tagging</h1>
+          <div className="muted">Gắn thẻ DAM Tags, kiểm chuẩn kích thước ảnh sàn Shopee/TikTok (≥800px), phát hiện trùng SHA-256 &amp; liên kết SKU</div>
         </div>
         <div className="sp" />
+        <button className="btn ghost sm" onClick={() => api.exportTableExcel({
+          title: 'Danh muc Tai nguyen DAM MiniPIM',
+          fileName: 'MiniPIM-DAM-Assets.xlsx',
+          headers: ['ID', 'Thư mục', 'Tên tệp', 'Nhóm DAM', 'SKU liên kết', 'Kích thước (px)', 'Tags', 'Dung lượng (KB)', 'SHA-256'],
+          rows: allAssets.filter(x => !x.isFolder).map(a => [a.id, a.folderPath, a.fileName, a.assetCategory, a.productCode || '—', `${a.widthPx}x${a.heightPx}`, a.tags || '', (a.sizeBytes / 1024).toFixed(1), a.sha256Hash || ''])
+        }).catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="file" size={14} /> Xuất Excel (.xlsx)</button>
+        <button className="btn ghost sm" onClick={() => api.exportTablePdf({
+          title: 'BÁO CÁO KHO TÀI NGUYÊN SỐ (DAM)',
+          fileName: 'MiniPIM-DAM-Assets.pdf',
+          headers: ['Tên tệp', 'Nhóm DAM', 'SKU', 'Kích thước', 'Tags'],
+          rows: allAssets.filter(x => !x.isFolder).map(a => [a.fileName, a.assetCategory, a.productCode || '—', `${a.widthPx}x${a.heightPx}`, a.tags || '—'])
+        }).catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="printer" size={14} /> In / Tải PDF</button>
         <button className="btn ghost sm" onClick={() => setPickerMode('single')}>Chọn 1 tệp</button>
         <button className="btn ghost sm" onClick={() => setPickerMode('multi')}>Chọn nhiều tệp</button>
         <label className="btn sm" style={{ margin: 0, cursor: 'pointer' }}>
@@ -150,6 +184,31 @@ export default function MediaManagerPage() {
           <input type="file" style={{ display: 'none' }} onChange={handleFileUpload} />
         </label>
       </div>
+
+      {damStats && (
+        <div className="kpi-grid">
+          <div className="kpi">
+            <div className="kpi-label">Tổng tài nguyên DAM</div>
+            <div className="kpi-val">{damStats.totalAssets}</div>
+            <div className="kpi-sub"><span>{damStats.totalImages} ảnh · {damStats.totalDocuments} tài liệu</span></div>
+          </div>
+          <div className="kpi">
+            <div className="kpi-label">Đạt chuẩn ảnh Sàn (≥800px)</div>
+            <div className="kpi-val" style={{ color: 'var(--ok)' }}>{damStats.channelReadyImages}</div>
+            <div className="kpi-sub"><span>Shopee / TikTok / Website Ready</span></div>
+          </div>
+          <div className="kpi">
+            <div className="kpi-label">Đã gắn Tag &amp; SKU</div>
+            <div className="kpi-val">{damStats.taggedFiles}</div>
+            <div className="kpi-sub"><span>Phủ ảnh SP: <b>{damStats.productImageCoveragePct}%</b></span></div>
+          </div>
+          <div className="kpi">
+            <div className="kpi-label">Kiểm tra Trùng SHA-256</div>
+            <div className="kpi-val" style={{ color: damStats.duplicateAssetsCount > 0 ? 'var(--warn)' : 'var(--ok)' }}>{damStats.duplicateAssetsCount}</div>
+            <div className="kpi-sub"><span>{damStats.duplicateHashGroups} cụm trùng lặp</span></div>
+          </div>
+        </div>
+      )}
 
       <Flash msg={msg} onClose={() => setMsg(null)} />
 
@@ -191,9 +250,11 @@ export default function MediaManagerPage() {
 
             {selectedAsset && (
               <div style={{ marginTop: 16, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
-                <div className="muted" style={{ fontWeight: 700, marginBottom: 6 }}>ShowFileInfo (Double-Click)</div>
+                <div className="muted" style={{ fontWeight: 700, marginBottom: 6 }}>Thông tin DAM Asset</div>
                 <div className="mono" style={{ fontSize: 11.5, wordBreak: 'break-all', marginBottom: 4 }}><b>URL:</b> {selectedAsset.urlPath}</div>
-                <div className="muted" style={{ fontSize: 11.5 }}>Dung lượng: {(selectedAsset.sizeBytes / 1024).toFixed(2)} KB</div>
+                <div className="muted" style={{ fontSize: 11.5 }}>Nhóm: <b>{selectedAsset.assetCategory || 'Gallery'}</b> · SKU: <b>{selectedAsset.productCode || '—'}</b></div>
+                <div className="muted" style={{ fontSize: 11.5 }}>Kích thước: {selectedAsset.widthPx || '—'}×{selectedAsset.heightPx || '—'} px · {(selectedAsset.sizeBytes / 1024).toFixed(2)} KB</div>
+                {selectedAsset.sha256Hash && <div className="mono muted" style={{ fontSize: 10.5, wordBreak: 'break-all' }}>SHA256: {selectedAsset.sha256Hash.slice(0, 16)}…</div>}
                 <div className="muted" style={{ fontSize: 11.5 }}>Cập nhật: {fmtDateTime(selectedAsset.updatedAt)}</div>
               </div>
             )}
@@ -202,12 +263,28 @@ export default function MediaManagerPage() {
           <div className="card">
             <div className="toolbar">
               <span className="pill mono">{resourceType}{folderPath}</span>
-              <input style={{ maxWidth: 260 }} placeholder="Tìm tệp trong thư mục…" value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && loadAssets()} />
+              <input style={{ maxWidth: 220 }} placeholder="Tìm tên, tag, SKU…" value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && loadAssets()} />
+              <select style={{ maxWidth: 165 }} value={catFilter} onChange={e => setCatFilter(e.target.value)}>
+                <option value="">— Tất cả nhóm DAM —</option>
+                <option value="ProductHero">ProductHero</option>
+                <option value="Gallery">Gallery</option>
+                <option value="Datasheet">Datasheet</option>
+                <option value="Manual">Manual</option>
+                <option value="ChannelBanner">ChannelBanner</option>
+              </select>
               <button className="btn ghost sm" onClick={loadAssets}>Lọc</button>
               <div className="sp" />
               {resourceType === 'Images' && (
                 <button className="btn ghost sm" onClick={() => setQuickSvgOpen(true)}>+ Tạo mẫu ảnh SVG</button>
               )}
+            </div>
+            <div className="row" style={{ gap: 6, marginBottom: 12 }}>
+              <span className="muted" style={{ fontSize: 11.5 }}>Lọc Tag nhanh:</span>
+              {['', 'hero', 'shopee', 'tiktok', 'website', 'datasheet'].map(tg => (
+                <button key={tg || 'all'} type="button" className={`btn xs ${tagFilter === tg ? '' : 'ghost'}`} onClick={() => setTagFilter(tg)}>
+                  {tg ? `#${tg}` : 'Tất cả'}
+                </button>
+              ))}
             </div>
 
             <div className="media-grid">
@@ -232,10 +309,19 @@ export default function MediaManagerPage() {
                     </div>
                     <div style={{ padding: '9px 10px', flex: 1, display: 'flex', flexDirection: 'column', gap: 4 }}>
                       <div className="mono" style={{ fontSize: 12, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={f.fileName}>{f.fileName}</div>
-                      <div className="muted" style={{ fontSize: 11 }}>{(f.sizeBytes / 1024).toFixed(1)} KB · {f.createBy || 'system'}</div>
+                      <div className="muted" style={{ fontSize: 11 }}>
+                        {(f.sizeBytes / 1024).toFixed(1)} KB · {f.widthPx > 0 ? `${f.widthPx}×${f.heightPx}px` : f.assetCategory}
+                      </div>
+                      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                        {f.productCode && <span className="badge primary" style={{ fontSize: 10 }}>{f.productCode}</span>}
+                        {f.isDuplicate && <span className="badge warning" style={{ fontSize: 10 }}>Trùng SHA256</span>}
+                        {(f.tags || '').split(',').filter(Boolean).slice(0, 2).map(t => (
+                          <span key={t} className="pill" style={{ fontSize: 10 }}>#{t}</span>
+                        ))}
+                      </div>
                       <div style={{ display: 'flex', gap: 4, marginTop: 'auto', paddingTop: 6 }}>
                         <a className="btn xs ghost" href={f.urlPath} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>Mở</a>
-                        <button type="button" className="btn xs gray" onClick={e => { e.stopPropagation(); setRenameModal({ id: f.id, fileName: f.fileName, description: f.description || '' }) }}>Sửa</button>
+                        <button type="button" className="btn xs gray" onClick={e => { e.stopPropagation(); setRenameModal({ id: f.id, fileName: f.fileName, description: f.description || '', tags: f.tags || '', assetCategory: f.assetCategory || 'Gallery', productCode: f.productCode || '', widthPx: f.widthPx || 0, heightPx: f.heightPx || 0 }) }}>Tag / Sửa</button>
                         <button type="button" className="btn xs danger" onClick={e => { e.stopPropagation(); removeAsset(f) }}>Xóa</button>
                       </div>
                     </div>
@@ -329,14 +415,17 @@ export default function MediaManagerPage() {
           <div className="form-grid">
             <Field label="Tên tệp (.svg)"><input value={svgForm.fileName} onChange={e => setSvgForm({ ...svgForm, fileName: e.target.value })} /></Field>
             <Field label="Tiêu đề hiển thị"><input value={svgForm.title} onChange={e => setSvgForm({ ...svgForm, title: e.target.value })} /></Field>
-            <Field label="Mô tả" span={2}><input value={svgForm.description} onChange={e => setSvgForm({ ...svgForm, description: e.target.value })} /></Field>
+            <Field label="Nhóm DAM"><select value={svgForm.assetCategory} onChange={e => setSvgForm({ ...svgForm, assetCategory: e.target.value })}><option value="ProductHero">ProductHero</option><option value="Gallery">Gallery</option><option value="ChannelBanner">ChannelBanner</option></select></Field>
+            <Field label="SKU liên kết"><input value={svgForm.productCode} onChange={e => setSvgForm({ ...svgForm, productCode: e.target.value })} placeholder="VD: PT-LOC-DAU" /></Field>
+            <Field label="DAM Tags (cách dấu phẩy)"><input value={svgForm.tags} onChange={e => setSvgForm({ ...svgForm, tags: e.target.value })} /></Field>
+            <Field label="Mô tả"><input value={svgForm.description} onChange={e => setSvgForm({ ...svgForm, description: e.target.value })} /></Field>
           </div>
         </Modal>
       )}
 
       {renameModal && (
         <Modal
-          title="Cập nhật tên &amp; mô tả tệp"
+          title="Cập nhật Thông tin &amp; Thẻ DAM Asset"
           onClose={() => setRenameModal(null)}
           footer={
             <>
@@ -347,7 +436,12 @@ export default function MediaManagerPage() {
         >
           <div className="form-grid">
             <Field label="Tên tệp"><input value={renameModal.fileName} onChange={e => setRenameModal({ ...renameModal, fileName: e.target.value })} /></Field>
-            <Field label="Mô tả"><input value={renameModal.description} onChange={e => setRenameModal({ ...renameModal, description: e.target.value })} /></Field>
+            <Field label="Nhóm DAM"><select value={renameModal.assetCategory} onChange={e => setRenameModal({ ...renameModal, assetCategory: e.target.value })}><option value="ProductHero">ProductHero</option><option value="Gallery">Gallery</option><option value="Datasheet">Datasheet</option><option value="Manual">Manual</option><option value="ChannelBanner">ChannelBanner</option></select></Field>
+            <Field label="DAM Tags (cách dấu phẩy)"><input value={renameModal.tags} onChange={e => setRenameModal({ ...renameModal, tags: e.target.value })} placeholder="hero,shopee,tiktok,website" /></Field>
+            <Field label="Mã SKU liên kết"><input value={renameModal.productCode} onChange={e => setRenameModal({ ...renameModal, productCode: e.target.value })} placeholder="VD: PT-LOC-DAU" /></Field>
+            <Field label="Rộng (px)"><input type="number" value={renameModal.widthPx} onChange={e => setRenameModal({ ...renameModal, widthPx: e.target.value })} /></Field>
+            <Field label="Cao (px)"><input type="number" value={renameModal.heightPx} onChange={e => setRenameModal({ ...renameModal, heightPx: e.target.value })} /></Field>
+            <Field label="Mô tả" span={2}><input value={renameModal.description} onChange={e => setRenameModal({ ...renameModal, description: e.target.value })} /></Field>
           </div>
         </Modal>
       )}

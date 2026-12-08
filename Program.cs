@@ -187,6 +187,7 @@ app.MapPost("/api/import/products", async (List<ImportProdDto> rows, AppDbContex
     return Results.Ok(new { added, skipped, total = added + skipped });
 });
 
+app.MapControllers();
 app.MapFallbackToFile("index.html");
 app.Run();
 

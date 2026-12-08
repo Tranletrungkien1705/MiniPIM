@@ -9,6 +9,7 @@ import { useNavigate } from 'react-router-dom'
 import { api, fmtMoney } from '../api'
 import { Flash, OrderStatusBadge } from '../components/UiKit'
 import { EnterpriseBarChart, EnterpriseDonutChart, Icon } from '../components/EnterprisePrimitives'
+import { VinaWorkflowMap } from '../vinacore-ui/index.js'
 
 /**
  * Trang Tổng quan Điều hành PIM (Executive Dashboard).
@@ -22,6 +23,15 @@ export default function DashboardPage() {
   const [orders, setOrders] = useState({ items: [], count: 0, totals: {} })
   const [areas, setAreas] = useState([])
   const [mediaCount, setMediaCount] = useState(0)
+  const [pipeStats, setPipeStats] = useState({
+    specPricesCount: 0,
+    pendingApprovalCount: 0,
+    outboxTotal: 0,
+    outboxFailedCount: 0,
+    readySkus: 0,
+    avgCompleteness: 0,
+    marginAlertCount: 0
+  })
   const [err, setErr] = useState('')
   const [exporting, setExporting] = useState('')
   const [catalogCode, setCatalogCode] = useState('PT-LOC-DAU')
@@ -45,6 +55,35 @@ export default function DashboardPage() {
       setOrders(oRes.data || { items: [], count: 0, totals: {} })
       setAreas(aRes.data || [])
       setMediaCount(mRes.data?.count || (mRes.data?.items || []).length || 0)
+
+      const [spRes, appRes, rdRes, obRes, biRes] = await Promise.allSettled([
+        api.specPrices({ flagActive: '1' }),
+        api.approvalsCenter(),
+        api.syndicationReadiness(),
+        api.syndicationOutbox({ limit: 50 }),
+        api.pimBiReport()
+      ])
+      const val = (r) => (r.status === 'fulfilled' ? r.value?.data : null)
+      const spData = val(spRes)
+      const appData = val(appRes)
+      const rdData = val(rdRes)
+      const obData = val(obRes)
+      const biData = val(biRes)
+
+      const obItems = obData?.items || []
+      const outboxFailedCount = obItems.filter(x => x.readinessStatus === 'BLOCKED' || x.readinessStatus === 'FAILED').length
+      const pendingApprovalCount = (appData?.pendingProducts?.length || 0) + (appData?.pendingOrders?.length || 0)
+      const marginAlertCount = (biData?.skuRows || []).filter(x => x.marginErosionAlert).length
+
+      setPipeStats({
+        specPricesCount: spData?.activeCount ?? spData?.count ?? (spData?.items?.length || 0),
+        pendingApprovalCount,
+        outboxTotal: obData?.count ?? obItems.length,
+        outboxFailedCount,
+        readySkus: rdData?.summary?.readySkus ?? 0,
+        avgCompleteness: rdData?.summary?.avgCompleteness ?? 0,
+        marginAlertCount
+      })
     } catch (e) {
       setErr(e.message)
     }
@@ -95,6 +134,95 @@ export default function DashboardPage() {
     ? Math.round(((dash?.active ?? 0) / (dash?.products ?? products.length)) * 100)
     : 0
 
+  const workflowSteps = [
+    {
+      id: 'b1',
+      stepNo: 1,
+      phase: 'input',
+      title: 'Thương hiệu, ĐVT, VAT & Danh mục',
+      subtitle: `${dash?.groups ?? 0} nhóm sản phẩm · ${areas.length} địa bàn & danh mục Master nền`,
+      role: 'Quản trị',
+      count: (dash?.groups ?? 0) + areas.length,
+      countLabel: 'danh mục',
+      status: 'ok',
+      to: '/groups?tab=groups'
+    },
+    {
+      id: 'b2',
+      stepNo: 2,
+      phase: 'input',
+      title: 'Khởi tạo SKU & Định mức BOM',
+      subtitle: `${dash?.products ?? products.length} SKU chuẩn hóa · ${dash?.withBom ?? 0} SKU có cấu trúc BOM`,
+      role: 'Sản phẩm',
+      count: dash?.products ?? products.length,
+      countLabel: 'SKU',
+      status: 'ok',
+      to: '/products'
+    },
+    {
+      id: 'b3',
+      stepNo: 3,
+      phase: 'process',
+      title: 'Làm giàu Nội dung & Kho ảnh DAM',
+      subtitle: `${mediaCount} tài nguyên DAM · Độ hoàn thiện TB ${pipeStats.avgCompleteness}%`,
+      role: 'Content',
+      count: mediaCount,
+      countLabel: 'tài nguyên',
+      status: 'ok',
+      to: '/media'
+    },
+    {
+      id: 'b4',
+      stepNo: 4,
+      phase: 'approve',
+      title: 'Kiểm định Độ hoàn thiện >=90% & ECO',
+      subtitle: `${pipeStats.pendingApprovalCount} hồ sơ SKU / PO đang chờ duyệt ECO`,
+      role: 'Kiểm soát',
+      count: pipeStats.pendingApprovalCount,
+      pendingCount: pipeStats.pendingApprovalCount,
+      countLabel: 'chờ duyệt',
+      status: pipeStats.pendingApprovalCount > 0 ? 'warn' : 'ok',
+      to: '/approvals'
+    },
+    {
+      id: 'b5',
+      stepNo: 5,
+      phase: 'process',
+      title: 'Phiên bản hóa & Bảng giá SpecPrice',
+      subtitle: `${pipeStats.specPricesCount} bảng giá quy cách hiệu lực theo ĐVT & khu vực`,
+      role: 'Pricing',
+      count: pipeStats.specPricesCount,
+      countLabel: 'bảng giá',
+      status: 'ok',
+      to: '/spec-prices'
+    },
+    {
+      id: 'b6',
+      stepNo: 6,
+      phase: 'finance',
+      title: 'Đồng bộ Đa kênh Outbox & DLQ Retry',
+      subtitle: `${pipeStats.outboxTotal} lượt đồng bộ Shopee/TikTok/Web · ${pipeStats.outboxFailedCount} lỗi DLQ`,
+      role: 'Vận hành',
+      count: pipeStats.outboxTotal,
+      pendingCount: pipeStats.outboxFailedCount,
+      countLabel: pipeStats.outboxFailedCount > 0 ? 'lỗi DLQ' : 'outbox',
+      status: pipeStats.outboxFailedCount > 0 ? 'danger' : 'ok',
+      to: '/reports?tab=syndication'
+    },
+    {
+      id: 'b7',
+      stepNo: 7,
+      phase: 'done',
+      title: 'Scorecard Độ phủ & Biên lợi nhuận BOM',
+      subtitle: `${pipeStats.readySkus || (dash?.active ?? 0)} SKU đạt chuẩn kênh · ${pipeStats.marginAlertCount} cảnh báo biên LN`,
+      role: 'Quản lý',
+      count: pipeStats.readySkus || (dash?.active ?? 0),
+      countLabel: 'SKU đạt chuẩn',
+      status: 'ok',
+      to: '/reports?tab=completeness'
+    }
+  ]
+
   return (
     <>
       <div className="toolbar">
@@ -132,6 +260,13 @@ export default function DashboardPage() {
       {!dash && !err && <p className="muted">Đang tải dữ liệu tổng quan hệ thống PIM…</p>}
       {(dash || err) && (
         <>
+      <VinaWorkflowMap
+        title="Luồng Quản trị Danh mục & Phân phối Đa kênh PIM (7 Bước Đầu – Cuối)"
+        subtitle="Từ Danh mục nền & Khởi tạo SKU/BOM → Làm giàu DAM → Kiểm định >=90% & ECO → SpecPrice → Outbox Đa kênh & Scorecard BOM."
+        steps={workflowSteps}
+        activeStepId={pipeStats.outboxFailedCount > 0 ? 'b6' : pipeStats.pendingApprovalCount > 0 ? 'b4' : 'b2'}
+        onSelectStep={(step) => step?.to && nav(step.to)}
+      />
 
       <div className="kpi-grid">
         <div className="kpi">

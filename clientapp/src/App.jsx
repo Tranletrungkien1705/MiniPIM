@@ -38,65 +38,35 @@ const MASTER_SIDEBAR_ITEMS = [
 
 const MODULES = [
   {
-    key: 'overview',
-    label: 'Tổng quan',
-    icon: 'dashboard',
-    defaultTo: '/',
-    items: [
-      {
-        to: '/',
-        path: '/',
-        label: 'Bảng điều hành PIM',
-        icon: 'dashboard',
-        end: true,
-        keywords: 'dashboard kpi tong quan bieu do'
-      },
-      {
-        to: '/reports',
-        path: '/reports',
-        label: 'Báo cáo BI & Đa kênh',
-        icon: 'chart',
-        end: true,
-        keywords: 'bao cao bi completeness bom margin syndication'
-      },
-      {
-        to: '/approvals',
-        path: '/approvals',
-        label: 'Trung tâm Phê duyệt & Phiên bản',
-        icon: 'shield',
-        end: true,
-        keywords: 'phe duyet maker checker approval version rollback'
-      },
-      {
-        to: '/portal?tab=about',
-        path: '/portal',
-        tabs: ['about'],
-        label: 'Thông tin Hệ thống',
-        icon: 'info',
-        keywords: 'about gioi thieu kien truc thong tin'
-      }
-    ]
-  },
-  {
-    key: 'catalog',
-    label: 'Sản phẩm & SKU',
+    key: 'tier1',
+    label: 'Đầu vào & SKU/BOM',
+    tierTitle: 'Tầng 1 · Master Nền, SKU & BOM (B1–B2)',
     icon: 'package',
     defaultTo: '/products',
     items: [
       {
+        to: '/groups?tab=groups',
+        path: '/groups',
+        tabs: ['groups'],
+        defaultForPath: true,
+        label: 'Nhóm SP, Brand & ĐVT/VAT',
+        icon: 'folder',
+        keywords: 'nhom hang phan loai brand vat dvt'
+      },
+      {
         to: '/products',
         path: '/products',
-        label: 'Danh mục Hàng hóa (SKU)',
+        label: 'Sản phẩm & BOM (Mst_Product)',
         icon: 'package',
         end: true,
-        keywords: 'san pham hang hoa sku gia'
+        keywords: 'san pham hang hoa sku gia bom mst_product'
       },
       {
         to: '/hierarchy?tab=tree',
         path: '/hierarchy',
         tabs: ['tree'],
         defaultForPath: true,
-        label: 'Cây phân cấp & ĐVT quy đổi',
+        label: 'Cây phân cấp L2PRD & ĐVT',
         icon: 'layers',
         keywords: 'bom dinh muc l2prd cay phan cap don vi tinh'
       },
@@ -115,23 +85,48 @@ const MODULES = [
         label: 'Thông số Kỹ thuật SP',
         icon: 'file',
         keywords: 'ky thuat thong tin khac'
+      },
+      {
+        to: '/customers',
+        path: '/customers',
+        label: 'Khách hàng (Mst_Customer)',
+        icon: 'users',
+        end: true,
+        keywords: 'khach hang dai ly ncc mst_customer'
+      },
+      {
+        to: '/master-data?tab=areas',
+        path: '/master-data',
+        tabs: ['areas', 'provinces', 'districts', 'wards', 'geo'],
+        defaultForPath: true,
+        label: 'Khu vực & Địa giới (Geo)',
+        icon: 'globe',
+        keywords: 'khu vuc tinh quan phuong dia ban mst_area'
+      },
+      {
+        to: '/master-data?tab=cgroups',
+        path: '/master-data',
+        tabs: ['cgroups', 'csources', 'dfields', 'gov'],
+        label: 'Phân loại & Trường động KH',
+        icon: 'settings',
+        keywords: 'nhom kh nguon kh truong dong giay to'
       }
     ]
   },
   {
-    key: 'taxonomy',
-    label: 'Thuộc tính & Phân loại',
-    icon: 'layers',
-    defaultTo: '/groups?tab=groups',
+    key: 'tier2',
+    label: 'DAM & Kiểm định ECO',
+    tierTitle: 'Tầng 2 · Làm giàu DAM & Kiểm định ECO (B3–B4)',
+    icon: 'image',
+    defaultTo: '/media',
     items: [
       {
-        to: '/groups?tab=groups',
-        path: '/groups',
-        tabs: ['groups'],
-        defaultForPath: true,
-        label: 'Nhóm sản phẩm',
-        icon: 'folder',
-        keywords: 'nhom hang phan loai'
+        to: '/media',
+        path: '/media',
+        label: 'Kho ảnh DAM & Tài nguyên',
+        icon: 'image',
+        end: true,
+        keywords: 'media upload anh tai lieu dam'
       },
       {
         to: '/groups?tab=import_groups',
@@ -142,38 +137,30 @@ const MODULES = [
         keywords: 'import hang loat nhom san pham preview diff'
       },
       {
-        to: '/master-data?tab=areas',
-        path: '/master-data',
-        tabs: ['areas', 'provinces', 'districts', 'wards', 'geo'],
-        defaultForPath: true,
-        label: 'Địa bàn & Địa giới (Geo)',
-        icon: 'globe',
-        keywords: 'khu vuc tinh quan phuong dia ban'
-      },
-      {
-        to: '/master-data?tab=cgroups',
-        path: '/master-data',
-        tabs: ['cgroups', 'csources', 'dfields', 'gov'],
-        label: 'Phân loại & Trường động KH',
-        icon: 'settings',
-        keywords: 'nhom kh nguon kh truong dong giay to'
-      },
-      {
-        to: '/media',
-        path: '/media',
-        label: 'Kho Media & Tài nguyên',
-        icon: 'image',
+        to: '/approvals',
+        path: '/approvals',
+        label: 'Kiểm định >=90% & Phê duyệt ECO',
+        icon: 'shield',
         end: true,
-        keywords: 'media upload anh tai lieu'
+        keywords: 'phe duyet maker checker approval version rollback eco'
       }
     ]
   },
   {
-    key: 'sales',
-    label: 'Giá & Kênh bán',
+    key: 'tier3',
+    label: 'Giá & Đa kênh Outbox',
+    tierTitle: 'Tầng 3 · Bảng giá & Đồng bộ Đa kênh (B5–B6)',
     icon: 'order',
-    defaultTo: '/orders',
+    defaultTo: '/spec-prices',
     items: [
+      {
+        to: '/spec-prices',
+        path: '/spec-prices',
+        label: 'Phiên bản & Bảng giá SpecPrice',
+        icon: 'finance',
+        end: true,
+        keywords: 'bang gia quy cach chiet khau dai ly specprice'
+      },
       {
         to: '/orders',
         path: '/orders',
@@ -183,28 +170,12 @@ const MODULES = [
         keywords: 'don hang po duyet gia chiet khau cong no'
       },
       {
-        to: '/spec-prices',
-        path: '/spec-prices',
-        label: 'Bảng giá quy cách',
-        icon: 'finance',
-        end: true,
-        keywords: 'bang gia quy cach chiet khau dai ly'
-      },
-      {
         to: '/reports?tab=syndication',
         path: '/reports',
         tabs: ['syndication'],
-        label: 'Phân phối Đa kênh & Outbox',
+        label: 'Đồng bộ Đa kênh Outbox & DLQ',
         icon: 'globe',
-        keywords: 'kenh ban shopee tiktok outbox syndication'
-      },
-      {
-        to: '/customers',
-        path: '/customers',
-        label: 'Khách hàng & Đối tác',
-        icon: 'users',
-        end: true,
-        keywords: 'khach hang dai ly ncc'
+        keywords: 'kenh ban shopee tiktok outbox syndication dlq'
       },
       {
         to: '/groups?tab=catalog_org',
@@ -217,27 +188,37 @@ const MODULES = [
     ]
   },
   {
-    key: 'admin',
-    label: 'Quản trị',
-    icon: 'shield',
-    defaultTo: '/portal?tab=biz',
+    key: 'tier4',
+    label: 'Quản trị & Scorecard',
+    tierTitle: 'Tầng 4 · Điều hành & Scorecard BI (B7)',
+    icon: 'dashboard',
+    defaultTo: '/',
     items: [
       {
-        to: '/portal?tab=biz',
-        path: '/portal',
-        tabs: ['biz'],
-        defaultForPath: true,
-        label: 'Cổng Kết nối & Tích hợp',
-        icon: 'code',
-        keywords: 'ket noi tich hop dong bo'
+        to: '/',
+        path: '/',
+        label: 'Bảng điều hành PIM (Pipeline)',
+        icon: 'dashboard',
+        end: true,
+        keywords: 'dashboard kpi tong quan bieu do pipeline'
       },
       {
-        to: '/portal?tab=contact',
+        to: '/reports',
+        path: '/reports',
+        tabs: ['completeness', 'bom_margin', 'price_gov', 'dam_compliance'],
+        defaultForPath: true,
+        label: 'Scorecard Độ phủ & Biên LN BOM',
+        icon: 'chart',
+        keywords: 'bao cao bi completeness bom margin scorecard'
+      },
+      {
+        to: '/portal?tab=about',
         path: '/portal',
-        tabs: ['contact'],
-        label: 'Liên hệ & Hỗ trợ',
-        icon: 'phone',
-        keywords: 'contact lien he ho tro'
+        tabs: ['about', 'biz', 'contact'],
+        defaultForPath: true,
+        label: 'Cổng Kết nối & Hỗ trợ',
+        icon: 'code',
+        keywords: 'about ket noi tich hop lien he ho tro'
       },
       {
         to: '/screens-catalog',
@@ -325,13 +306,16 @@ function Layout({ orgTick }) {
     [activeModuleKey]
   )
 
-  const filteredSubItems = useMemo(() => {
+  const filteredTiers = useMemo(() => {
     const q = navQuery.trim().toLowerCase()
-    if (!q) return activeModule.items
-    return activeModule.items.filter(
-      it => it.label.toLowerCase().includes(q) || it.keywords.includes(q)
-    )
-  }, [activeModule, navQuery])
+    if (!q) return MODULES
+    return MODULES.map(m => ({
+      ...m,
+      items: m.items.filter(
+        it => it.label.toLowerCase().includes(q) || it.keywords.includes(q) || m.tierTitle.toLowerCase().includes(q)
+      )
+    })).filter(m => m.items.length > 0)
+  }, [navQuery])
 
   const filteredMasterItems = useMemo(() => {
     const q = navQuery.trim().toLowerCase()
@@ -373,7 +357,7 @@ function Layout({ orgTick }) {
         >
           <Icon name="menu" size={18} />
         </button>
-        <Link to="/" className="pim-brand" onClick={() => setActiveModuleKey('overview')}>
+        <Link to="/" className="pim-brand" onClick={() => setActiveModuleKey('tier4')}>
           <div className="pim-brand-mark">P</div>
           <div>
             <div className="pim-brand-name">MiniPIM</div>
@@ -424,7 +408,7 @@ function Layout({ orgTick }) {
         {mobileNavOpen && <div className="mobile-nav-backdrop" onClick={() => setMobileNavOpen(false)} />}
         <aside className={`pim-sidebar${sidebarCollapsed ? ' collapsed' : ''}${mobileNavOpen ? ' mobile-open' : ''}`}>
           <div className="pim-sidebar-head">
-            <span className="pim-sidebar-title">{activeModule.label}</span>
+            <span className="pim-sidebar-title">Quy trình 4 Tầng PIM</span>
             <button
               type="button"
               className="pim-collapse-btn"
@@ -438,34 +422,41 @@ function Layout({ orgTick }) {
 
           <div className="pim-sidebar-search">
             <input
-              placeholder="Lọc nhanh phân hệ…"
+              placeholder="Lọc chức năng & Master…"
               value={navQuery}
               onChange={e => setNavQuery(e.target.value)}
             />
           </div>
 
-          <nav className="pim-subnav" aria-label="Chức năng phân hệ">
-            {filteredSubItems.map(it => {
-              const active = isItemActive(it, loc.pathname, tabParam)
-              return (
-                <Link
-                  key={it.to}
-                  to={it.to}
-                  title={sidebarCollapsed ? it.label : undefined}
-                  className={`pim-sublink${active ? ' active' : ''}`}
-                >
-                  <Icon name={it.icon} size={16} />
-                  <span>{it.label}</span>
-                </Link>
-              )
-            })}
-            {filteredSubItems.length === 0 && (
+          <nav className="pim-subnav" aria-label="Quy trình 4 tầng MiniPIM">
+            {filteredTiers.map((tier, tIdx) => (
+              <React.Fragment key={tier.key}>
+                <div className="pim-sidebar-section-head" style={tIdx === 0 ? { marginTop: 0, borderTop: 'none' } : undefined}>
+                  {tier.tierTitle}
+                </div>
+                {tier.items.map(it => {
+                  const active = isItemActive(it, loc.pathname, tabParam)
+                  return (
+                    <Link
+                      key={it.to}
+                      to={it.to}
+                      title={sidebarCollapsed ? it.label : undefined}
+                      className={`pim-sublink${active ? ' active' : ''}`}
+                    >
+                      <Icon name={it.icon} size={16} />
+                      <span>{it.label}</span>
+                    </Link>
+                  )
+                })}
+              </React.Fragment>
+            ))}
+            {filteredTiers.length === 0 && (
               <div className="muted" style={{ padding: '10px 8px', fontSize: 12 }}>
                 Không có mục khớp từ khóa.
               </div>
             )}
 
-            <div className="pim-sidebar-section-head">Danh mục Master</div>
+            <div className="pim-sidebar-section-head">Danh mục Master 1:1</div>
             {filteredMasterItems.map(it => {
               const active = isItemActive(it, loc.pathname, tabParam)
               return (
@@ -480,14 +471,6 @@ function Layout({ orgTick }) {
                 </Link>
               )
             })}
-            <Link
-              to="/screens-catalog"
-              title={sidebarCollapsed ? 'Danh mục Màn hình' : undefined}
-              className={`pim-sublink${loc.pathname === '/screens-catalog' ? ' active' : ''}`}
-            >
-              <Icon name="layers" size={15} />
-              <span>Danh mục Màn hình</span>
-            </Link>
           </nav>
 
           <div className="pim-sidebar-foot" key={orgTick}>
@@ -618,6 +601,7 @@ function Layout({ orgTick }) {
       <VinaCopilotDrawer
         key={pimRole}
         botName="PimCopilot"
+        providerLabel="Gemini 3.5 Flash AI"
         roleLabel={pimRole}
         welcomeMessage="Xin chào! Tôi là PimCopilot — trợ lý Product Manager & Merchandising của MiniPIM. Hãy hỏi về độ sẵn sàng kênh Shopee/TikTok/Website, tra cứu SKU & BOM roll-up, KPI DAM hoặc tạo SKU nháp (có Thẻ Xác Nhận)."
         suggestedPrompts={[

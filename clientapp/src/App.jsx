@@ -19,6 +19,7 @@ import MediaManagerPage from './pages/MediaManagerPage'
 import SpecPricesPage from './pages/SpecPricesPage'
 import SystemPortalPage from './pages/SystemPortalPage'
 import ScreensCatalogPage from './pages/ScreensCatalogPage'
+import BiReportsPage from './pages/BiReportsPage'
 
 const MASTER_SIDEBAR_ITEMS = [
   { to: '/customers', path: '/customers', label: 'Khách hàng Mst_Customer', icon: 'users', end: true, keywords: 'khach hang mst_customer' },
@@ -46,6 +47,14 @@ const MODULES = [
         icon: 'dashboard',
         end: true,
         keywords: 'dashboard kpi tong quan bieu do'
+      },
+      {
+        to: '/reports',
+        path: '/reports',
+        label: 'Báo cáo BI & Đa kênh',
+        icon: 'chart',
+        end: true,
+        keywords: 'bao cao bi completeness bom margin syndication'
       },
       {
         to: '/portal?tab=about',
@@ -171,6 +180,14 @@ const MODULES = [
         keywords: 'bang gia quy cach chiet khau dai ly'
       },
       {
+        to: '/reports?tab=syndication',
+        path: '/reports',
+        tabs: ['syndication'],
+        label: 'Phân phối Đa kênh & Outbox',
+        icon: 'globe',
+        keywords: 'kenh ban shopee tiktok outbox syndication'
+      },
+      {
         to: '/customers',
         path: '/customers',
         label: 'Khách hàng & Đối tác',
@@ -214,10 +231,10 @@ const MODULES = [
       {
         to: '/screens-catalog',
         path: '/screens-catalog',
-        label: 'Tất cả Màn hình 1:1',
+        label: 'Tất cả Màn hình (React SPA)',
         icon: 'layers',
         end: true,
-        keywords: 'tat ca man hinh 1:1 provenance productcenter'
+        keywords: 'tat ca man hinh react spa schema'
       }
     ]
   }
@@ -301,7 +318,7 @@ function Layout({ orgTick }) {
       })
     })
     MASTER_SIDEBAR_ITEMS.forEach(it => {
-      list.push({ label: it.label, group: 'Danh mục Master (ProductCenter)', path: it.to })
+      list.push({ label: it.label, group: 'Danh mục Master', path: it.to })
     })
     return list
   }, [])
@@ -315,24 +332,24 @@ function Layout({ orgTick }) {
   const orgName = getOrgName()
 
   return (
-    <div className="ecore-shell">
-      <header className="ecore-topbar">
-        <Link to="/" className="ecore-brand" onClick={() => setActiveModuleKey('overview')}>
-          <div className="ecore-brand-mark">P</div>
+    <div className="pim-shell">
+      <header className="pim-topbar">
+        <Link to="/" className="pim-brand" onClick={() => setActiveModuleKey('overview')}>
+          <div className="pim-brand-mark">P</div>
           <div>
-            <div className="ecore-brand-name">MiniPIM</div>
-            <div className="ecore-brand-sub">Quản trị Danh mục Sản phẩm</div>
+            <div className="pim-brand-name">MiniPIM</div>
+            <div className="pim-brand-sub">Quản trị Danh mục Sản phẩm</div>
           </div>
         </Link>
 
-        <nav className="ecore-top-tabs" aria-label="Phân hệ chính">
+        <nav className="pim-top-tabs" aria-label="Phân hệ chính">
           {MODULES.map(mod => {
             const active = mod.key === activeModule.key
             return (
               <button
                 key={mod.key}
                 type="button"
-                className={`ecore-top-tab${active ? ' active' : ''}`}
+                className={`pim-top-tab${active ? ' active' : ''}`}
                 onClick={() => handleSelectModule(mod)}
               >
                 <Icon name={mod.icon} size={15} />
@@ -342,19 +359,19 @@ function Layout({ orgTick }) {
           })}
         </nav>
 
-        <div className="ecore-top-right">
-          <Link to="/screens-catalog" className="ecore-top-btn">
+        <div className="pim-top-right">
+          <Link to="/screens-catalog" className="pim-top-btn">
             <Icon name="layers" size={14} />
-            <span>Tất cả Màn hình 1:1</span>
+            <span>Danh mục Màn hình</span>
           </Link>
-          <button type="button" className="ecore-top-btn" onClick={() => setCmdOpen(true)}>
+          <button type="button" className="pim-top-btn" onClick={() => setCmdOpen(true)}>
             <Icon name="search" size={14} />
             <span>Tìm nhanh</span>
-            <span className="ecore-kbd">Ctrl+K</span>
+            <span className="pim-kbd">Ctrl+K</span>
           </button>
           <a
             href="https://minisso.onrender.com/portal"
-            className="ecore-top-btn"
+            className="pim-top-btn"
             target="_blank"
             rel="noreferrer"
           >
@@ -364,13 +381,13 @@ function Layout({ orgTick }) {
         </div>
       </header>
 
-      <div className="ecore-body">
-        <aside className={`ecore-sidebar${sidebarCollapsed ? ' collapsed' : ''}`}>
-          <div className="ecore-sidebar-head">
-            <span className="ecore-sidebar-title">{activeModule.label}</span>
+      <div className="pim-body">
+        <aside className={`pim-sidebar${sidebarCollapsed ? ' collapsed' : ''}`}>
+          <div className="pim-sidebar-head">
+            <span className="pim-sidebar-title">{activeModule.label}</span>
             <button
               type="button"
-              className="ecore-collapse-btn"
+              className="pim-collapse-btn"
               title={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
               aria-label={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
               onClick={() => setSidebarCollapsed(c => !c)}
@@ -379,7 +396,7 @@ function Layout({ orgTick }) {
             </button>
           </div>
 
-          <div className="ecore-sidebar-search">
+          <div className="pim-sidebar-search">
             <input
               placeholder="Lọc nhanh phân hệ…"
               value={navQuery}
@@ -387,7 +404,7 @@ function Layout({ orgTick }) {
             />
           </div>
 
-          <nav className="ecore-subnav" aria-label="Chức năng phân hệ">
+          <nav className="pim-subnav" aria-label="Chức năng phân hệ">
             {filteredSubItems.map(it => {
               const active = isItemActive(it, loc.pathname, tabParam)
               return (
@@ -395,7 +412,7 @@ function Layout({ orgTick }) {
                   key={it.to}
                   to={it.to}
                   title={sidebarCollapsed ? it.label : undefined}
-                  className={`ecore-sublink${active ? ' active' : ''}`}
+                  className={`pim-sublink${active ? ' active' : ''}`}
                 >
                   <Icon name={it.icon} size={16} />
                   <span>{it.label}</span>
@@ -408,7 +425,7 @@ function Layout({ orgTick }) {
               </div>
             )}
 
-            <div className="ecore-sidebar-section-head">Danh mục Master (ProductCenter)</div>
+            <div className="pim-sidebar-section-head">Danh mục Master</div>
             {filteredMasterItems.map(it => {
               const active = isItemActive(it, loc.pathname, tabParam)
               return (
@@ -416,7 +433,7 @@ function Layout({ orgTick }) {
                   key={`master-${it.to}`}
                   to={it.to}
                   title={sidebarCollapsed ? it.label : undefined}
-                  className={`ecore-sublink${active ? ' active' : ''}`}
+                  className={`pim-sublink${active ? ' active' : ''}`}
                 >
                   <Icon name={it.icon} size={15} />
                   <span>{it.label}</span>
@@ -425,15 +442,15 @@ function Layout({ orgTick }) {
             })}
             <Link
               to="/screens-catalog"
-              title={sidebarCollapsed ? 'Tất cả Màn hình 1:1' : undefined}
-              className={`ecore-sublink${loc.pathname === '/screens-catalog' ? ' active' : ''}`}
+              title={sidebarCollapsed ? 'Danh mục Màn hình' : undefined}
+              className={`pim-sublink${loc.pathname === '/screens-catalog' ? ' active' : ''}`}
             >
               <Icon name="layers" size={15} />
-              <span>Tất cả Màn hình 1:1</span>
+              <span>Danh mục Màn hình</span>
             </Link>
           </nav>
 
-          <div className="ecore-sidebar-foot" key={orgTick}>
+          <div className="pim-sidebar-foot" key={orgTick}>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontWeight: 600, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {orgName}
@@ -444,8 +461,8 @@ function Layout({ orgTick }) {
           </div>
         </aside>
 
-        <div className="ecore-main">
-          <div className="ecore-subbar">
+        <div className="pim-main">
+          <div className="pim-subbar">
             <div className="breadcrumb">
               <span>MiniPIM</span>
               <span>›</span>
@@ -507,6 +524,7 @@ export default function App() {
         <Route path="media" element={<MediaManagerPage />} />
         <Route path="portal" element={<SystemPortalPage />} />
         <Route path="screens-catalog" element={<ScreensCatalogPage />} />
+        <Route path="reports" element={<BiReportsPage />} />
       </Route>
     </Routes>
   )

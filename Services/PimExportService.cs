@@ -4,9 +4,10 @@ using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
 using MiniPIM.Data;
 using MiniPIM.Models;
-using QuestPDF.Fluent;
-using QuestPDF.Helpers;
-using QuestPDF.Infrastructure;
+using PdfSharpCore;
+using PdfSharpCore.Drawing;
+using PdfSharpCore.Fonts;
+using PdfSharpCore.Pdf;
 
 namespace MiniPIM.Services;
 
@@ -29,13 +30,110 @@ public interface IPimExportService
     byte[] ExportTablePdf(TableExportRequest req);
 }
 
+internal sealed class PimUnicodeFontResolver : IFontResolver
+{
+    private static readonly object SyncLock = new();
+    private static bool _initialized;
+    private static byte[]? _regular;
+    private static byte[]? _bold;
+    private static byte[]? _italic;
+    private static byte[]? _boldItalic;
+
+    public string DefaultFontName => "DejaVu Sans";
+
+    public static void EnsureRegistered()
+    {
+        if (_initialized) return;
+        lock (SyncLock)
+        {
+            if (_initialized) return;
+            GlobalFontSettings.FontResolver ??= new PimUnicodeFontResolver();
+            _initialized = true;
+        }
+    }
+
+    private static byte[] LoadFontBytes(params string[] candidatePaths)
+    {
+        foreach (var path in candidatePaths)
+        {
+            if (File.Exists(path)) return File.ReadAllBytes(path);
+        }
+        return [];
+    }
+
+    private static void EnsureFontsLoaded()
+    {
+        if (_regular != null && _regular.Length > 0) return;
+        lock (SyncLock)
+        {
+            if (_regular != null && _regular.Length > 0) return;
+            _regular = LoadFontBytes(
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "arial.ttf"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "tahoma.ttf"));
+            _bold = LoadFontBytes(
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf",
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "arialbd.ttf"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeuib.ttf"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "tahomabd.ttf"));
+            _italic = LoadFontBytes(
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans-Oblique.ttf",
+                "/usr/share/fonts/dejavu/DejaVuSans-Oblique.ttf",
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "ariali.ttf"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeuii.ttf"));
+            _boldItalic = LoadFontBytes(
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans-BoldOblique.ttf",
+                "/usr/share/fonts/dejavu/DejaVuSans-BoldOblique.ttf",
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "arialbi.ttf"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeuiz.ttf"));
+
+            if (_bold.Length == 0) _bold = _regular;
+            if (_italic.Length == 0) _italic = _regular;
+            if (_boldItalic.Length == 0) _boldItalic = _bold;
+        }
+    }
+
+    public byte[] GetFont(string faceName)
+    {
+        EnsureFontsLoaded();
+        return faceName switch
+        {
+            "PimSans#B" => _bold!,
+            "PimSans#I" => _italic!,
+            "PimSans#BI" => _boldItalic!,
+            _ => _regular!
+        };
+    }
+
+    public FontResolverInfo ResolveTypeface(string familyName, bool isBold, bool isItalic)
+    {
+        var key = (isBold, isItalic) switch
+        {
+            (true, true) => "PimSans#BI",
+            (true, false) => "PimSans#B",
+            (false, true) => "PimSans#I",
+            _ => "PimSans#R"
+        };
+        return new FontResolverInfo(key);
+    }
+}
+
 public sealed class PimExportService(AppDbContext db, ITenantContext tenant) : IPimExportService
 {
-    private static readonly string PdfFont = OperatingSystem.IsLinux() ? "DejaVu Sans" : "Arial";
+    private const string FontFamilyName = "DejaVu Sans";
+    private static readonly XColor BrandColor = XColor.FromArgb(15, 118, 110);   // #0F766E
+    private static readonly XColor DarkText = XColor.FromArgb(30, 41, 59);       // #1E293B
+    private static readonly XColor MutedText = XColor.FromArgb(100, 116, 139);   // #64748B
+    private static readonly XColor ZebraBg = XColor.FromArgb(248, 250, 252);     // #F8FAFC
+    private static readonly XColor HeaderSoftBg = XColor.FromArgb(241, 245, 249);// #F1F5F9
+    private static readonly XColor BorderLight = XColor.FromArgb(226, 232, 240); // #E2E8F0
 
     static PimExportService()
     {
-        QuestPDF.Settings.License = LicenseType.Community;
+        PimUnicodeFontResolver.EnsureRegistered();
     }
 
     public async Task<byte[]> ExportPimExcelAsync()
@@ -58,9 +156,9 @@ public sealed class PimExportService(AppDbContext db, ITenantContext tenant) : I
         {
             "Mã SKU", "Mã hiển thị", "Tên hàng hóa", "Loại", "Nhóm hàng",
             "Nhãn hiệu", "ĐVT", "Giá nhập (VNĐ)", "Giá bán (VNĐ)", "VAT",
-            "Theo dõi Serial", "Theo dõi Lô", "Trạng thái", "Barcode", "Cập nhật"
+            "Phê duyệt", "Theo dõi Serial", "Theo dõi Lô", "Trạng thái", "Barcode", "Cập nhật"
         };
-        double[] prodWidths = { 16, 16, 34, 12, 22, 18, 10, 16, 16, 10, 14, 12, 16, 18, 18 };
+        double[] prodWidths = { 16, 16, 34, 12, 22, 18, 10, 16, 16, 10, 14, 14, 12, 16, 18, 18 };
         WriteHeader(wsProd, prodHeaders, prodWidths);
         for (int i = 0; i < products.Count; i++)
         {
@@ -78,11 +176,12 @@ public sealed class PimExportService(AppDbContext db, ITenantContext tenant) : I
             wsProd.Cell(r, 9).Value = p.SalePrice;
             wsProd.Cell(r, 9).Style.NumberFormat.Format = "#,##0";
             wsProd.Cell(r, 10).Value = p.VatRateCode ?? "VAT10";
-            wsProd.Cell(r, 11).Value = p.FlagSerial == "1" ? "Có" : "Không";
-            wsProd.Cell(r, 12).Value = p.FlagLot == "1" ? "Có" : "Không";
-            wsProd.Cell(r, 13).Value = p.Status == ProductStatus.Active ? "Đang kinh doanh" : "Ngừng kinh doanh";
-            wsProd.Cell(r, 14).Value = p.Barcode ?? "";
-            wsProd.Cell(r, 15).Value = p.UpdatedAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+            wsProd.Cell(r, 11).Value = p.ApprovalStatus;
+            wsProd.Cell(r, 12).Value = p.FlagSerial == "1" ? "Có" : "Không";
+            wsProd.Cell(r, 13).Value = p.FlagLot == "1" ? "Có" : "Không";
+            wsProd.Cell(r, 14).Value = p.Status == ProductStatus.Active ? "Đang kinh doanh" : "Ngừng kinh doanh";
+            wsProd.Cell(r, 15).Value = p.Barcode ?? "";
+            wsProd.Cell(r, 16).Value = p.UpdatedAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
             StyleDataRow(wsProd, r, prodHeaders.Length, i % 2 == 1);
         }
 
@@ -118,8 +217,8 @@ public sealed class PimExportService(AppDbContext db, ITenantContext tenant) : I
 
         // Sheet 3: BOM & Thông số kỹ thuật
         var wsBom = wb.Worksheets.Add("BOM_ThongSo");
-        string[] bomHeaders = { "Mã SP cha", "Tên SP cha", "Loại mục", "Mã thành phần / Thuộc tính", "Tên / Giá trị", "Số lượng", "ĐVT", "Đơn giá nhập", "Đơn giá bán" };
-        double[] bomWidths = { 16, 30, 14, 24, 34, 12, 10, 16, 16 };
+        string[] bomHeaders = { "Mã SP cha", "Tên SP cha", "Loại mục", "Mã thành phần / Thuộc tính", "Tên / Giá trị", "Số lượng", "Hao hụt (%)", "ĐVT", "Đơn giá nhập", "Đơn giá bán" };
+        double[] bomWidths = { 16, 30, 14, 24, 34, 12, 12, 10, 16, 16 };
         WriteHeader(wsBom, bomHeaders, bomWidths);
         int bomRow = 2;
         foreach (var p in products)
@@ -135,6 +234,7 @@ public sealed class PimExportService(AppDbContext db, ITenantContext tenant) : I
                 wsBom.Cell(bomRow, 7).Value = "";
                 wsBom.Cell(bomRow, 8).Value = "";
                 wsBom.Cell(bomRow, 9).Value = "";
+                wsBom.Cell(bomRow, 10).Value = "";
                 StyleDataRow(wsBom, bomRow, bomHeaders.Length, bomRow % 2 == 1);
                 bomRow++;
             }
@@ -146,11 +246,12 @@ public sealed class PimExportService(AppDbContext db, ITenantContext tenant) : I
                 wsBom.Cell(bomRow, 4).Value = b.ComponentCode;
                 wsBom.Cell(bomRow, 5).Value = b.ComponentName;
                 wsBom.Cell(bomRow, 6).Value = b.Quantity;
-                wsBom.Cell(bomRow, 7).Value = b.Uom;
-                wsBom.Cell(bomRow, 8).Value = b.UpBuy;
-                wsBom.Cell(bomRow, 8).Style.NumberFormat.Format = "#,##0";
-                wsBom.Cell(bomRow, 9).Value = b.UpSell;
+                wsBom.Cell(bomRow, 7).Value = b.ScrapPct;
+                wsBom.Cell(bomRow, 8).Value = b.Uom;
+                wsBom.Cell(bomRow, 9).Value = b.UpBuy;
                 wsBom.Cell(bomRow, 9).Style.NumberFormat.Format = "#,##0";
+                wsBom.Cell(bomRow, 10).Value = b.UpSell;
+                wsBom.Cell(bomRow, 10).Style.NumberFormat.Format = "#,##0";
                 StyleDataRow(wsBom, bomRow, bomHeaders.Length, bomRow % 2 == 1);
                 bomRow++;
             }
@@ -193,6 +294,7 @@ public sealed class PimExportService(AppDbContext db, ITenantContext tenant) : I
 
     public async Task<byte[]> ExportPimPdfAsync()
     {
+        PimUnicodeFontResolver.EnsureRegistered();
         var orgName = await ResolveOrgNameAsync();
         var products = await db.Products
             .Include(p => p.Group)
@@ -207,126 +309,49 @@ public sealed class PimExportService(AppDbContext db, ITenantContext tenant) : I
                 .Concat(p.Bom.Select(b => new { p.Code, p.Name, Kind = "BOM", Key = b.ComponentCode, Val = $"{b.ComponentName} ({b.Quantity:0.###} {b.Uom})" })))
             .ToList();
 
-        var doc = Document.Create(container =>
-        {
-            container.Page(page =>
+        using var doc = new PdfDocument();
+        var ctx = new PdfLayoutHelper(
+            doc,
+            PageOrientation.Landscape,
+            "DANH MỤC SẢN PHẨM & BẢNG THÔNG SỐ KỸ THUẬT PIM",
+            $"Đơn vị: {orgName}  |  Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}  |  Tổng SKU: {products.Count}  |  Nhóm: {groupCount}  |  Đơn PO: {orderCount}");
+
+        ctx.DrawSectionTitle("1. Bảng danh mục hàng hóa (SKU)");
+        ctx.DrawTable(
+            ["Mã SKU", "Tên hàng hóa", "Nhóm hàng", "Nhãn hiệu", "ĐVT", "Giá nhập", "Giá bán", "Phê duyệt", "Trạng thái"],
+            [85, 175, 100, 85, 45, 70, 70, 68, 74],
+            products.Select(p => new[]
             {
-                page.Size(PageSizes.A4.Landscape());
-                page.Margin(22);
-                page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(8.5f).FontColor("#1E293B"));
+                p.Code,
+                p.Name,
+                p.Group?.Name ?? "—",
+                p.BrandName ?? p.BrandCode ?? "—",
+                p.Uom,
+                FmtMoney(p.CostPrice),
+                FmtMoney(p.SalePrice),
+                p.ApprovalStatus,
+                p.Status == ProductStatus.Active ? "Hoạt động" : "Ngừng"
+            }).ToList(),
+            rightAlignCols: new HashSet<int> { 5, 6 });
 
-                page.Header().Column(col =>
-                {
-                    col.Item().Row(row =>
-                    {
-                        row.RelativeItem().Column(c =>
-                        {
-                            c.Item().Text("DANH MỤC SẢN PHẨM & BẢNG THÔNG SỐ KỸ THUẬT PIM").FontSize(14).Bold().FontColor("#0F766E");
-                            c.Item().Text($"Đơn vị: {orgName}  |  Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}").FontSize(8.5f).FontColor("#475569");
-                        });
-                        row.ConstantItem(220).AlignRight().Column(c =>
-                        {
-                            c.Item().AlignRight().Text("MiniPIM Catalog Report").FontSize(9).Bold().FontColor("#0F766E");
-                            c.Item().AlignRight().Text($"Tổng SKU: {products.Count}  |  Nhóm: {groupCount}  |  Đơn PO: {orderCount}").FontSize(8).FontColor("#64748B");
-                        });
-                    });
-                    col.Item().PaddingTop(6).LineHorizontal(1.2f).LineColor("#0F766E");
-                });
+        if (bomRows.Count > 0)
+        {
+            ctx.DrawSectionTitle($"2. Bảng Thông số kỹ thuật & Định mức BOM ({bomRows.Count} dòng)");
+            ctx.DrawTable(
+                ["Mã SKU", "Sản phẩm", "Loại", "Thuộc tính / Thành phần", "Giá trị / Định mức"],
+                [90, 180, 72, 160, 270],
+                bomRows.Select(item => new[] { item.Code, item.Name, item.Kind, item.Key, item.Val }).ToList());
+        }
 
-                page.Content().PaddingTop(8).Column(col =>
-                {
-                    col.Spacing(10);
-                    col.Item().Text("1. Bảng danh mục hàng hóa (SKU)").FontSize(10).Bold().FontColor("#0F766E");
-                    col.Item().Table(table =>
-                    {
-                        table.ColumnsDefinition(cols =>
-                        {
-                            cols.ConstantColumn(78);
-                            cols.RelativeColumn(2.4f);
-                            cols.RelativeColumn(1.4f);
-                            cols.RelativeColumn(1.2f);
-                            cols.ConstantColumn(45);
-                            cols.ConstantColumn(72);
-                            cols.ConstantColumn(72);
-                            cols.ConstantColumn(74);
-                        });
-                        table.Header(h =>
-                        {
-                            string[] hs = { "Mã SKU", "Tên hàng hóa", "Nhóm hàng", "Nhãn hiệu", "ĐVT", "Giá nhập", "Giá bán", "Trạng thái" };
-                            foreach (var t in hs)
-                            {
-                                h.Cell().Background("#0F766E").Padding(5).Text(t).FontColor("#FFFFFF").Bold().FontSize(8);
-                            }
-                        });
-                        for (int i = 0; i < products.Count; i++)
-                        {
-                            var p = products[i];
-                            var bg = i % 2 == 1 ? "#F8FAFC" : "#FFFFFF";
-                            table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(p.Code).Bold();
-                            table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(p.Name);
-                            table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(p.Group?.Name ?? "—");
-                            table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(p.BrandName ?? p.BrandCode ?? "—");
-                            table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(p.Uom);
-                            table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignRight().Text(FmtMoney(p.CostPrice));
-                            table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignRight().Text(FmtMoney(p.SalePrice));
-                            table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(p.Status == ProductStatus.Active ? "Hoạt động" : "Ngừng");
-                        }
-                    });
-
-                    if (bomRows.Count > 0)
-                    {
-                        col.Item().PaddingTop(6).Text($"2. Bảng Thông số kỹ thuật & Định mức BOM ({bomRows.Count} dòng)").FontSize(10).Bold().FontColor("#0F766E");
-                        col.Item().Table(table =>
-                        {
-                            table.ColumnsDefinition(cols =>
-                            {
-                                cols.ConstantColumn(80);
-                                cols.RelativeColumn(1.8f);
-                                cols.ConstantColumn(65);
-                                cols.RelativeColumn(1.4f);
-                                cols.RelativeColumn(2.4f);
-                            });
-                            table.Header(h =>
-                            {
-                                string[] hs = { "Mã SKU", "Sản phẩm", "Loại", "Thuộc tính / Thành phần", "Giá trị / Định mức" };
-                                foreach (var t in hs)
-                                {
-                                    h.Cell().Background("#0F766E").Padding(5).Text(t).FontColor("#FFFFFF").Bold().FontSize(8);
-                                }
-                            });
-                            for (int i = 0; i < bomRows.Count; i++)
-                            {
-                                var item = bomRows[i];
-                                var bg = i % 2 == 1 ? "#F8FAFC" : "#FFFFFF";
-                                table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(item.Code);
-                                table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(item.Name);
-                                table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(item.Kind);
-                                table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(item.Key);
-                                table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(item.Val);
-                            }
-                        });
-                    }
-                });
-
-                page.Footer().Row(r =>
-                {
-                    r.RelativeItem().Text("Hệ thống Quản trị Danh mục Sản phẩm MiniPIM").FontSize(7.5f).FontColor("#64748B");
-                    r.ConstantItem(120).AlignRight().Text(x =>
-                    {
-                        x.Span("Trang ").FontSize(7.5f).FontColor("#64748B");
-                        x.CurrentPageNumber().FontSize(7.5f).FontColor("#64748B");
-                        x.Span(" / ").FontSize(7.5f).FontColor("#64748B");
-                        x.TotalPages().FontSize(7.5f).FontColor("#64748B");
-                    });
-                });
-            });
-        });
-
-        return doc.GeneratePdf();
+        ctx.DrawFooters("Hệ thống Quản trị Danh mục Sản phẩm MiniPIM");
+        using var ms = new MemoryStream();
+        doc.Save(ms, false);
+        return ms.ToArray();
     }
 
     public async Task<byte[]?> ExportProductSpecPdfAsync(int productId)
     {
+        PimUnicodeFontResolver.EnsureRegistered();
         var p = await db.Products
             .Include(x => x.Group)
             .Include(x => x.Attributes)
@@ -342,211 +367,94 @@ public sealed class PimExportService(AppDbContext db, ITenantContext tenant) : I
             .OrderBy(s => s.UnitCode)
             .ToListAsync();
 
-        var doc = Document.Create(container =>
+        using var doc = new PdfDocument();
+        var ctx = new PdfLayoutHelper(
+            doc,
+            PageOrientation.Portrait,
+            "PHIẾU THÔNG SỐ SẢN PHẨM & ĐỊNH MỨC BOM",
+            $"{p.Code} — {p.Name}  |  Đơn vị: {orgName}  |  Ngày in: {DateTime.Now:dd/MM/yyyy HH:mm}");
+
+        ctx.DrawSectionTitle("I. Thông tin định danh & Thương mại");
+        ctx.DrawKvGrid(new (string K1, string V1, string K2, string V2)[]
         {
-            container.Page(page =>
-            {
-                page.Size(PageSizes.A4);
-                page.Margin(24);
-                page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(9).FontColor("#1E293B"));
-
-                page.Header().Column(col =>
-                {
-                    col.Item().Row(row =>
-                    {
-                        row.RelativeItem().Column(c =>
-                        {
-                            c.Item().Text("PHIẾU THÔNG SỐ SẢN PHẨM & ĐỊNH MỨC BOM").FontSize(14).Bold().FontColor("#0F766E");
-                            c.Item().Text($"{p.Code} — {p.Name}").FontSize(10.5f).Bold().FontColor("#0F172A");
-                            c.Item().Text($"Đơn vị: {orgName}  |  Ngày in: {DateTime.Now:dd/MM/yyyy HH:mm}").FontSize(8).FontColor("#64748B");
-                        });
-                    });
-                    col.Item().PaddingTop(6).LineHorizontal(1.2f).LineColor("#0F766E");
-                });
-
-                page.Content().PaddingTop(10).Column(col =>
-                {
-                    col.Spacing(10);
-
-                    col.Item().Text("I. Thông tin định danh & Thương mại").FontSize(10).Bold().FontColor("#0F766E");
-                    col.Item().Table(table =>
-                    {
-                        table.ColumnsDefinition(cols =>
-                        {
-                            cols.ConstantColumn(115);
-                            cols.RelativeColumn();
-                            cols.ConstantColumn(115);
-                            cols.RelativeColumn();
-                        });
-                        AddKvPair(table, "Mã SKU hệ thống", p.Code, "Mã người dùng", p.ProductCodeUser ?? p.Code);
-                        AddKvPair(table, "Loại / Cấp SP", $"{p.ProductType} / {p.ProductLevelSys}", "Nhóm hàng", p.Group?.Name ?? "—");
-                        AddKvPair(table, "Nhãn hiệu", p.BrandName ?? p.BrandCode ?? "—", "ĐVT cơ bản", p.Uom);
-                        AddKvPair(table, "Barcode / GTIN", p.Barcode ?? p.Gtin ?? "—", "Thuế VAT", p.VatRateCode ?? "VAT10");
-                        AddKvPair(table, "Giá nhập / vốn", FmtMoney(p.CostPrice), "Giá bán niêm yết", FmtMoney(p.SalePrice));
-                        AddKvPair(table, "Tồn Min/Eff/Max", $"{p.QtyMinSt:0.##} / {p.QtyEffSt:0.##} / {p.QtyMaxSt:0.##}", "Trạng thái", p.Status == ProductStatus.Active ? "Đang kinh doanh" : "Ngừng");
-                        AddKvPair(table, "Xuất xứ", p.ProductOrigin ?? "—", "Tiêu chuẩn", p.ProductStd ?? "—");
-                        AddKvPair(table, "Quy cách đóng gói", p.ProductQuyCach ?? "—", "Hạn sử dụng", p.ProductExpiry ?? "—");
-                    });
-
-                    if (!string.IsNullOrWhiteSpace(p.Description) || !string.IsNullOrWhiteSpace(p.ProductIntro))
-                    {
-                        col.Item().Background("#F8FAFC").Border(0.6f).BorderColor("#CBD5E1").Padding(8).Column(c =>
-                        {
-                            c.Item().Text("Mô tả & Giới thiệu kỹ thuật:").Bold().FontColor("#0F766E");
-                            c.Item().Text(p.ProductIntro ?? p.Description ?? "").FontSize(8.5f);
-                        });
-                    }
-
-                    col.Item().Text($"II. Thuộc tính thông số kỹ thuật ({p.Attributes.Count})").FontSize(10).Bold().FontColor("#0F766E");
-                    if (p.Attributes.Count == 0)
-                    {
-                        col.Item().Text("Chưa khai báo thuộc tính kỹ thuật.").Italic().FontColor("#64748B");
-                    }
-                    else
-                    {
-                        col.Item().Table(table =>
-                        {
-                            table.ColumnsDefinition(cols =>
-                            {
-                                cols.ConstantColumn(32);
-                                cols.RelativeColumn(1.4f);
-                                cols.RelativeColumn(2.4f);
-                            });
-                            table.Header(h =>
-                            {
-                                h.Cell().Background("#0F766E").Padding(5).Text("#").FontColor("#FFFFFF").Bold();
-                                h.Cell().Background("#0F766E").Padding(5).Text("Tên thông số").FontColor("#FFFFFF").Bold();
-                                h.Cell().Background("#0F766E").Padding(5).Text("Giá trị").FontColor("#FFFFFF").Bold();
-                            });
-                            for (int i = 0; i < p.Attributes.Count; i++)
-                            {
-                                var a = p.Attributes[i];
-                                var bg = i % 2 == 1 ? "#F8FAFC" : "#FFFFFF";
-                                table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text((i + 1).ToString());
-                                table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(a.Name).Bold();
-                                table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(a.Value ?? "—");
-                            }
-                        });
-                    }
-
-                    col.Item().Text($"III. Định mức nguyên vật liệu BOM ({p.Bom.Count})").FontSize(10).Bold().FontColor("#0F766E");
-                    if (p.Bom.Count == 0)
-                    {
-                        col.Item().Text("Sản phẩm chưa có định mức BOM.").Italic().FontColor("#64748B");
-                    }
-                    else
-                    {
-                        col.Item().Table(table =>
-                        {
-                            table.ColumnsDefinition(cols =>
-                            {
-                                cols.ConstantColumn(85);
-                                cols.RelativeColumn(2.2f);
-                                cols.ConstantColumn(55);
-                                cols.ConstantColumn(45);
-                                cols.ConstantColumn(75);
-                                cols.ConstantColumn(75);
-                            });
-                            table.Header(h =>
-                            {
-                                string[] hs = { "Mã TP", "Tên thành phần", "Định mức", "ĐVT", "Đơn giá nhập", "Thành tiền" };
-                                foreach (var t in hs)
-                                    h.Cell().Background("#0F766E").Padding(5).Text(t).FontColor("#FFFFFF").Bold().FontSize(8);
-                            });
-                            decimal totalBomCost = 0;
-                            for (int i = 0; i < p.Bom.Count; i++)
-                            {
-                                var b = p.Bom[i];
-                                var lineCost = b.Quantity * b.UpBuy;
-                                totalBomCost += lineCost;
-                                var bg = i % 2 == 1 ? "#F8FAFC" : "#FFFFFF";
-                                table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(b.ComponentCode);
-                                table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(b.ComponentName);
-                                table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignRight().Text(b.Quantity.ToString("0.###"));
-                                table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(b.Uom);
-                                table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignRight().Text(FmtMoney(b.UpBuy));
-                                table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignRight().Text(FmtMoney(lineCost));
-                            }
-                            table.Cell().ColumnSpan(5).Background("#F1F5F9").Padding(5).AlignRight().Text("Tổng giá vốn BOM ước tính:").Bold();
-                            table.Cell().Background("#F1F5F9").Padding(5).AlignRight().Text(FmtMoney(totalBomCost)).Bold().FontColor("#0F766E");
-                        });
-                    }
-
-                    if (p.Units.Count > 0 || specPrices.Count > 0)
-                    {
-                        col.Item().Text("IV. Đơn vị quy đổi & Bảng giá quy cách").FontSize(10).Bold().FontColor("#0F766E");
-                        if (p.Units.Count > 0)
-                        {
-                            col.Item().Table(table =>
-                            {
-                                table.ColumnsDefinition(cols =>
-                                {
-                                    cols.RelativeColumn();
-                                    cols.ConstantColumn(70);
-                                    cols.ConstantColumn(85);
-                                    cols.ConstantColumn(85);
-                                });
-                                table.Header(h =>
-                                {
-                                    foreach (var t in new[] { "ĐVT quy đổi", "Hệ số", "Giá mua", "Giá bán" })
-                                        h.Cell().Background("#0F766E").Padding(4).Text(t).FontColor("#FFFFFF").Bold().FontSize(8);
-                                });
-                                foreach (var u in p.Units)
-                                {
-                                    table.Cell().BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(u.UnitCode);
-                                    table.Cell().BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignRight().Text(u.ValConvert.ToString("0.####"));
-                                    table.Cell().BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignRight().Text(FmtMoney(u.UpBuy));
-                                    table.Cell().BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignRight().Text(FmtMoney(u.UpSell));
-                                }
-                            });
-                        }
-                        if (specPrices.Count > 0)
-                        {
-                            col.Item().Table(table =>
-                            {
-                                table.ColumnsDefinition(cols =>
-                                {
-                                    cols.ConstantColumn(60);
-                                    cols.ConstantColumn(70);
-                                    cols.ConstantColumn(75);
-                                    cols.ConstantColumn(80);
-                                    cols.ConstantColumn(80);
-                                    cols.RelativeColumn();
-                                });
-                                table.Header(h =>
-                                {
-                                    foreach (var t in new[] { "ĐVT", "Khu vực", "Nhóm KH", "Giá vốn", "Giá bán", "Hiệu lực" })
-                                        h.Cell().Background("#0F766E").Padding(4).Text(t).FontColor("#FFFFFF").Bold().FontSize(8);
-                                });
-                                foreach (var s in specPrices)
-                                {
-                                    table.Cell().BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(s.UnitCode);
-                                    table.Cell().BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(s.AreaCode ?? "ALL");
-                                    table.Cell().BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(s.CustomerGrpCode ?? "ALL");
-                                    table.Cell().BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignRight().Text(FmtMoney(s.BuyPrice));
-                                    table.Cell().BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).AlignRight().Text(FmtMoney(s.SellPrice));
-                                    table.Cell().BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text($"{s.EffectDTimeStart ?? "—"} → {s.EffectDTimeEnd ?? "—"}");
-                                }
-                            });
-                        }
-                    }
-                });
-
-                page.Footer().Row(r =>
-                {
-                    r.RelativeItem().Text("Phiếu thông số kỹ thuật chuẩn — MiniPIM").FontSize(7.5f).FontColor("#64748B");
-                    r.ConstantItem(120).AlignRight().Text(x =>
-                    {
-                        x.Span("Trang ").FontSize(7.5f).FontColor("#64748B");
-                        x.CurrentPageNumber().FontSize(7.5f).FontColor("#64748B");
-                        x.Span(" / ").FontSize(7.5f).FontColor("#64748B");
-                        x.TotalPages().FontSize(7.5f).FontColor("#64748B");
-                    });
-                });
-            });
+            ("Mã SKU hệ thống", p.Code, "Mã người dùng", p.ProductCodeUser ?? p.Code),
+            ("Loại / Cấp SP", $"{p.ProductType} / {p.ProductLevelSys}", "Nhóm hàng", p.Group?.Name ?? "—"),
+            ("Nhãn hiệu", p.BrandName ?? p.BrandCode ?? "—", "ĐVT cơ bản", p.Uom),
+            ("Barcode / GTIN", p.Barcode ?? p.Gtin ?? "—", "Thuế VAT", p.VatRateCode ?? "VAT10"),
+            ("Giá nhập / vốn", FmtMoney(p.CostPrice), "Giá bán niêm yết", FmtMoney(p.SalePrice)),
+            ("Phê duyệt", p.ApprovalStatus, "Trạng thái", p.Status == ProductStatus.Active ? "Đang kinh doanh" : "Ngừng"),
+            ("Tồn Min/Eff/Max", $"{p.QtyMinSt:0.##} / {p.QtyEffSt:0.##} / {p.QtyMaxSt:0.##}", "Logistics (g / cm)", $"{p.WeightGram:0.#}g · {p.LengthCm:0.#}×{p.WidthCm:0.#}×{p.HeightCm:0.#}"),
+            ("Xuất xứ", p.ProductOrigin ?? "—", "Tiêu chuẩn", p.ProductStd ?? "—"),
+            ("Quy cách đóng gói", p.ProductQuyCach ?? "—", "Hạn sử dụng", p.ProductExpiry ?? "—")
         });
 
-        return doc.GeneratePdf();
+        if (!string.IsNullOrWhiteSpace(p.Description) || !string.IsNullOrWhiteSpace(p.ProductIntro))
+        {
+            ctx.DrawNoteBox("Mô tả & Giới thiệu kỹ thuật", p.ProductIntro ?? p.Description ?? "");
+        }
+
+        ctx.DrawSectionTitle($"II. Thuộc tính thông số kỹ thuật ({p.Attributes.Count})");
+        if (p.Attributes.Count == 0)
+        {
+            ctx.DrawMutedLine("Chưa khai báo thuộc tính kỹ thuật.");
+        }
+        else
+        {
+            ctx.DrawTable(
+                ["#", "Tên thông số", "Giá trị"],
+                [35, 180, 315],
+                p.Attributes.Select((a, idx) => new[] { (idx + 1).ToString(), a.Name, a.Value ?? "—" }).ToList());
+        }
+
+        ctx.DrawSectionTitle($"III. Định mức nguyên vật liệu BOM ({p.Bom.Count})");
+        if (p.Bom.Count == 0)
+        {
+            ctx.DrawMutedLine("Sản phẩm chưa có định mức BOM.");
+        }
+        else
+        {
+            decimal totalBomCost = 0;
+            var rows = new List<string[]>();
+            foreach (var b in p.Bom)
+            {
+                var effQty = b.Quantity * (1 + b.ScrapPct / 100m);
+                var lineCost = effQty * b.UpBuy;
+                totalBomCost += lineCost;
+                rows.Add([b.ComponentCode, b.ComponentName, b.Quantity.ToString("0.###"), b.Uom, FmtMoney(b.UpBuy), FmtMoney(lineCost)]);
+            }
+            rows.Add(["", "Tổng giá vốn BOM ước tính", "", "", "", FmtMoney(totalBomCost)]);
+            ctx.DrawTable(
+                ["Mã TP", "Tên thành phần", "Định mức", "ĐVT", "Đơn giá nhập", "Thành tiền"],
+                [85, 175, 55, 45, 85, 85],
+                rows,
+                rightAlignCols: new HashSet<int> { 2, 4, 5 });
+        }
+
+        if (p.Units.Count > 0 || specPrices.Count > 0)
+        {
+            ctx.DrawSectionTitle("IV. Đơn vị quy đổi & Bảng giá quy cách");
+            if (p.Units.Count > 0)
+            {
+                ctx.DrawTable(
+                    ["ĐVT quy đổi", "Hệ số", "Giá mua", "Giá bán"],
+                    [200, 90, 120, 120],
+                    p.Units.Select(u => new[] { u.UnitCode, u.ValConvert.ToString("0.####"), FmtMoney(u.UpBuy), FmtMoney(u.UpSell) }).ToList(),
+                    rightAlignCols: new HashSet<int> { 1, 2, 3 });
+            }
+            if (specPrices.Count > 0)
+            {
+                ctx.DrawTable(
+                    ["ĐVT", "Khu vực", "Nhóm KH", "Giá vốn", "Giá bán", "Hiệu lực"],
+                    [65, 75, 80, 85, 85, 140],
+                    specPrices.Select(s => new[] { s.UnitCode, s.AreaCode ?? "ALL", s.CustomerGrpCode ?? "ALL", FmtMoney(s.BuyPrice), FmtMoney(s.SellPrice), $"{s.EffectDTimeStart ?? "—"} → {s.EffectDTimeEnd ?? "—"}" }).ToList(),
+                    rightAlignCols: new HashSet<int> { 3, 4 });
+            }
+        }
+
+        ctx.DrawFooters("Phiếu thông số kỹ thuật chuẩn — MiniPIM");
+        using var ms = new MemoryStream();
+        doc.Save(ms, false);
+        return ms.ToArray();
     }
 
     public async Task<(byte[] Bytes, string FileName)?> ExportMasterExcelAsync(string entity)
@@ -782,6 +690,7 @@ public sealed class PimExportService(AppDbContext db, ITenantContext tenant) : I
 
     public byte[] ExportTablePdf(TableExportRequest req)
     {
+        PimUnicodeFontResolver.EnsureRegistered();
         var headers = req.Headers ?? new List<string>();
         var rows = req.Rows ?? new List<List<object?>>();
         var title = string.IsNullOrWhiteSpace(req.Title) ? "BÁO CÁO DỮ LIỆU MINIPIM" : req.Title.Trim();
@@ -789,65 +698,284 @@ public sealed class PimExportService(AppDbContext db, ITenantContext tenant) : I
             ? $"Tổng số dòng: {rows.Count}  |  Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}"
             : req.Subtitle.Trim();
 
-        var doc = Document.Create(container =>
+        var landscape = headers.Count > 6;
+        using var doc = new PdfDocument();
+        var ctx = new PdfLayoutHelper(doc, landscape ? PageOrientation.Landscape : PageOrientation.Portrait, title, subtitle);
+
+        var totalW = ctx.ContentWidth;
+        var rawWeights = new double[headers.Count];
+        double weightSum = 0;
+        for (int i = 0; i < headers.Count; i++)
         {
-            container.Page(page =>
+            var w = req.ColumnWidths != null && i < req.ColumnWidths.Count && req.ColumnWidths[i] > 0
+                ? req.ColumnWidths[i]
+                : Math.Max(12, (headers[i]?.Length ?? 8) + 4);
+            rawWeights[i] = w;
+            weightSum += w;
+        }
+        var colWidths = rawWeights.Select(w => totalW * (w / Math.Max(1, weightSum))).ToArray();
+        var strRows = rows.Select(r =>
+        {
+            var arr = new string[headers.Count];
+            for (int c = 0; c < headers.Count; c++)
+                arr[c] = Stringify(c < r.Count ? r[c] : null);
+            return arr;
+        }).ToList();
+
+        ctx.DrawTable(headers.ToArray(), colWidths, strRows);
+        ctx.DrawFooters("Hệ thống Quản trị Danh mục Sản phẩm MiniPIM");
+
+        using var ms = new MemoryStream();
+        doc.Save(ms, false);
+        return ms.ToArray();
+    }
+
+    private sealed class PdfLayoutHelper
+    {
+        private readonly PdfDocument _doc;
+        private readonly PageOrientation _orientation;
+        private readonly string _title;
+        private readonly string _subtitle;
+        private readonly double _margin = 26;
+        private readonly double _footerSpace = 24;
+        private PdfPage _page = null!;
+        private XGraphics _gfx = null!;
+        private double _y;
+
+        private readonly XFont _titleFont = new(FontFamilyName, 13, XFontStyle.Bold);
+        private readonly XFont _subFont = new(FontFamilyName, 8, XFontStyle.Regular);
+        private readonly XFont _secFont = new(FontFamilyName, 10, XFontStyle.Bold);
+        private readonly XFont _thFont = new(FontFamilyName, 7.8, XFontStyle.Bold);
+        private readonly XFont _cellFont = new(FontFamilyName, 7.6, XFontStyle.Regular);
+        private readonly XFont _boldCellFont = new(FontFamilyName, 7.6, XFontStyle.Bold);
+        private readonly XFont _footFont = new(FontFamilyName, 7.5, XFontStyle.Regular);
+
+        private readonly XBrush _brandBrush = new XSolidBrush(BrandColor);
+        private readonly XBrush _textBrush = new XSolidBrush(DarkText);
+        private readonly XBrush _mutedBrush = new XSolidBrush(MutedText);
+        private readonly XBrush _zebraBrush = new XSolidBrush(ZebraBg);
+        private readonly XBrush _softBrush = new XSolidBrush(HeaderSoftBg);
+        private readonly XPen _brandPen = new(BrandColor, 1.2);
+        private readonly XPen _borderPen = new(BorderLight, 0.5);
+
+        public double ContentWidth { get; private set; }
+        private double MaxY => _page.Height.Point - _margin - _footerSpace;
+
+        public PdfLayoutHelper(PdfDocument doc, PageOrientation orientation, string title, string subtitle)
+        {
+            _doc = doc;
+            _orientation = orientation;
+            _title = title;
+            _subtitle = subtitle;
+            StartNewPage();
+        }
+
+        private void StartNewPage()
+        {
+            _gfx?.Dispose();
+            _page = _doc.AddPage();
+            _page.Size = PageSize.A4;
+            _page.Orientation = _orientation;
+            _gfx = XGraphics.FromPdfPage(_page);
+            ContentWidth = _page.Width.Point - 2 * _margin;
+
+            _y = _margin;
+            _gfx.DrawString(_title, _titleFont, _brandBrush, new XRect(_margin, _y, ContentWidth, 18), XStringFormats.TopLeft);
+            _y += 17;
+            _gfx.DrawString(TrimToWidth(_subtitle, _subFont, ContentWidth), _subFont, _mutedBrush, new XRect(_margin, _y, ContentWidth, 12), XStringFormats.TopLeft);
+            _y += 14;
+            _gfx.DrawLine(_brandPen, _margin, _y, _margin + ContentWidth, _y);
+            _y += 10;
+        }
+
+        private void EnsureSpace(double needed)
+        {
+            if (_y + needed > MaxY) StartNewPage();
+        }
+
+        public void DrawSectionTitle(string text)
+        {
+            EnsureSpace(24);
+            _y += 4;
+            _gfx.DrawString(text, _secFont, _brandBrush, new XRect(_margin, _y, ContentWidth, 14), XStringFormats.TopLeft);
+            _y += 16;
+        }
+
+        public void DrawMutedLine(string text)
+        {
+            EnsureSpace(16);
+            _gfx.DrawString(text, _subFont, _mutedBrush, new XRect(_margin, _y, ContentWidth, 14), XStringFormats.TopLeft);
+            _y += 16;
+        }
+
+        public void DrawNoteBox(string heading, string body)
+        {
+            var lines = WrapText(body, _cellFont, ContentWidth - 16).Take(6).ToList();
+            var boxH = 18 + lines.Count * 11 + 6;
+            EnsureSpace(boxH + 6);
+            _gfx.DrawRectangle(_softBrush, _margin, _y, ContentWidth, boxH);
+            _gfx.DrawRectangle(_borderPen, _margin, _y, ContentWidth, boxH);
+            _gfx.DrawString(heading, _boldCellFont, _brandBrush, new XRect(_margin + 8, _y + 5, ContentWidth - 16, 12), XStringFormats.TopLeft);
+            double ly = _y + 19;
+            foreach (var ln in lines)
             {
-                page.Size(headers.Count > 6 ? PageSizes.A4.Landscape() : PageSizes.A4);
-                page.Margin(22);
-                page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(8.5f).FontColor("#1E293B"));
+                _gfx.DrawString(ln, _cellFont, _textBrush, new XRect(_margin + 8, ly, ContentWidth - 16, 11), XStringFormats.TopLeft);
+                ly += 11;
+            }
+            _y += boxH + 8;
+        }
 
-                page.Header().Column(col =>
-                {
-                    col.Item().Text(title).FontSize(13).Bold().FontColor("#0F766E");
-                    col.Item().Text(subtitle).FontSize(8).FontColor("#64748B");
-                    col.Item().PaddingTop(5).LineHorizontal(1.2f).LineColor("#0F766E");
-                });
+        public void DrawKvGrid((string K1, string V1, string K2, string V2)[] pairs)
+        {
+            double kW = 105;
+            double vW = (ContentWidth - 2 * kW) / 2.0;
+            double rowH = 17;
+            foreach (var (k1, v1, k2, v2) in pairs)
+            {
+                EnsureSpace(rowH);
+                double x = _margin;
+                DrawKvCell(x, _y, kW, rowH, k1, true); x += kW;
+                DrawKvCell(x, _y, vW, rowH, v1, false); x += vW;
+                DrawKvCell(x, _y, kW, rowH, k2, true); x += kW;
+                DrawKvCell(x, _y, vW, rowH, v2, false);
+                _y += rowH;
+            }
+            _y += 8;
+        }
 
-                page.Content().PaddingTop(8).Table(table =>
+        private void DrawKvCell(double x, double y, double w, double h, string text, bool isKey)
+        {
+            if (isKey) _gfx.DrawRectangle(_softBrush, x, y, w, h);
+            _gfx.DrawRectangle(_borderPen, x, y, w, h);
+            var font = isKey ? _boldCellFont : _cellFont;
+            var str = TrimToWidth(text, font, w - 8);
+            _gfx.DrawString(str, font, _textBrush, new XRect(x + 4, y + 3.5, w - 8, h - 4), XStringFormats.TopLeft);
+        }
+
+        public void DrawTable(string[] headers, double[] colWidths, List<string[]> rows, HashSet<int>? rightAlignCols = null)
+        {
+            if (headers.Length == 0) return;
+            double sum = colWidths.Sum();
+            var widths = sum > 0
+                ? colWidths.Select(w => ContentWidth * (w / sum)).ToArray()
+                : Enumerable.Repeat(ContentWidth / headers.Length, headers.Length).ToArray();
+
+            double headerH = 20;
+            void DrawTableHeader()
+            {
+                double x = _margin;
+                _gfx.DrawRectangle(_brandBrush, _margin, _y, ContentWidth, headerH);
+                for (int c = 0; c < headers.Length; c++)
                 {
-                    table.ColumnsDefinition(cols =>
+                    var cw = widths[c];
+                    var s = TrimToWidth(headers[c], _thFont, cw - 6);
+                    var fmt = rightAlignCols != null && rightAlignCols.Contains(c) ? XStringFormats.TopRight : XStringFormats.TopLeft;
+                    _gfx.DrawString(s, _thFont, XBrushes.White, new XRect(x + 3, _y + 5, cw - 6, headerH - 6), fmt);
+                    x += cw;
+                }
+                _y += headerH;
+            }
+
+            EnsureSpace(headerH + 18);
+            DrawTableHeader();
+
+            for (int r = 0; r < rows.Count; r++)
+            {
+                var row = rows[r];
+                var wrappedCols = new List<string>[headers.Length];
+                int maxLines = 1;
+                for (int c = 0; c < headers.Length; c++)
+                {
+                    var txt = c < row.Length ? (row[c] ?? "") : "";
+                    var lines = WrapText(txt, _cellFont, Math.Max(14, widths[c] - 6)).Take(3).ToList();
+                    if (lines.Count == 0) lines.Add("");
+                    wrappedCols[c] = lines;
+                    if (lines.Count > maxLines) maxLines = lines.Count;
+                }
+                double rowH = Math.Max(16, maxLines * 10.5 + 6);
+                if (_y + rowH > MaxY)
+                {
+                    StartNewPage();
+                    DrawTableHeader();
+                }
+
+                if (r % 2 == 1)
+                    _gfx.DrawRectangle(_zebraBrush, _margin, _y, ContentWidth, rowH);
+
+                double x = _margin;
+                for (int c = 0; c < headers.Length; c++)
+                {
+                    var cw = widths[c];
+                    var fmt = rightAlignCols != null && rightAlignCols.Contains(c) ? XStringFormats.TopRight : XStringFormats.TopLeft;
+                    double ly = _y + 3.5;
+                    foreach (var line in wrappedCols[c])
                     {
-                        for (int i = 0; i < headers.Count; i++)
-                        {
-                            if (req.ColumnWidths != null && i < req.ColumnWidths.Count && req.ColumnWidths[i] > 0)
-                                cols.RelativeColumn((float)req.ColumnWidths[i]);
-                            else
-                                cols.RelativeColumn();
-                        }
-                    });
-                    table.Header(h =>
-                    {
-                        foreach (var hdr in headers)
-                            h.Cell().Background("#0F766E").Padding(5).Text(hdr).FontColor("#FFFFFF").Bold().FontSize(8);
-                    });
-                    for (int r = 0; r < rows.Count; r++)
-                    {
-                        var row = rows[r];
-                        var bg = r % 2 == 1 ? "#F8FAFC" : "#FFFFFF";
-                        for (int c = 0; c < headers.Count; c++)
-                        {
-                            var text = Stringify(c < row.Count ? row[c] : null);
-                            table.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").Padding(4).Text(text);
-                        }
+                        _gfx.DrawString(line, _cellFont, _textBrush, new XRect(x + 3, ly, cw - 6, 11), fmt);
+                        ly += 10.5;
                     }
-                });
+                    x += cw;
+                }
+                _gfx.DrawLine(_borderPen, _margin, _y + rowH, _margin + ContentWidth, _y + rowH);
+                _y += rowH;
+            }
+            _y += 10;
+        }
 
-                page.Footer().Row(r =>
+        public void DrawFooters(string footerLeft)
+        {
+            _gfx?.Dispose();
+            int total = _doc.PageCount;
+            for (int i = 0; i < total; i++)
+            {
+                var pg = _doc.Pages[i];
+                using var g = XGraphics.FromPdfPage(pg, XGraphicsPdfPageOptions.Append);
+                double fy = pg.Height.Point - _margin + 2;
+                double w = pg.Width.Point - 2 * _margin;
+                g.DrawString(footerLeft, _footFont, _mutedBrush, new XRect(_margin, fy, w * 0.7, 12), XStringFormats.TopLeft);
+                g.DrawString($"Trang {i + 1} / {total}", _footFont, _mutedBrush, new XRect(_margin, fy, w, 12), XStringFormats.TopRight);
+            }
+        }
+
+        private string TrimToWidth(string text, XFont font, double maxW)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            if (_gfx.MeasureString(text, font).Width <= maxW) return text;
+            var s = text;
+            while (s.Length > 1 && _gfx.MeasureString(s + "…", font).Width > maxW)
+                s = s[..^1];
+            return s + "…";
+        }
+
+        private List<string> WrapText(string text, XFont font, double maxW)
+        {
+            var result = new List<string>();
+            if (string.IsNullOrEmpty(text)) { result.Add(""); return result; }
+            foreach (var rawLine in text.Replace("\r\n", "\n").Split('\n'))
+            {
+                if (_gfx.MeasureString(rawLine, font).Width <= maxW)
                 {
-                    r.RelativeItem().Text("Hệ thống Quản trị Danh mục Sản phẩm MiniPIM").FontSize(7.5f).FontColor("#64748B");
-                    r.ConstantItem(120).AlignRight().Text(x =>
+                    result.Add(rawLine);
+                    continue;
+                }
+                var words = rawLine.Split(' ');
+                var cur = "";
+                foreach (var word in words)
+                {
+                    var cand = string.IsNullOrEmpty(cur) ? word : cur + " " + word;
+                    if (_gfx.MeasureString(cand, font).Width <= maxW)
                     {
-                        x.Span("Trang ").FontSize(7.5f).FontColor("#64748B");
-                        x.CurrentPageNumber().FontSize(7.5f).FontColor("#64748B");
-                        x.Span(" / ").FontSize(7.5f).FontColor("#64748B");
-                        x.TotalPages().FontSize(7.5f).FontColor("#64748B");
-                    });
-                });
-            });
-        });
-
-        return doc.GeneratePdf();
+                        cur = cand;
+                    }
+                    else
+                    {
+                        if (!string.IsNullOrEmpty(cur)) result.Add(cur);
+                        cur = _gfx.MeasureString(word, font).Width <= maxW ? word : TrimToWidth(word, font, maxW);
+                    }
+                }
+                if (!string.IsNullOrEmpty(cur)) result.Add(cur);
+            }
+            return result;
+        }
     }
 
     private async Task<string> ResolveOrgNameAsync()
@@ -881,14 +1009,6 @@ public sealed class PimExportService(AppDbContext db, ITenantContext tenant) : I
         r.Style.Border.BottomBorder = XLBorderStyleValues.Thin;
         r.Style.Border.BottomBorderColor = XLColor.FromHtml("#E2E8F0");
         r.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
-    }
-
-    private static void AddKvPair(TableDescriptor table, string k1, string v1, string k2, string v2)
-    {
-        table.Cell().Background("#F1F5F9").Border(0.5f).BorderColor("#CBD5E1").Padding(4).Text(k1).Bold().FontSize(8);
-        table.Cell().Border(0.5f).BorderColor("#CBD5E1").Padding(4).Text(v1).FontSize(8.5f);
-        table.Cell().Background("#F1F5F9").Border(0.5f).BorderColor("#CBD5E1").Padding(4).Text(k2).Bold().FontSize(8);
-        table.Cell().Border(0.5f).BorderColor("#CBD5E1").Padding(4).Text(v2).FontSize(8.5f);
     }
 
     private static string FmtMoney(decimal v) => string.Format(CultureInfo.InvariantCulture, "{0:N0} ₫", v);

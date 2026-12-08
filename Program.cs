@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using MiniPIM.Data;
@@ -10,7 +11,6 @@ using Serilog;
 
 JwtSecurityTokenHandler.DefaultMapInboundClaims = false;   // giữ claim gốc (role/name/tenant) từ MiniSSO
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
-QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
 FleetObs.ConfigureLogger("minipim");
 
 var builder = WebApplication.CreateBuilder(args);
@@ -43,11 +43,30 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
 });
 builder.Services.AddAuthorization();
 builder.Services.AddFleetObs();
-builder.Services.AddControllersWithViews();
+builder.Services.AddControllers();
 
 var app = builder.Build();
-using (var scope = app.Services.CreateScope())
-    await Seeder.SeedAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+var forwardedOpts = new ForwardedHeadersOptions
+{
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+};
+forwardedOpts.KnownNetworks.Clear();
+forwardedOpts.KnownProxies.Clear();
+app.UseForwardedHeaders(forwardedOpts);
+
+// Seed DB bất đồng bộ ở nền để /healthz phản hồi 200 OK tức thì khi cold-start Render
+_ = Task.Run(async () =>
+{
+    try
+    {
+        using var scope = app.Services.CreateScope();
+        await Seeder.SeedAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+    }
+    catch (Exception ex)
+    {
+        Log.Error(ex, "Background database seed failed");
+    }
+});
 
 app.UseFleetObs();
 FleetObs.ReportLicense(ssoAuthority, "minipim");
@@ -168,7 +187,6 @@ app.MapPost("/api/import/products", async (List<ImportProdDto> rows, AppDbContex
     return Results.Ok(new { added, skipped, total = added + skipped });
 });
 
-app.MapControllerRoute(name: "default", pattern: "{controller=Home}/{action=Index}/{id?}");
 app.MapFallbackToFile("index.html");
 app.Run();
 

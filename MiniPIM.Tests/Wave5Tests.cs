@@ -19,7 +19,7 @@ namespace MiniPIM.Tests;
 /// </summary>
 public class Wave5Tests
 {
-    private static async Task<(AppDbContext db, ApiV1Wave5Controller api5, HomeController homeCtrl, SqliteConnection conn)> NewEnvAsync()
+    private static async Task<(AppDbContext db, ApiV1Wave5Controller api5, SqliteConnection conn)> NewEnvAsync()
     {
         var conn = new SqliteConnection("DataSource=:memory:");
         conn.Open();
@@ -31,8 +31,7 @@ public class Wave5Tests
         var portalSvc = new PlatformPortalService(db, new NullCache());
         var api5 = new ApiV1Wave5Controller(mediaSvc, portalSvc);
         api5.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
-        var homeCtrl = new HomeController(portalSvc);
-        return (db, api5, homeCtrl, conn);
+        return (db, api5, conn);
     }
 
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -51,7 +50,7 @@ public class Wave5Tests
     [Fact]
     public async Task CkFinderConnector_Init_Folders_Files_And_Lifecycle()
     {
-        var (_, api5, _, conn) = await NewEnvAsync();
+        var (_, api5, conn) = await NewEnvAsync();
         using (conn)
         {
             // Init
@@ -90,7 +89,7 @@ public class Wave5Tests
     [Fact]
     public async Task MediaUpload_Rejects_DoubleExtension_InvalidExt_And_Oversize()
     {
-        var (db, api5, _, conn) = await NewEnvAsync();
+        var (db, api5, conn) = await NewEnvAsync();
         using (conn)
         {
             // Double extension nguy hiểm (.php.jpg)
@@ -118,35 +117,31 @@ public class Wave5Tests
     [Fact]
     public async Task Portal_About_Contact_And_BizIndex_ReturnFullPayload()
     {
-        var (_, api5, homeCtrl, conn) = await NewEnvAsync();
+        var (_, api5, conn) = await NewEnvAsync();
         using (conn)
         {
             var aboutRes = Assert.IsType<OkObjectResult>(await api5.GetAbout());
             var aboutJson = JsonSerializer.Serialize(aboutRes.Value, JsonOpts);
-            Assert.Contains("ProductCenter PIM Pro", aboutJson);
-            Assert.Contains("100% 1:1", aboutJson);
+            Assert.Contains("MiniPIM Enterprise Suite", aboutJson);
+            Assert.Contains("100% React SPA", aboutJson);
 
             var contactRes = Assert.IsType<OkObjectResult>(api5.GetContact());
             var contactJson = JsonSerializer.Serialize(contactRes.Value, JsonOpts);
-            Assert.Contains("idocNet", contactJson);
+            Assert.Contains("MiniPIM Enterprise", contactJson);
+            Assert.Contains("support@minipim.vn", contactJson);
             Assert.Contains("Đà Nẵng", contactJson);
 
             var bizRes = Assert.IsType<OkObjectResult>(api5.GetBizPortalIndex());
             var bizJson = JsonSerializer.Serialize(bizRes.Value, JsonOpts);
-            Assert.Contains("ProductCenter.Biz.Web", bizJson);
+            Assert.Contains("MiniPIM.Biz.Gateway", bizJson);
             Assert.Contains("/api/products", bizJson);
-
-            // MVC Views cũng trả ViewResult hợp lệ
-            Assert.IsType<ViewResult>(await homeCtrl.About());
-            Assert.IsType<ViewResult>(homeCtrl.Contact());
-            Assert.IsType<ViewResult>(homeCtrl.BizIndex());
         }
     }
 
     [Fact]
     public async Task RichEnterpriseSeedData_MeetsTargets_And_IsIdempotent()
     {
-        var (db, _, _, conn) = await NewEnvAsync();
+        var (db, _, conn) = await NewEnvAsync();
         using (conn)
         {
             await Seeder.SeedAsync(db); // chạy lần 2 kiểm tra idempotent

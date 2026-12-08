@@ -41,6 +41,7 @@ public class ProductService(AppDbContext db) : IProductService
             .Include(p => p.Attributes)
             .Include(p => p.Bom)
             .Include(p => p.Units)
+            .Include(p => p.Variants)
             .FirstOrDefaultAsync(p => p.Id == id);
 
     public Task<Product?> GetByCodeAsync(string code) =>
@@ -49,6 +50,7 @@ public class ProductService(AppDbContext db) : IProductService
             .Include(p => p.Attributes)
             .Include(p => p.Bom)
             .Include(p => p.Units)
+            .Include(p => p.Variants)
             .FirstOrDefaultAsync(p => p.Code == code);
 
     public Task<List<ProductGroup>> GroupsAsync() => db.Groups.OrderBy(g => g.Name).ToListAsync();
@@ -107,6 +109,11 @@ public class ProductService(AppDbContext db) : IProductService
             target.ListOfPrdDynamicFieldValue = p.ListOfPrdDynamicFieldValue ?? target.ListOfPrdDynamicFieldValue;
             target.Description = p.Description;
             target.Status = p.Status;
+            if (!string.IsNullOrWhiteSpace(p.ApprovalStatus)) target.ApprovalStatus = p.ApprovalStatus;
+            target.WeightGram = p.WeightGram;
+            target.LengthCm = p.LengthCm;
+            target.WidthCm = p.WidthCm;
+            target.HeightCm = p.HeightCm;
             if (p.DTimeUsed.HasValue) target.DTimeUsed = p.DTimeUsed;
             target.CustomField1 = p.CustomField1 ?? target.CustomField1;
             target.CustomField2 = p.CustomField2 ?? target.CustomField2;
@@ -141,6 +148,7 @@ public class ProductService(AppDbContext db) : IProductService
             p.FlagLot = p.FlagLot == "1" ? "1" : "0";
             p.FlagFg = p.FlagFg == "1" ? "1" : "0";
             p.CodeGuid ??= Guid.NewGuid().ToString("N");
+            if (string.IsNullOrWhiteSpace(p.ApprovalStatus)) p.ApprovalStatus = "Draft";
             p.CreateDTimeUtc = DateTime.UtcNow;
             p.UpdatedAt = DateTime.Now;
             target = p;
@@ -151,6 +159,7 @@ public class ProductService(AppDbContext db) : IProductService
         {
             x.ProductCodeParent ??= target.Code;
             x.ComponentCodeUser ??= x.ComponentCode;
+            x.ScrapPct = Math.Max(0m, x.ScrapPct);
             x.FlagActive = string.IsNullOrWhiteSpace(x.FlagActive) ? "1" : x.FlagActive;
             x.LogLUDTimeUtc = DateTime.UtcNow;
             return x;

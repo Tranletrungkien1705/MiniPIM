@@ -76,7 +76,7 @@ export default function CustomersPage() {
   const [roleFilter, setRoleFilter] = useState('') // flagDealer | flagSupplier | ...
   const [selectedIds, setSelectedIds] = useState([])
   const [page, setPage] = useState(1)
-  const pageSize = 10
+  const [pageSize, setPageSize] = useState(15)
 
   // Modal & Detail Drawer
   const [editingId, setEditingId] = useState(null)
@@ -97,7 +97,7 @@ export default function CustomersPage() {
 
   useEffect(() => { load() }, [])
 
-  const paged = useMemo(() => rows.slice((page - 1) * pageSize, page * pageSize), [rows, page])
+  const paged = useMemo(() => rows.slice((page - 1) * pageSize, page * pageSize), [rows, page, pageSize])
 
   const deleteSelected = async () => {
     if (selectedIds.length === 0) return
@@ -268,7 +268,7 @@ export default function CustomersPage() {
             </tbody>
           </table>
         </div>
-        <Pagination total={rows.length} page={page} pageSize={pageSize} onPageChange={setPage} />
+        <Pagination total={rows.length} page={page} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={s => { setPageSize(s); setPage(1) }} />
       </div>
 
       <DetailDrawer

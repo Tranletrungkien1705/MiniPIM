@@ -201,4 +201,292 @@ public static class ProductCenterBiz
         var (afterDiscount, remain) = ComputeOrderPoAmounts(sumGrossPlusVat, totalDiscount, totalPaid);
         return (sumGrossPlusVat, totalDiscount, sumVat, afterDiscount, remain);
     }
+
+    // ==================== Product Approval Workflow (Draft -> Review -> Published -> Archived) ====================
+
+    public static readonly HashSet<string> ValidApprovalStatuses = ["Draft", "Review", "Published", "Archived"];
+
+    public static string NormalizeApprovalStatus(string? status) => (status ?? "Draft").Trim().ToLowerInvariant() switch
+    {
+        "draft" => "Draft",
+        "review" => "Review",
+        "published" => "Published",
+        "archived" => "Archived",
+        _ => ""
+    };
+
+    public static (bool Ok, string? ErrorCode, string? ErrorMessage) ValidateProductWorkflowTransition(
+        string? currentStatus,
+        string? targetStatus,
+        string? submittedBy,
+        string? actor)
+    {
+        var cur = NormalizeApprovalStatus(string.IsNullOrWhiteSpace(currentStatus) ? "Draft" : currentStatus);
+        var next = NormalizeApprovalStatus(targetStatus);
+        if (string.IsNullOrEmpty(cur) || string.IsNullOrEmpty(next))
+            return (false, "Mst_Product_InvalidApprovalStatus", "Trạng thái phê duyệt chỉ chấp nhận: Draft, Review, Published, Archived!");
+
+        if (cur == next)
+            return (false, "Mst_Product_InvalidWorkflowTransition", $"Sản phẩm đang ở trạng thái \"{cur}\".");
+
+        bool allowed = (cur, next) switch
+        {
+            ("Draft", "Review") => true,
+            ("Review", "Published") => true,
+            ("Review", "Draft") => true,
+            ("Published", "Archived") => true,
+            ("Archived", "Draft") => true,
+            _ => false
+        };
+
+        if (!allowed)
+            return (false, "Mst_Product_InvalidWorkflowTransition", $"Không thể chuyển trạng thái từ \"{cur}\" sang \"{next}\"!");
+
+        if (cur == "Review" && next == "Published"
+            && !string.IsNullOrWhiteSpace(submittedBy)
+            && !string.IsNullOrWhiteSpace(actor)
+            && !actor.Trim().Equals("system", StringComparison.OrdinalIgnoreCase)
+            && submittedBy.Trim().Equals(actor.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return (false, "Mst_Product_MakerCheckerViolation",
+                $"Vi phạm Maker-Checker: Người duyệt (\"{actor.Trim()}\") phải khác người trình duyệt (\"{submittedBy.Trim()}\")!");
+        }
+
+        return (true, null, null);
+    }
+
+    // ==================== Multi-Level BOM Cycle Detection & Cost Rollup ====================
+
+    public static (bool HasCycle, string CyclePath) DetectBomCycle(
+        string rootCode,
+        IEnumerable<string> directChildCodes,
+        IDictionary<string, List<string>> graph,
+        int maxDepth = 12)
+    {
+        var root = rootCode.Trim();
+        foreach (var childRaw in directChildCodes)
+        {
+            var child = (childRaw ?? "").Trim();
+            if (string.IsNullOrEmpty(child)) continue;
+            if (child.Equals(root, StringComparison.OrdinalIgnoreCase))
+                return (true, $"{root} -> {child}");
+
+            var trail = new List<string> { root, child };
+            var stack = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { root, child };
+            if (DfsFindRoot(child, root, graph, stack, trail, 1, maxDepth))
+                return (true, string.Join(" -> ", trail));
+        }
+        return (false, "");
+    }
+
+    private static bool DfsFindRoot(
+        string current,
+        string targetRoot,
+        IDictionary<string, List<string>> graph,
+        HashSet<string> onStack,
+        List<string> trail,
+        int depth,
+        int maxDepth)
+    {
+        if (depth >= maxDepth) return false;
+        if (!graph.TryGetValue(current, out var children)) return false;
+        foreach (var next in children)
+        {
+            if (next.Equals(targetRoot, StringComparison.OrdinalIgnoreCase))
+            {
+                trail.Add(next);
+                return true;
+            }
+            if (onStack.Add(next))
+            {
+                trail.Add(next);
+                if (DfsFindRoot(next, targetRoot, graph, onStack, trail, depth + 1, maxDepth))
+                    return true;
+                trail.RemoveAt(trail.Count - 1);
+                onStack.Remove(next);
+            }
+        }
+        return false;
+    }
+
+    public sealed record BomRollupNode(
+        int Level,
+        string ParentCode,
+        string ComponentCode,
+        string ComponentName,
+        decimal Quantity,
+        decimal ScrapPct,
+        decimal EffectiveQty,
+        string Uom,
+        decimal UnitCost,
+        decimal RolledUpCost,
+        bool HasSubBom);
+
+    public sealed record BomRollupResult(
+        decimal RolledUpCost,
+        decimal RolledUpSell,
+        decimal MarginPct,
+        decimal CostDriftPct,
+        bool MarginErosionAlert,
+        int MaxDepth,
+        List<BomRollupNode> Breakdown);
+
+    public static BomRollupResult ComputeMultiLevelBomRollup(
+        string rootCode,
+        IDictionary<string, Product> productsByCode,
+        decimal minMarginPct = 10m)
+    {
+        var nodes = new List<BomRollupNode>();
+        int maxDepth = 0;
+
+        (decimal cost, decimal sell) Walk(string parentCode, decimal multiplier, int level, HashSet<string> path)
+        {
+            if (!productsByCode.TryGetValue(parentCode, out var prod) || prod.Bom.Count == 0)
+                return (0m, 0m);
+
+            if (level > maxDepth) maxDepth = level;
+            decimal sumCost = 0m, sumSell = 0m;
+
+            foreach (var line in prod.Bom.Where(b => b.FlagActive != "0"))
+            {
+                var effQty = line.Quantity * (1m + Math.Max(0m, line.ScrapPct) / 100m);
+                var totalQty = effQty * multiplier;
+                productsByCode.TryGetValue(line.ComponentCode, out var comp);
+                var hasSubBom = comp != null && comp.Bom.Any(b => b.FlagActive != "0") && !path.Contains(line.ComponentCode);
+
+                decimal unitCost = line.UpBuy > 0 ? line.UpBuy : (comp?.CostPrice ?? 0m);
+                decimal unitSell = line.UpSell > 0 ? line.UpSell : (comp?.SalePrice ?? 0m);
+                decimal lineRollCost;
+                decimal lineRollSell;
+
+                if (hasSubBom && comp != null && level < 10)
+                {
+                    path.Add(line.ComponentCode);
+                    var sub = Walk(comp.Code, totalQty, level + 1, path);
+                    path.Remove(line.ComponentCode);
+                    lineRollCost = sub.cost;
+                    lineRollSell = sub.sell > 0 ? sub.sell : Math.Round(totalQty * unitSell, 2, MidpointRounding.AwayFromZero);
+                    unitCost = totalQty > 0 ? Math.Round(lineRollCost / totalQty, 2, MidpointRounding.AwayFromZero) : unitCost;
+                }
+                else
+                {
+                    lineRollCost = Math.Round(totalQty * unitCost, 2, MidpointRounding.AwayFromZero);
+                    lineRollSell = Math.Round(totalQty * unitSell, 2, MidpointRounding.AwayFromZero);
+                }
+
+                nodes.Add(new BomRollupNode(
+                    level,
+                    parentCode,
+                    line.ComponentCode,
+                    string.IsNullOrWhiteSpace(line.ComponentName) ? (comp?.Name ?? line.ComponentCode) : line.ComponentName,
+                    line.Quantity,
+                    line.ScrapPct,
+                    Math.Round(totalQty, 4, MidpointRounding.AwayFromZero),
+                    line.Uom,
+                    unitCost,
+                    lineRollCost,
+                    hasSubBom));
+
+                sumCost += lineRollCost;
+                sumSell += lineRollSell;
+            }
+            return (sumCost, sumSell);
+        }
+
+        productsByCode.TryGetValue(rootCode, out var rootProd);
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { rootCode };
+        var (rolledCost, rolledSell) = Walk(rootCode, 1m, 1, visited);
+
+        var effectiveCost = rolledCost > 0 ? rolledCost : (rootProd?.CostPrice ?? 0m);
+        var salePrice = rootProd?.SalePrice ?? 0m;
+        var baseCost = rootProd?.CostPrice ?? 0m;
+
+        var marginPct = salePrice > 0
+            ? Math.Round((salePrice - effectiveCost) / salePrice * 100m, 2, MidpointRounding.AwayFromZero)
+            : 0m;
+        var costDriftPct = baseCost > 0 && rolledCost > 0
+            ? Math.Round((rolledCost - baseCost) / baseCost * 100m, 2, MidpointRounding.AwayFromZero)
+            : 0m;
+
+        bool marginAlert = (salePrice > 0 && (effectiveCost > salePrice || marginPct < minMarginPct))
+            || (baseCost > 0 && rolledCost > baseCost * 1.05m);
+
+        return new BomRollupResult(rolledCost, rolledSell, marginPct, costDriftPct, marginAlert, maxDepth, nodes);
+    }
+
+    // ==================== Completeness Readiness Score & SpecPrice Date Rules ====================
+
+    public sealed record CompletenessResult(int Score, Dictionary<string, int> Breakdown, List<string> MissingFields);
+
+    public static CompletenessResult ComputeProductCompleteness(Product p)
+    {
+        var missing = new List<string>();
+        int idScore = 0;
+        if (!string.IsNullOrWhiteSpace(p.Code)) idScore += 5; else missing.Add("Mã SKU");
+        if (!string.IsNullOrWhiteSpace(p.Name)) idScore += 6; else missing.Add("Tên hàng hóa");
+        if (p.GroupId.HasValue) idScore += 5; else missing.Add("Nhóm hàng");
+        if (!string.IsNullOrWhiteSpace(p.VatRateCode)) idScore += 5; else missing.Add("Thuế VAT");
+        if (!string.IsNullOrWhiteSpace(p.Barcode) || !string.IsNullOrWhiteSpace(p.Gtin)) idScore += 4; else missing.Add("Barcode/GTIN");
+
+        int attrScore = 0;
+        if (p.Attributes.Count >= 2) attrScore += 15;
+        else if (p.Attributes.Count == 1) { attrScore += 8; missing.Add("Cần >= 2 thuộc tính kỹ thuật"); }
+        else missing.Add("Thuộc tính kỹ thuật");
+        if (!string.IsNullOrWhiteSpace(p.ProductOrigin)) attrScore += 5; else missing.Add("Xuất xứ");
+        if (!string.IsNullOrWhiteSpace(p.ProductStd)) attrScore += 5; else missing.Add("Tiêu chuẩn chất lượng");
+
+        int mediaScore = 0;
+        var hasImages = !string.IsNullOrWhiteSpace(p.ImageUrl)
+            || (!string.IsNullOrWhiteSpace(p.ProductImagePathList) && p.ProductImagePathList.Trim() != "[]");
+        if (hasImages) mediaScore += 15; else missing.Add("Ảnh đại diện DAM");
+        if (!string.IsNullOrWhiteSpace(p.Description) || !string.IsNullOrWhiteSpace(p.ProductIntro)) mediaScore += 5;
+        else missing.Add("Mô tả / Giới thiệu SP");
+
+        int logisticsScore = 0;
+        if (p.ProductType == "SERVICE")
+        {
+            logisticsScore = 15;
+        }
+        else
+        {
+            if (p.WeightGram > 0) logisticsScore += 8; else missing.Add("Trọng lượng (gram)");
+            if (p.LengthCm > 0 && p.WidthCm > 0 && p.HeightCm > 0) logisticsScore += 7; else missing.Add("Kích thước L×W×H (cm)");
+        }
+
+        int priceScore = 0;
+        if (p.SalePrice > 0) priceScore += 8; else missing.Add("Giá bán niêm yết");
+        if (p.CostPrice > 0 && (p.SalePrice == 0 || p.SalePrice >= p.CostPrice)) priceScore += 7;
+        else missing.Add("Giá vốn & biên lợi nhuận dương");
+
+        var total = Math.Clamp(idScore + attrScore + mediaScore + logisticsScore + priceScore, 0, 100);
+        var breakdown = new Dictionary<string, int>
+        {
+            ["identityVat"] = idScore,
+            ["attributes"] = attrScore,
+            ["media"] = mediaScore,
+            ["logistics"] = logisticsScore,
+            ["pricing"] = priceScore
+        };
+        return new CompletenessResult(total, breakdown, missing);
+    }
+
+    public static bool IsSpecPriceEffectiveOnDate(SpecPrice s, string isoDate)
+    {
+        if (s.FlagActive != "1") return false;
+        var day = string.IsNullOrWhiteSpace(isoDate) ? DateTime.UtcNow.ToString("yyyy-MM-dd") : isoDate.Trim();
+        var start = s.EffectDTimeStart?.Trim();
+        var end = s.EffectDTimeEnd?.Trim();
+        if (!string.IsNullOrEmpty(start) && string.CompareOrdinal(day, start) < 0) return false;
+        if (!string.IsNullOrEmpty(end) && string.CompareOrdinal(day, end) > 0) return false;
+        return true;
+    }
+
+    public static bool DatesOverlap(string? startA, string? endA, string? startB, string? endB)
+    {
+        var sA = string.IsNullOrWhiteSpace(startA) ? "0000-00-00" : startA.Trim();
+        var eA = string.IsNullOrWhiteSpace(endA) ? "9999-12-31" : endA.Trim();
+        var sB = string.IsNullOrWhiteSpace(startB) ? "0000-00-00" : startB.Trim();
+        var eB = string.IsNullOrWhiteSpace(endB) ? "9999-12-31" : endB.Trim();
+        return string.CompareOrdinal(sA, eB) <= 0 && string.CompareOrdinal(sB, eA) <= 0;
+    }
 }

@@ -7,12 +7,7 @@ import { Icon } from '../components/EnterprisePrimitives'
 const PORTAL_TABS = ['about', 'contact', 'biz']
 
 const cleanText = (s) => (s || '')
-  .replace(/idocNet/gi, 'MiniPIM Enterprise')
-  .replace(/ProductCenter\.Biz\.Web/gi, 'MiniPIM Gateway')
-  .replace(/ProductCenter/gi, 'MiniPIM')
   .replace(/\.cshtml/gi, '')
-  .replace(/100%\s*1:1/gi, 'Sẵn sàng')
-  .replace(/port\s*1:1/gi, '')
 
 export default function SystemPortalPage() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -123,8 +118,8 @@ export default function SystemPortalPage() {
           <p>{contact.slaSummary}</p>
           <div className="dl">
             <div className="dl-item"><span className="k">Hotline hỗ trợ</span><span className="v">{contact.hotline}</span></div>
-            <div className="dl-item"><span className="k">Email Kỹ thuật</span><span className="v">{cleanText(contact.supportEmail).replace('MiniPIM Enterprise.com', 'minipim.vn')}</span></div>
-            <div className="dl-item"><span className="k">Email Kinh doanh</span><span className="v">{cleanText(contact.marketingEmail).replace('MiniPIM Enterprise.com', 'minipim.vn')}</span></div>
+            <div className="dl-item"><span className="k">Email Kỹ thuật</span><span className="v">{contact.supportEmail}</span></div>
+            <div className="dl-item"><span className="k">Email Kinh doanh</span><span className="v">{contact.marketingEmail}</span></div>
           </div>
 
           <div className="section-h">Hệ thống văn phòng &amp; chi nhánh khu vực</div>

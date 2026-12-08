@@ -66,15 +66,30 @@ export function DetailDrawer({ open, title, subtitle, badges, wide, onClose, foo
   )
 }
 
-export function Pagination({ total, page, pageSize = 10, onPageChange }) {
-  const totalPages = Math.max(1, Math.ceil(total / pageSize))
+export function Pagination({ total, page, pageSize = 15, onPageChange, onPageSizeChange }) {
+  const safeSize = [15, 25, 50].includes(Number(pageSize)) ? Number(pageSize) : 15
+  const totalPages = Math.max(1, Math.ceil(total / safeSize))
   const cur = Math.min(Math.max(1, page), totalPages)
-  const start = total === 0 ? 0 : (cur - 1) * pageSize + 1
-  const end = Math.min(total, cur * pageSize)
+  const start = total === 0 ? 0 : (cur - 1) * safeSize + 1
+  const end = Math.min(total, cur * safeSize)
   return (
     <div className="pager">
-      <span className="muted">Hiển thị {start}–{end} / {total} bản ghi</span>
+      <span className="muted">
+        Trang <b>{cur}</b> / <b>{totalPages}</b> · Tổng <b>{total}</b> bản ghi ({start}–{end})
+      </span>
       <div className="pager-btns">
+        {onPageSizeChange && (
+          <select
+            aria-label="Số dòng mỗi trang"
+            value={safeSize}
+            onChange={e => onPageSizeChange(Number(e.target.value))}
+            style={{ width: 'auto', padding: '4px 8px', fontSize: 12 }}
+          >
+            <option value={15}>15 dòng/trang</option>
+            <option value={25}>25 dòng/trang</option>
+            <option value={50}>50 dòng/trang</option>
+          </select>
+        )}
         <button type="button" className="btn gray sm" disabled={cur <= 1} onClick={() => onPageChange(1)}>«</button>
         <button type="button" className="btn gray sm" disabled={cur <= 1} onClick={() => onPageChange(cur - 1)}>Trước</button>
         <span className="pill">Trang {cur}/{totalPages}</span>
@@ -93,6 +108,24 @@ export function StatusBadge({ active, textOn = 'Đang hoạt động', textOff =
 export function ProductStatusBadge({ status }) {
   const active = status === 0 || status === '0'
   return <span className={`badge ${active ? 'success' : 'dark'}`}>{active ? 'Đang kinh doanh' : 'Ngừng kinh doanh'}</span>
+}
+
+export function ApprovalStatusBadge({ status }) {
+  const s = (status || 'Draft').toLowerCase()
+  const map = {
+    draft: { cls: 'secondary', label: 'Nháp (Draft)' },
+    review: { cls: 'warning', label: 'Chờ duyệt (Review)' },
+    published: { cls: 'success', label: 'Đã phát hành' },
+    archived: { cls: 'dark', label: 'Lưu trữ' }
+  }
+  const m = map[s] || { cls: 'secondary', label: status || 'Draft' }
+  return <span className={`badge ${m.cls}`}>{m.label}</span>
+}
+
+export function CompletenessBadge({ score }) {
+  const n = Number(score ?? 0)
+  const cls = n >= 85 ? 'success' : n >= 60 ? 'warning' : 'danger'
+  return <span className={`badge ${cls}`}>{n}%</span>
 }
 
 export function ProductTypeBadge({ type }) {

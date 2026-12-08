@@ -108,13 +108,14 @@ export default function ProductHierarchyPage() {
         componentCodeUser: b.productCodeUser || b.componentCode,
         componentName: b.componentName || b.productName,
         quantity: Number(b.qty ?? b.quantity) || 1,
+        scrapPct: Number(b.scrapPct) || 0,
         uom: b.uom || 'cái',
         upBuy: Number(b.upBuy) || 0,
         upSell: Number(b.upSell) || 0
       })))
       setBomInfo(r.data)
       setBomRows(r.data?.items || [])
-      setMsg({ ok: true, text: r.data?.message || 'Đã lưu định mức BOM!' })
+      setMsg({ ok: !r.data?.marginErosionAlert, warn: !!r.data?.marginErosionAlert, text: r.data?.message || 'Đã lưu định mức BOM!' })
     } catch (e) { setMsg({ ok: false, text: e.message }) }
   }
 
@@ -259,20 +260,22 @@ export default function ProductHierarchyPage() {
               <div style={{ marginBottom: 10 }} className="row">
                 <span className="pill">Mã: <b>{bomInfo.productCodeUser}</b></span>
                 <ProductTypeBadge type={bomInfo.productType} />
-                <span className="pill">Tổng mua: <b>{fmtMoney(bomInfo.totalBuyAmount)}</b></span>
-                <span className="pill">Tổng bán: <b>{fmtMoney(bomInfo.totalSellAmount)}</b></span>
+                <span className="pill">Giá thành Roll-up: <b>{fmtMoney(bomInfo.rolledUpCost ?? bomInfo.totalBuyAmount)}</b></span>
+                <span className="pill">Biên LN: <b>{bomInfo.marginPct ?? 0}%</b></span>
+                {bomInfo.maxDepth > 1 && <span className="badge info">BOM {bomInfo.maxDepth} cấp</span>}
+                {bomInfo.marginErosionAlert && <span className="badge danger">Cảnh báo Xói mòn Biên</span>}
               </div>
             )}
 
             <div className="table-wrap">
               <table>
-                <thead><tr><th>Mã TP</th><th>Tên thành phần</th><th>SL</th><th>ĐVT</th><th className="right">TT Bán</th><th></th></tr></thead>
+                <thead><tr><th>Mã TP</th><th>Tên thành phần</th><th>SL</th><th>Hao hụt %</th><th>ĐVT</th><th className="right">TT Bán</th><th></th></tr></thead>
                 <tbody>
                   {bomRows.map((b, idx) => (
                     <tr key={idx} className="tr-click" onClick={() => setDetailNode({ kind: 'bom', item: b })}>
                       <td className="mono">{b.componentCode || b.productCode}</td>
                       <td>{b.componentName || b.productName}</td>
-                      <td style={{ width: 85 }} onClick={e => e.stopPropagation()}>
+                      <td style={{ width: 80 }} onClick={e => e.stopPropagation()}>
                         <input
                           type="number"
                           min="0.01"
@@ -281,15 +284,45 @@ export default function ProductHierarchyPage() {
                           onChange={e => setBomRows(bomRows.map((x, j) => j === idx ? { ...x, qty: e.target.value, quantity: e.target.value } : x))}
                         />
                       </td>
+                      <td style={{ width: 70 }} onClick={e => e.stopPropagation()}>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.5"
+                          value={b.scrapPct ?? 0}
+                          onChange={e => setBomRows(bomRows.map((x, j) => j === idx ? { ...x, scrapPct: e.target.value } : x))}
+                        />
+                      </td>
                       <td>{b.uom}</td>
                       <td className="right">{fmtMoney((Number(b.qty ?? b.quantity) || 0) * (Number(b.upSell) || 0))}</td>
                       <td onClick={e => e.stopPropagation()}><button className="btn gray sm" onClick={() => setBomRows(bomRows.filter((_, j) => j !== idx))}>×</button></td>
                     </tr>
                   ))}
-                  {bomRows.length === 0 && <tr><td colSpan={6} className="muted center">Sản phẩm chưa có dòng BOM.</td></tr>}
+                  {bomRows.length === 0 && <tr><td colSpan={7} className="muted center">Sản phẩm chưa có dòng BOM.</td></tr>}
                 </tbody>
               </table>
             </div>
+            {(bomInfo?.breakdown || []).length > 0 && (
+              <div style={{ marginTop: 12 }}>
+                <div className="section-h">Phân rã BOM đa cấp &amp; Giá thành Roll-up (tính cả hao hụt)</div>
+                <div className="table-wrap">
+                  <table>
+                    <thead><tr><th>Cấp</th><th>Cha</th><th>Thành phần</th><th className="right">SL hiệu dụng</th><th className="right">Giá thành Roll-up</th></tr></thead>
+                    <tbody>
+                      {bomInfo.breakdown.map((n, idx) => (
+                        <tr key={idx}>
+                          <td><span className="pill">L{n.level}</span></td>
+                          <td className="mono">{n.parentCode}</td>
+                          <td><b>{n.componentCode}</b> — {n.componentName}</td>
+                          <td className="right tnum">{n.effectiveQty} {n.uom}</td>
+                          <td className="right tnum">{fmtMoney(n.rolledUpCost)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="card">

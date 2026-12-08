@@ -29,7 +29,7 @@ export default function MasterDataPage() {
   const [q, setQ] = useState('')
   const [flagFilter, setFlagFilter] = useState('')
   const [page, setPage] = useState(1)
-  const pageSize = 10
+  const [pageSize, setPageSize] = useState(15)
 
   const [areas, setAreas] = useState([])
   const [cgroups, setCgroups] = useState([])
@@ -280,7 +280,7 @@ export default function MasterDataPage() {
                 </tbody>
               </table>
             </div>
-            <Pagination total={filteredAreas.length} page={page} pageSize={pageSize} onPageChange={setPage} />
+            <Pagination total={filteredAreas.length} page={page} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={s => { setPageSize(s); setPage(1) }} />
           </div>
         </>
       )}
@@ -313,7 +313,7 @@ export default function MasterDataPage() {
                 </tbody>
               </table>
             </div>
-            <Pagination total={filteredCgroups.length} page={page} pageSize={pageSize} onPageChange={setPage} />
+            <Pagination total={filteredCgroups.length} page={page} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={s => { setPageSize(s); setPage(1) }} />
           </div>
         </>
       )}
@@ -346,7 +346,7 @@ export default function MasterDataPage() {
                 </tbody>
               </table>
             </div>
-            <Pagination total={filteredCsources.length} page={page} pageSize={pageSize} onPageChange={setPage} />
+            <Pagination total={filteredCsources.length} page={page} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={s => { setPageSize(s); setPage(1) }} />
           </div>
         </>
       )}
@@ -378,7 +378,7 @@ export default function MasterDataPage() {
                 </tbody>
               </table>
             </div>
-            <Pagination total={filteredProvinces.length} page={page} pageSize={pageSize} onPageChange={setPage} />
+            <Pagination total={filteredProvinces.length} page={page} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={s => { setPageSize(s); setPage(1) }} />
           </div>
         </>
       )}
@@ -418,7 +418,7 @@ export default function MasterDataPage() {
                 </tbody>
               </table>
             </div>
-            <Pagination total={filteredDistricts.length} page={page} pageSize={pageSize} onPageChange={setPage} />
+            <Pagination total={filteredDistricts.length} page={page} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={s => { setPageSize(s); setPage(1) }} />
           </div>
         </>
       )}
@@ -464,7 +464,7 @@ export default function MasterDataPage() {
                 </tbody>
               </table>
             </div>
-            <Pagination total={filteredWards.length} page={page} pageSize={pageSize} onPageChange={setPage} />
+            <Pagination total={filteredWards.length} page={page} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={s => { setPageSize(s); setPage(1) }} />
           </div>
         </>
       )}
@@ -497,7 +497,7 @@ export default function MasterDataPage() {
                 </tbody>
               </table>
             </div>
-            <Pagination total={filteredGov.length} page={page} pageSize={pageSize} onPageChange={setPage} />
+            <Pagination total={filteredGov.length} page={page} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={s => { setPageSize(s); setPage(1) }} />
           </div>
         </>
       )}
@@ -530,7 +530,7 @@ export default function MasterDataPage() {
                 </tbody>
               </table>
             </div>
-            <Pagination total={filteredDfields.length} page={page} pageSize={pageSize} onPageChange={setPage} />
+            <Pagination total={filteredDfields.length} page={page} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={s => { setPageSize(s); setPage(1) }} />
           </div>
         </>
       )}

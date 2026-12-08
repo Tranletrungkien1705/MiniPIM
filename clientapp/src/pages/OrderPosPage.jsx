@@ -48,7 +48,7 @@ export default function OrderPosPage() {
   const [areaCode, setAreaCode] = useState('')
   const [ordStatus, setOrdStatus] = useState('')
   const [page, setPage] = useState(1)
-  const pageSize = 10
+  const [pageSize, setPageSize] = useState(15)
 
   const [detailPo, setDetailPo] = useState(null)
   const [editing, setEditing] = useState(null)
@@ -70,7 +70,7 @@ export default function OrderPosPage() {
   }, [])
 
   const items = data.items || []
-  const paged = useMemo(() => items.slice((page - 1) * pageSize, page * pageSize), [items, page])
+  const paged = useMemo(() => items.slice((page - 1) * pageSize, page * pageSize), [items, page, pageSize])
 
   const openDetail = async (row) => {
     setDetailPo(row)
@@ -438,7 +438,7 @@ export default function OrderPosPage() {
             </tbody>
           </table>
         </div>
-        <Pagination total={items.length} page={page} pageSize={pageSize} onPageChange={setPage} />
+        <Pagination total={items.length} page={page} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={s => { setPageSize(s); setPage(1) }} />
       </div>
 
       {/* PO Detail Slide-Over Drawer */}

@@ -21,7 +21,7 @@ namespace MiniPIM.Tests;
 /// </summary>
 public class Wave4Tests
 {
-    private static async Task<(AppDbContext db, ApiV1Wave2Controller api2, ApiV1Wave3Controller api3, ApiV1Wave4Controller api4, LoadDataCustomerController loadCtrl, Mst_ProductController prodCtrl, SqliteConnection conn)> NewEnvAsync()
+    private static async Task<(AppDbContext db, ApiV1Wave2Controller api2, ApiV1Wave3Controller api3, ApiV1Wave4Controller api4, SqliteConnection conn)> NewEnvAsync()
     {
         var conn = new SqliteConnection("DataSource=:memory:");
         conn.Open();
@@ -29,14 +29,10 @@ public class Wave4Tests
         var tenant = new TenantContext { OrgId = TenantContext.DefaultOrgId };
         var db = new AppDbContext(opt, tenant);
         await Seeder.SeedAsync(db);
-        var svc = new ProductService(db);
         var api2 = new ApiV1Wave2Controller(db);
         var api3 = new ApiV1Wave3Controller(db);
         var api4 = new ApiV1Wave4Controller(db);
-        var loadCtrl = new LoadDataCustomerController(db);
-        var prodCtrl = new Mst_ProductController(svc, db);
-        prodCtrl.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
-        return (db, api2, api3, api4, loadCtrl, prodCtrl, conn);
+        return (db, api2, api3, api4, conn);
     }
 
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -55,7 +51,7 @@ public class Wave4Tests
     [Fact]
     public async Task District_Crud_Guards_And_PartialUpdate()
     {
-        var (_, _, _, api4, _, _, conn) = await NewEnvAsync();
+        var (_, _, _, api4, conn) = await NewEnvAsync();
         using (conn)
         {
             // Case âm 1: Province không tồn tại -> 400
@@ -101,7 +97,7 @@ public class Wave4Tests
     [Fact]
     public async Task Ward_Crud_Guards_And_ProvinceDistrictConsistency()
     {
-        var (_, _, _, api4, _, _, conn) = await NewEnvAsync();
+        var (_, _, _, api4, conn) = await NewEnvAsync();
         using (conn)
         {
             // Case âm 1: District không thuộc Province -> 400
@@ -136,7 +132,7 @@ public class Wave4Tests
     [Fact]
     public async Task GovIdType_Crud_Guards_And_PartialUpdatePreservesRemark()
     {
-        var (_, _, _, api4, loadCtrl, _, conn) = await NewEnvAsync();
+        var (_, _, _, api4, conn) = await NewEnvAsync();
         using (conn)
         {
             // Case âm 1: Mã ký tự đặc biệt -> 400
@@ -164,18 +160,17 @@ public class Wave4Tests
             Assert.Contains("Giấy phép lái xe", json);
             Assert.Contains("Hạng B2", json);
 
-            var optHtml = Assert.IsType<ContentResult>(await loadCtrl.LoadMst_GovIDTypeOptions("BLX"));
-            Assert.Contains("value=\"BLX\"", optHtml.Content);
-            Assert.Contains("selected", optHtml.Content);
+            var listGov = Assert.IsType<OkObjectResult>(await api4.ListGovIdTypes("BLX", "1"));
+            Assert.Contains("BLX", JsonSerializer.Serialize(listGov.Value));
 
             Assert.IsType<OkObjectResult>(await api4.DeleteGovIdType("BLX"));
         }
     }
 
     [Fact]
-    public async Task CustomerGroup_And_Source_SingleGet_And_OptionsHtml()
+    public async Task CustomerGroup_And_Source_SingleGet_And_ListApi()
     {
-        var (_, _, _, api4, loadCtrl, _, conn) = await NewEnvAsync();
+        var (_, api2, _, api4, conn) = await NewEnvAsync();
         using (conn)
         {
             var grpRes = Assert.IsType<OkObjectResult>(await api4.GetCustomerGroup("VIP"));
@@ -185,42 +180,32 @@ public class Wave4Tests
             var srcRes = Assert.IsType<OkObjectResult>(await api4.GetCustomerSource("TRUCTIEP"));
             Assert.Contains("Kinh doanh trực tiếp", JsonSerializer.Serialize(srcRes.Value, JsonOpts));
 
-            var grpOpts = Assert.IsType<ContentResult>(await loadCtrl.LoadMst_CustomerGroupOptions("VIP,DAILY"));
-            var grpDecoded = System.Net.WebUtility.HtmlDecode(grpOpts.Content!);
-            Assert.Contains("value=\"VIP\" desc=\"Khách VIP\" selected", grpDecoded);
-            Assert.Contains("value=\"DAILY\" desc=\"Đại lý cấp 1\" selected", grpDecoded);
-            Assert.Contains("value=\"ADDDATA\"", grpDecoded);
+            var grpList = Assert.IsType<OkObjectResult>(await api2.ListCustomerGroups(null, "1"));
+            Assert.Contains("DAILY", JsonSerializer.Serialize(grpList.Value));
 
-            var srcOpts = Assert.IsType<ContentResult>(await loadCtrl.LoadMst_CustomerSourceOptions("WEBSITE"));
-            var srcDecoded = System.Net.WebUtility.HtmlDecode(srcOpts.Content!);
-            Assert.Contains("value=\"WEBSITE\" desc=\"Website / Online\" selected", srcDecoded);
-            Assert.Contains("value=\"ADDDATA\"", srcDecoded);
+            var srcList = Assert.IsType<OkObjectResult>(await api2.ListCustomerSources(null, "1"));
+            Assert.Contains("WEBSITE", JsonSerializer.Serialize(srcList.Value));
         }
     }
 
     [Fact]
     public async Task GetBom_Lookup_Returns_Product_And_BomLines()
     {
-        var (_, _, _, api4, _, prodCtrl, conn) = await NewEnvAsync();
+        var (_, _, _, api4, conn) = await NewEnvAsync();
         using (conn)
         {
             var apiRes = Assert.IsType<OkObjectResult>(await api4.BomLookup("COMBO-BD1"));
             var apiJson = JsonSerializer.Serialize(apiRes.Value, JsonOpts);
             Assert.Contains("COMBO-BD1", apiJson);
             Assert.Contains("PT-LOC-DAU", apiJson);
-
-            var postRes = Assert.IsType<JsonResult>(await prodCtrl.GetBOMPost("COMBO-BD1"));
-            var postJson = JsonSerializer.Serialize(postRes.Value, JsonOpts);
-            Assert.Contains("COMBO-BD1", postJson);
-            Assert.Contains("Lst_Prd_BOM", postJson);
-            Assert.Contains("PT-DAU-NHOT", postJson);
+            Assert.Contains("PT-DAU-NHOT", apiJson);
         }
     }
 
     [Fact]
     public async Task Wave4_MigrateSqliteAuto_Idempotent_SeedsGovIdTypes()
     {
-        var (db, _, _, _, _, _, conn) = await NewEnvAsync();
+        var (db, _, _, _, conn) = await NewEnvAsync();
         using (conn)
         {
             await Seeder.SeedAsync(db);

@@ -95,12 +95,15 @@ public class ApiV1Controller(IProductService svc, AppDbContext db, ICache cache,
         [FromQuery] string? ckbproduct,
         [FromQuery] string? ckbservices,
         [FromQuery] string? ckbcombo,
-        [FromQuery] string? lstattribute)
+        [FromQuery] string? lstattribute,
+        [FromQuery] string? approvalStatus = null)
     {
         var query = db.Products
             .Include(p => p.Group)
             .Include(p => p.Units)
             .Include(p => p.Attributes)
+            .Include(p => p.Bom)
+            .Include(p => p.Variants)
             .AsQueryable();
 
         if (groupId.HasValue) query = query.Where(p => p.GroupId == groupId.Value);
@@ -123,6 +126,12 @@ public class ApiV1Controller(IProductService svc, AppDbContext db, ICache cache,
 
         if (flagActive == "1") query = query.Where(p => p.Status == ProductStatus.Active);
         else if (flagActive == "0") query = query.Where(p => p.Status == ProductStatus.Inactive);
+        if (!string.IsNullOrWhiteSpace(approvalStatus))
+        {
+            var normApp = ProductCenterBiz.NormalizeApprovalStatus(approvalStatus);
+            if (!string.IsNullOrEmpty(normApp))
+                query = query.Where(p => p.ApprovalStatus == normApp);
+        }
 
         if (!string.IsNullOrWhiteSpace(lstattribute))
         {
@@ -272,9 +281,28 @@ public class ApiV1Controller(IProductService svc, AppDbContext db, ICache cache,
             }
         }
 
+        if (bomInput.Count > 0)
+        {
+            var allBomRows = await db.BomLines
+                .Where(b => b.ProductCodeParent != null && b.ProductCodeParent != codeCandidate)
+                .Select(b => new { Parent = b.ProductCodeParent!, Child = b.ComponentCode })
+                .ToListAsync();
+            var graph = allBomRows
+                .GroupBy(x => x.Parent, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.Select(x => x.Child).ToList(), StringComparer.OrdinalIgnoreCase);
+            var (hasCycle, cyclePath) = ProductCenterBiz.DetectBomCycle(codeCandidate, compCodes, graph);
+            if (hasCycle)
+                return BadRequest(new { errorCode = "Mst_Product_BomCycleDetected", error = $"Phát hiện chu trình BOM đa cấp không hợp lệ: {cyclePath}" });
+        }
+
         var status = r.FlagActive != null
             ? (r.FlagActive == "0" ? ProductStatus.Inactive : ProductStatus.Active)
             : (ProductStatus)r.Status;
+
+        var approval = !string.IsNullOrWhiteSpace(r.ApprovalStatus)
+            ? ProductCenterBiz.NormalizeApprovalStatus(r.ApprovalStatus)
+            : "";
+        if (string.IsNullOrEmpty(approval) && r.Id == 0) approval = "Draft";
 
         var p = new Product
         {
@@ -322,6 +350,11 @@ public class ApiV1Controller(IProductService svc, AppDbContext db, ICache cache,
             ListOfPrdDynamicFieldValue = r.ListOfPrdDynamicFieldValue,
             Description = r.Description ?? r.Remark,
             Status = status,
+            ApprovalStatus = approval,
+            WeightGram = Math.Max(0m, r.WeightGram),
+            LengthCm = Math.Max(0m, r.LengthCm),
+            WidthCm = Math.Max(0m, r.WidthCm),
+            HeightCm = Math.Max(0m, r.HeightCm),
             DTimeUsed = r.DTimeUsed,
             CustomField1 = r.CustomField1,
             CustomField2 = r.CustomField2,
@@ -345,6 +378,7 @@ public class ApiV1Controller(IProductService svc, AppDbContext db, ICache cache,
                 ComponentCodeUser = string.IsNullOrWhiteSpace(b.ComponentCodeUser) ? (cp?.ProductCodeUser ?? cCode) : b.ComponentCodeUser.Trim(),
                 ComponentName = string.IsNullOrWhiteSpace(b.ComponentName) ? (cp?.Name ?? cCode) : b.ComponentName.Trim(),
                 Quantity = b.Quantity <= 0 ? 1 : b.Quantity,
+                ScrapPct = Math.Max(0m, b.ScrapPct),
                 Uom = string.IsNullOrWhiteSpace(b.Uom) ? (cp?.Uom ?? "cái") : b.Uom!.Trim(),
                 UpBuy = b.UpBuy ?? cp?.CostPrice ?? 0,
                 UpSell = b.UpSell ?? cp?.SalePrice ?? 0,
@@ -412,6 +446,138 @@ public class ApiV1Controller(IProductService svc, AppDbContext db, ICache cache,
         db.Products.RemoveRange(rows);
         await db.SaveChangesAsync();
         return Ok(new { deleted = rows.Count });
+    }
+
+    // ==================== Product Approval Workflow (Draft -> Review -> Published -> Archived) ====================
+
+    [HttpPost("products/{id:int}/workflow")]
+    public async Task<IActionResult> TransitionProductWorkflow(int id, [FromBody] ProductWorkflowReq r)
+    {
+        var prod = await db.Products.Include(p => p.Attributes).FirstOrDefaultAsync(p => p.Id == id);
+        if (prod == null)
+            return NotFound(new { errorCode = "Mst_Product_CheckDB_ProductNotFound", error = "Không tìm thấy sản phẩm." });
+
+        var actor = string.IsNullOrWhiteSpace(r.Actor) ? (User?.Identity?.Name ?? "checker.admin") : r.Actor.Trim();
+        var (ok, errCode, errMsg) = ProductCenterBiz.ValidateProductWorkflowTransition(
+            prod.ApprovalStatus, r.TargetStatus, prod.SubmittedBy, actor);
+        if (!ok)
+            return BadRequest(new { errorCode = errCode, error = errMsg });
+
+        var next = ProductCenterBiz.NormalizeApprovalStatus(r.TargetStatus);
+        if (next == "Review")
+        {
+            prod.SubmittedBy = actor;
+            prod.SubmittedAtUtc = DateTime.UtcNow;
+            prod.ApprovalNote = r.Note?.Trim();
+        }
+        else if (next is "Published" or "Draft")
+        {
+            prod.ReviewedBy = actor;
+            prod.ReviewedAtUtc = DateTime.UtcNow;
+            if (!string.IsNullOrWhiteSpace(r.Note)) prod.ApprovalNote = r.Note.Trim();
+            if (next == "Published") prod.Status = ProductStatus.Active;
+        }
+        else if (next == "Archived")
+        {
+            prod.ReviewedBy = actor;
+            prod.ReviewedAtUtc = DateTime.UtcNow;
+            if (!string.IsNullOrWhiteSpace(r.Note)) prod.ApprovalNote = r.Note.Trim();
+            prod.Status = ProductStatus.Inactive;
+        }
+
+        prod.ApprovalStatus = next;
+        prod.LuBy = actor;
+        prod.UpdatedAt = DateTime.Now;
+        await db.SaveChangesAsync();
+
+        var saved = await svc.GetAsync(id);
+        return Ok(new { id = prod.Id, approvalStatus = prod.ApprovalStatus, product = saved != null ? ToDetailDto(saved) : null });
+    }
+
+    // ==================== Variant Matrix (Color x Size / Spec) ====================
+
+    [HttpGet("products/{id:int}/variants")]
+    public async Task<IActionResult> ListVariants(int id)
+    {
+        var prod = await db.Products.Include(p => p.Variants).FirstOrDefaultAsync(p => p.Id == id);
+        if (prod == null)
+            return NotFound(new { errorCode = "Mst_Product_CheckDB_ProductNotFound", error = "Không tìm thấy sản phẩm." });
+
+        return Ok(new
+        {
+            productId = prod.Id,
+            productCode = prod.Code,
+            productName = prod.Name,
+            items = prod.Variants.OrderBy(v => v.SkuCode).Select(ToVariantDto)
+        });
+    }
+
+    [HttpPost("products/{id:int}/variants/generate")]
+    public async Task<IActionResult> GenerateVariantMatrix(int id, [FromBody] GenerateVariantMatrixReq r)
+    {
+        var prod = await db.Products.Include(p => p.Variants).FirstOrDefaultAsync(p => p.Id == id);
+        if (prod == null)
+            return NotFound(new { errorCode = "Mst_Product_CheckDB_ProductNotFound", error = "Không tìm thấy sản phẩm." });
+
+        var colors = (r.Colors ?? []).Select(x => x.Trim()).Where(x => !string.IsNullOrEmpty(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var sizes = (r.Sizes ?? []).Select(x => x.Trim()).Where(x => !string.IsNullOrEmpty(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (colors.Count == 0 || sizes.Count == 0)
+            return BadRequest(new { errorCode = "Mst_Product_InvalidVariantAxes", error = "Cần ít nhất 1 giá trị cho mỗi trục biến thể (Màu sắc & Kích thước)!" });
+
+        var existingSkus = (await db.ProductVariants.Select(v => v.SkuCode).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var created = new List<ProductVariant>();
+        foreach (var color in colors)
+        {
+            foreach (var size in sizes)
+            {
+                var cSlug = ProductCenterBiz.GenCodeFromTitle(color, "C");
+                var sSlug = ProductCenterBiz.GenCodeFromTitle(size, "S");
+                var sku = $"{prod.Code}-{cSlug}-{sSlug}";
+                if (!existingSkus.Add(sku)) continue;
+
+                var v = new ProductVariant
+                {
+                    ProductId = prod.Id,
+                    SkuCode = sku,
+                    Color = color,
+                    Size = size,
+                    SpecLabel = $"{color} · {size}",
+                    CostPrice = r.BaseCostPrice ?? prod.CostPrice,
+                    SalePrice = r.BaseSalePrice ?? prod.SalePrice,
+                    StockQty = r.DefaultStockQty,
+                    FlagActive = "1"
+                };
+                created.Add(v);
+                db.ProductVariants.Add(v);
+            }
+        }
+        await db.SaveChangesAsync();
+        var all = await db.ProductVariants.Where(v => v.ProductId == id).OrderBy(v => v.SkuCode).ToListAsync();
+        return Ok(new { added = created.Count, total = all.Count, items = all.Select(ToVariantDto) });
+    }
+
+    [HttpPut("products/variants/{variantId:int}")]
+    public async Task<IActionResult> UpdateVariant(int variantId, [FromBody] VariantUpdateReq r)
+    {
+        var v = await db.ProductVariants.FirstOrDefaultAsync(x => x.Id == variantId);
+        if (v == null) return NotFound(new { error = "Không tìm thấy biến thể." });
+        if (r.CostPrice.HasValue) v.CostPrice = Math.Max(0, r.CostPrice.Value);
+        if (r.SalePrice.HasValue) v.SalePrice = Math.Max(0, r.SalePrice.Value);
+        if (r.StockQty.HasValue) v.StockQty = Math.Max(0, r.StockQty.Value);
+        if (r.Barcode != null) v.Barcode = r.Barcode.Trim();
+        if (r.FlagActive is "1" or "0") v.FlagActive = r.FlagActive;
+        await db.SaveChangesAsync();
+        return Ok(new { item = ToVariantDto(v) });
+    }
+
+    [HttpDelete("products/variants/{variantId:int}")]
+    public async Task<IActionResult> DeleteVariant(int variantId)
+    {
+        var v = await db.ProductVariants.FirstOrDefaultAsync(x => x.Id == variantId);
+        if (v == null) return NotFound(new { error = "Không tìm thấy biến thể." });
+        db.ProductVariants.Remove(v);
+        await db.SaveChangesAsync();
+        return Ok(new { deleted = 1 });
     }
 
     /// <summary>Port 1:1 Mst_ProductController.LoadData (:411-465) — trả danh sách Base &amp; L2PRD kèm thuộc tính &amp; ProductDelType.</summary>
@@ -923,6 +1089,19 @@ public class ApiV1Controller(IProductService svc, AppDbContext db, ICache cache,
         p.Gtin,
         p.SsccType,
         countPrdBase = p.Units.Count + 1,
+        variantsCount = p.Variants.Count,
+        bomCount = p.Bom.Count,
+        p.WeightGram,
+        p.LengthCm,
+        p.WidthCm,
+        p.HeightCm,
+        p.ApprovalStatus,
+        p.SubmittedBy,
+        p.SubmittedAtUtc,
+        p.ReviewedBy,
+        p.ReviewedAtUtc,
+        p.ApprovalNote,
+        completenessScore = ProductCenterBiz.ComputeProductCompleteness(p).Score,
         flagActive = p.Status == ProductStatus.Active ? "1" : "0",
         status = (int)p.Status,
         statusText = p.Status == ProductStatus.Active ? "Đang kinh doanh" : "Ngừng kinh doanh",
@@ -979,6 +1158,17 @@ public class ApiV1Controller(IProductService svc, AppDbContext db, ICache cache,
         remark = p.Description,
         flagActive = p.Status == ProductStatus.Active ? "1" : "0",
         status = (int)p.Status,
+        p.ApprovalStatus,
+        p.SubmittedBy,
+        p.SubmittedAtUtc,
+        p.ReviewedBy,
+        p.ReviewedAtUtc,
+        p.ApprovalNote,
+        p.WeightGram,
+        p.LengthCm,
+        p.WidthCm,
+        p.HeightCm,
+        completeness = ProductCenterBiz.ComputeProductCompleteness(p),
         p.DTimeUsed,
         p.CustomField1,
         p.CustomField2,
@@ -998,10 +1188,11 @@ public class ApiV1Controller(IProductService svc, AppDbContext db, ICache cache,
             componentCodeUser = b.ComponentCodeUser ?? b.ComponentCode,
             b.ComponentName,
             b.Quantity,
+            b.ScrapPct,
             b.Uom,
             b.UpBuy,
             b.UpSell,
-            amountBuy = Math.Round(b.Quantity * b.UpBuy, 2, MidpointRounding.AwayFromZero),
+            amountBuy = Math.Round(b.Quantity * (1m + b.ScrapPct / 100m) * b.UpBuy, 2, MidpointRounding.AwayFromZero),
             amountSell = Math.Round(b.Quantity * b.UpSell, 2, MidpointRounding.AwayFromZero),
             b.ProductCodeParent,
             b.OrgIdParent,
@@ -1009,7 +1200,24 @@ public class ApiV1Controller(IProductService svc, AppDbContext db, ICache cache,
             b.LogLUDTimeUtc,
             b.LogLUBy
         }),
-        units = p.Units.Select(u => new { u.Id, u.UnitCode, u.ValConvert, u.UpBuy, u.UpSell, u.FlagSell, u.FlagBuy, u.ProductLevelSys })
+        units = p.Units.Select(u => new { u.Id, u.UnitCode, u.ValConvert, u.UpBuy, u.UpSell, u.FlagSell, u.FlagBuy, u.ProductLevelSys }),
+        variants = p.Variants.OrderBy(v => v.SkuCode).Select(ToVariantDto)
+    };
+
+    private static object ToVariantDto(ProductVariant v) => new
+    {
+        v.Id,
+        v.ProductId,
+        v.SkuCode,
+        v.Color,
+        v.Size,
+        v.SpecLabel,
+        v.CostPrice,
+        v.SalePrice,
+        v.StockQty,
+        v.Barcode,
+        v.FlagActive,
+        v.CreatedAtUtc
     };
 
     private static object ToCustomerDto(Customer c) => new
@@ -1099,6 +1307,7 @@ public class BomReq
     public string? ComponentCodeUser { get; set; }
     public string ComponentName { get; set; } = "";
     public decimal Quantity { get; set; } = 1;
+    public decimal ScrapPct { get; set; }
     public string? Uom { get; set; }
     public decimal? UpBuy { get; set; }
     public decimal? UpSell { get; set; }
@@ -1173,6 +1382,11 @@ public class ProductReq
     public string? Remark { get; set; }
     public string? FlagActive { get; set; }
     public int Status { get; set; }
+    public string? ApprovalStatus { get; set; }
+    public decimal WeightGram { get; set; }
+    public decimal LengthCm { get; set; }
+    public decimal WidthCm { get; set; }
+    public decimal HeightCm { get; set; }
     public DateTime? DTimeUsed { get; set; }
     public string? CustomField1 { get; set; }
     public string? CustomField2 { get; set; }
@@ -1256,4 +1470,29 @@ public class CustomerReq
     public string? LuBy { get; set; }
     public string? OrgIdCtmInvoice { get; set; }
     public string? CtmCodeSysInvoice { get; set; }
+}
+
+public class ProductWorkflowReq
+{
+    public string TargetStatus { get; set; } = "";
+    public string? Actor { get; set; }
+    public string? Note { get; set; }
+}
+
+public class GenerateVariantMatrixReq
+{
+    public List<string>? Colors { get; set; }
+    public List<string>? Sizes { get; set; }
+    public decimal? BaseCostPrice { get; set; }
+    public decimal? BaseSalePrice { get; set; }
+    public int DefaultStockQty { get; set; } = 20;
+}
+
+public class VariantUpdateReq
+{
+    public decimal? CostPrice { get; set; }
+    public decimal? SalePrice { get; set; }
+    public int? StockQty { get; set; }
+    public string? Barcode { get; set; }
+    public string? FlagActive { get; set; }
 }

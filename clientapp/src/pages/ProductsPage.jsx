@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { api, fmtMoney, fmtDateTime, MASTER_BRANDS, MASTER_UOMS, MASTER_VAT_RATES, parseJsonSafe } from '../api'
 import {
-  DetailDrawer, Field, Flash, Modal, Pagination, PopupPickerModal, ProductStatusBadge, ProductTypeBadge, StatusBadge
+  ApprovalStatusBadge, CompletenessBadge, DetailDrawer, Field, Flash, Modal, Pagination, PopupPickerModal, ProductStatusBadge, ProductTypeBadge, StatusBadge
 } from '../components/UiKit'
 import MediaPickerModal from '../components/MediaPickerModal'
 
@@ -52,6 +52,11 @@ const EMPTY_PRODUCT = () => ({
   description: '',
   flagActive: '1',
   status: 0,
+  approvalStatus: 'Draft',
+  weightGram: 0,
+  lengthCm: 0,
+  widthCm: 0,
+  heightCm: 0,
   customField1: '',
   customField2: '',
   customField3: '',
@@ -75,13 +80,14 @@ export default function ProductsPage() {
   const [ckbService, setCkbService] = useState(false)
   const [ckbCombo, setCkbCombo] = useState(false)
   const [flagActive, setFlagActive] = useState('')
+  const [approvalFilter, setApprovalFilter] = useState('')
   const [lstAttribute, setLstAttribute] = useState('')
   const [brandFilter, setBrandFilter] = useState('')
 
   // Selection & pagination
   const [selectedIds, setSelectedIds] = useState([])
   const [page, setPage] = useState(1)
-  const pageSize = 10
+  const [pageSize, setPageSize] = useState(15)
 
   // Modal & Quick Detail Drawer state
   const [editingId, setEditingId] = useState(null) // null = closed, 0 = new, >0 = edit
@@ -89,6 +95,10 @@ export default function ProductsPage() {
   const [detailPrices, setDetailPrices] = useState([])
   const [detailLoading, setDetailLoading] = useState(false)
   const [customFields, setCustomFields] = useState([])
+  const [wfActor, setWfActor] = useState('checker.mgr')
+  const [wfNote, setWfNote] = useState('')
+  const [varColors, setVarColors] = useState('Đen, Bạc')
+  const [varSizes, setVarSizes] = useState('Tiêu chuẩn, Pro')
 
   const loadGroups = async () => {
     const r = await api.groups()
@@ -103,6 +113,7 @@ export default function ProductsPage() {
         productGrpCode,
         brandCode: brandFilter,
         flagActive,
+        approvalStatus: approvalFilter,
         ckbproduct: ckbProduct ? '1' : '',
         ckbservices: ckbService ? '1' : '',
         ckbcombo: ckbCombo ? '1' : '',
@@ -158,7 +169,44 @@ export default function ProductsPage() {
   const pagedRows = useMemo(() => {
     const start = (page - 1) * pageSize
     return rows.slice(start, start + pageSize)
-  }, [rows, page])
+  }, [rows, page, pageSize])
+
+  const runWorkflow = async (prodId, targetStatus) => {
+    try {
+      const r = await api.workflowProduct(prodId, { targetStatus, actor: wfActor, note: wfNote })
+      setMsg({ ok: true, text: `Đã chuyển trạng thái phê duyệt sang ${targetStatus}!` })
+      if (r.data?.product) setDetailProd(r.data.product)
+      setWfNote('')
+      await loadProducts()
+    } catch (e) {
+      setMsg({ ok: false, text: e.message })
+    }
+  }
+
+  const generateVariants = async (prodId) => {
+    const colors = varColors.split(',').map(s => s.trim()).filter(Boolean)
+    const sizes = varSizes.split(',').map(s => s.trim()).filter(Boolean)
+    try {
+      const r = await api.generateVariants(prodId, { colors, sizes, defaultStockQty: 20 })
+      setMsg({ ok: true, text: `Đã sinh ${r.data?.added ?? 0} biến thể mới (Tổng ${r.data?.total ?? 0} biến thể).` })
+      const pRes = await api.product(prodId)
+      if (pRes.data) setDetailProd(pRes.data)
+      await loadProducts()
+    } catch (e) {
+      setMsg({ ok: false, text: e.message })
+    }
+  }
+
+  const deleteVariantRow = async (prodId, variantId) => {
+    try {
+      await api.deleteVariant(variantId)
+      const pRes = await api.product(prodId)
+      if (pRes.data) setDetailProd(pRes.data)
+      await loadProducts()
+    } catch (e) {
+      setMsg({ ok: false, text: e.message })
+    }
+  }
 
   const allOnPageSelected = pagedRows.length > 0 && pagedRows.every(r => selectedIds.includes(r.id))
   const toggleAllOnPage = () => {
@@ -251,6 +299,15 @@ export default function ProductsPage() {
               <option value="0">Ngừng kinh doanh</option>
             </select>
           </Field>
+          <Field label="Phê duyệt (Workflow)">
+            <select value={approvalFilter} onChange={e => setApprovalFilter(e.target.value)}>
+              <option value="">— Tất cả —</option>
+              <option value="Draft">Nháp (Draft)</option>
+              <option value="Review">Chờ duyệt (Review)</option>
+              <option value="Published">Đã phát hành (Published)</option>
+              <option value="Archived">Lưu trữ (Archived)</option>
+            </select>
+          </Field>
           <Field label="Thuộc tính (VD: Ceramic, 12V)">
             <input placeholder="Lọc theo thuộc tính…" value={lstAttribute} onChange={e => setLstAttribute(e.target.value)} />
           </Field>
@@ -269,7 +326,7 @@ export default function ProductsPage() {
           </label>
           <div className="sp" />
           <button className="btn ghost sm" onClick={() => {
-            setQ(''); setProductGrpCode(''); setBrandFilter(''); setFlagActive(''); setLstAttribute('');
+            setQ(''); setProductGrpCode(''); setBrandFilter(''); setFlagActive(''); setApprovalFilter(''); setLstAttribute('');
             setCkbProduct(false); setCkbService(false); setCkbCombo(false);
           }}>Đặt lại</button>
           <button className="btn sm" onClick={loadProducts}>Tìm kiếm</button>
@@ -291,13 +348,14 @@ export default function ProductsPage() {
                 <th className="right">Giá mua</th>
                 <th className="right">Giá bán</th>
                 <th>SL ĐVT</th>
-                <th>Kho</th>
+                <th>Phê duyệt</th>
+                <th>Độ đủ</th>
                 <th>Trạng thái</th>
                 <th className="right">Thao tác</th>
               </tr>
             </thead>
             <tbody>
-              {loading && <tr><td colSpan={13} className="muted center" style={{ padding: 24 }}>Đang tải danh sách hàng hóa…</td></tr>}
+              {loading && <tr><td colSpan={14} className="muted center" style={{ padding: 24 }}>Đang tải danh sách hàng hóa…</td></tr>}
               {!loading && pagedRows.map(p => (
                 <tr key={p.id} className="tr-click" onClick={() => openQuickDetail(p)}>
                   <td onClick={e => e.stopPropagation()}><input type="checkbox" checked={selectedIds.includes(p.id)} onChange={() => toggleRow(p.id)} /></td>
@@ -319,11 +377,8 @@ export default function ProductsPage() {
                   <td className="right">{fmtMoney(p.costPrice)}</td>
                   <td className="right" style={{ fontWeight: 600 }}>{fmtMoney(p.salePrice)}</td>
                   <td className="center"><span className="pill">{p.countPrdBase || 1}</span></td>
-                  <td>
-                    {p.flagSerial === '1' && <span className="badge info">Serial</span>}
-                    {p.flagLot === '1' && <span className="badge warning">LOT</span>}
-                    {p.flagSerial !== '1' && p.flagLot !== '1' && <span className="muted">Thường</span>}
-                  </td>
+                  <td><ApprovalStatusBadge status={p.approvalStatus} /></td>
+                  <td><CompletenessBadge score={p.completenessScore} /></td>
                   <td><ProductStatusBadge status={p.status} /></td>
                   <td className="right" onClick={e => e.stopPropagation()}>
                     <button className="btn ghost sm" onClick={() => setEditingId(p.id)}>Sửa</button>
@@ -331,12 +386,18 @@ export default function ProductsPage() {
                 </tr>
               ))}
               {!loading && pagedRows.length === 0 && (
-                <tr><td colSpan={13} className="muted center" style={{ padding: 28 }}>Không tìm thấy hàng hóa phù hợp.</td></tr>
+                <tr><td colSpan={14} className="muted center" style={{ padding: 28 }}>Không tìm thấy hàng hóa phù hợp.</td></tr>
               )}
             </tbody>
           </table>
         </div>
-        <Pagination total={rows.length} page={page} pageSize={pageSize} onPageChange={setPage} />
+        <Pagination
+          total={rows.length}
+          page={page}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={s => { setPageSize(s); setPage(1) }}
+        />
       </div>
 
       <DetailDrawer
@@ -347,6 +408,8 @@ export default function ProductsPage() {
         badges={detailProd && (
           <>
             <ProductTypeBadge type={detailProd.productType} />
+            <ApprovalStatusBadge status={detailProd.approvalStatus} />
+            <CompletenessBadge score={detailProd.completeness?.score ?? detailProd.completenessScore ?? 0} />
             <ProductStatusBadge status={detailProd.status} />
           </>
         )}
@@ -381,6 +444,68 @@ export default function ProductsPage() {
               <div className="dl-item"><span className="k">Giá bán niêm yết</span><span className="v tnum" style={{ color: 'var(--brand)' }}>{fmtMoney(detailProd.salePrice)}</span></div>
               <div className="dl-item"><span className="k">Định mức tồn kho (Min/Eff/Max)</span><span className="v tnum">{detailProd.qtyMinSt ?? 0} / {detailProd.qtyEffSt ?? 0} / {detailProd.qtyMaxSt ?? 0}</span></div>
               <div className="dl-item"><span className="k">Quản lý kho</span><span className="v">{detailProd.flagSerial === '1' ? 'Theo Serial' : detailProd.flagLot === '1' ? 'Theo Lô (LOT)' : 'Hàng thường'}</span></div>
+              <div className="dl-item"><span className="k">Logistics (Trọng lượng / L×W×H)</span><span className="v tnum">{detailProd.weightGram ?? 0} g · {detailProd.lengthCm ?? 0}×{detailProd.widthCm ?? 0}×{detailProd.heightCm ?? 0} cm</span></div>
+              <div className="dl-item"><span className="k">Maker / Checker</span><span className="v">{detailProd.submittedBy || '—'} → {detailProd.reviewedBy || '—'}</span></div>
+            </div>
+
+            <div className="section-h">Quy trình Phê duyệt Vòng đời SKU (Maker-Checker)</div>
+            <div className="card" style={{ background: 'var(--surface-subtle)', padding: 12, marginBottom: 14 }}>
+              <div className="form-grid-2" style={{ marginBottom: 8 }}>
+                <Field label="Người thao tác (Actor)">
+                  <input value={wfActor} onChange={e => setWfActor(e.target.value)} placeholder="VD: content.staff / checker.mgr" />
+                </Field>
+                <Field label="Ghi chú duyệt / lý do">
+                  <input value={wfNote} onChange={e => setWfNote(e.target.value)} placeholder="Ghi chú chuyển trạng thái…" />
+                </Field>
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {detailProd.approvalStatus === 'Draft' && (
+                  <button type="button" className="btn sm" onClick={() => runWorkflow(detailProd.id, 'Review')}>Trình duyệt (Review)</button>
+                )}
+                {detailProd.approvalStatus === 'Review' && (
+                  <>
+                    <button type="button" className="btn sm" onClick={() => runWorkflow(detailProd.id, 'Published')}>Phê duyệt &amp; Phát hành (Published)</button>
+                    <button type="button" className="btn warning sm" onClick={() => runWorkflow(detailProd.id, 'Draft')}>Trả về Nháp (Draft)</button>
+                  </>
+                )}
+                {detailProd.approvalStatus === 'Published' && (
+                  <button type="button" className="btn gray sm" onClick={() => runWorkflow(detailProd.id, 'Archived')}>Lưu trữ (Archived)</button>
+                )}
+                {detailProd.approvalStatus === 'Archived' && (
+                  <button type="button" className="btn ghost sm" onClick={() => runWorkflow(detailProd.id, 'Draft')}>Mở lại bản Nháp</button>
+                )}
+                {detailProd.approvalNote && <span className="muted" style={{ fontSize: 12, alignSelf: 'center' }}>Ghi chú gần nhất: {detailProd.approvalNote}</span>}
+              </div>
+            </div>
+
+            <div className="section-h">Ma trận Biến thể (Màu sắc × Kích thước) — {(detailProd.variants || []).length} biến thể</div>
+            <div className="card" style={{ background: 'var(--surface-subtle)', padding: 12, marginBottom: 14 }}>
+              <div className="form-grid-3" style={{ marginBottom: 8 }}>
+                <Field label="Trục 1 (Màu sắc, cách dấu phẩy)"><input value={varColors} onChange={e => setVarColors(e.target.value)} /></Field>
+                <Field label="Trục 2 (Kích thước / Đời xe)"><input value={varSizes} onChange={e => setVarSizes(e.target.value)} /></Field>
+                <div style={{ alignSelf: 'flex-end' }}>
+                  <button type="button" className="btn sm" onClick={() => generateVariants(detailProd.id)}>+ Sinh Ma trận Biến thể</button>
+                </div>
+              </div>
+              {(detailProd.variants || []).length > 0 ? (
+                <div className="table-wrap">
+                  <table>
+                    <thead><tr><th>SKU Biến thể</th><th>Màu</th><th>Size</th><th className="right">Giá bán</th><th className="right">Tồn</th><th></th></tr></thead>
+                    <tbody>
+                      {detailProd.variants.map(v => (
+                        <tr key={v.id}>
+                          <td className="mono"><b>{v.skuCode}</b></td>
+                          <td>{v.color}</td>
+                          <td>{v.size}</td>
+                          <td className="right tnum">{fmtMoney(v.salePrice)}</td>
+                          <td className="right tnum">{v.stockQty}</td>
+                          <td className="right"><button type="button" className="btn gray xs" onClick={() => deleteVariantRow(detailProd.id, v.id)}>×</button></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : <p className="muted" style={{ margin: 0 }}>Chưa có biến thể. Nhập 2 trục rồi nhấn Sinh Ma trận Biến thể.</p>}
             </div>
 
             <div className="section-h">Thông tin mở rộng</div>
@@ -623,6 +748,11 @@ export function ProductEditorModal({ id, groups, allProducts, customFieldMap = {
         description: p.description || null,
         flagActive: p.flagActive,
         status: p.flagActive === '0' ? 1 : 0,
+        approvalStatus: p.approvalStatus || (isNew ? 'Draft' : undefined),
+        weightGram: Number(p.weightGram) || 0,
+        lengthCm: Number(p.lengthCm) || 0,
+        widthCm: Number(p.widthCm) || 0,
+        heightCm: Number(p.heightCm) || 0,
         customField1: p.customField1 || null,
         customField2: p.customField2 || null,
         customField3: p.customField3 || null,
@@ -634,6 +764,7 @@ export function ProductEditorModal({ id, groups, allProducts, customFieldMap = {
           componentCodeUser: b.componentCodeUser || b.componentCode,
           componentName: b.componentName,
           quantity: Number(b.quantity) || 1,
+          scrapPct: Number(b.scrapPct) || 0,
           uom: b.uom || 'cái',
           upBuy: Number(b.upBuy) || 0,
           upSell: Number(b.upSell) || 0
@@ -734,6 +865,13 @@ export function ProductEditorModal({ id, groups, allProducts, customFieldMap = {
                     <option value="COMBO">Combo / Gói (COMBO)</option>
                   </select>
                 </Field>
+              </div>
+
+              <div className="form-grid" style={{ marginTop: 10 }}>
+                <Field label="Trọng lượng (gram)"><input type="number" min="0" value={p.weightGram || 0} onChange={e => up('weightGram', e.target.value)} /></Field>
+                <Field label="Chiều dài (cm)"><input type="number" min="0" value={p.lengthCm || 0} onChange={e => up('lengthCm', e.target.value)} /></Field>
+                <Field label="Chiều rộng (cm)"><input type="number" min="0" value={p.widthCm || 0} onChange={e => up('widthCm', e.target.value)} /></Field>
+                <Field label="Chiều cao (cm)"><input type="number" min="0" value={p.heightCm || 0} onChange={e => up('heightCm', e.target.value)} /></Field>
               </div>
 
               <div className="form-grid-2" style={{ marginTop: 10 }}>
@@ -941,8 +1079,9 @@ export function ProductEditorModal({ id, groups, allProducts, customFieldMap = {
                     <tr>
                       <th>Mã thành phần</th>
                       <th>Tên thành phần</th>
-                      <th style={{ width: 90 }}>Số lượng</th>
-                      <th style={{ width: 90 }}>ĐVT</th>
+                      <th style={{ width: 80 }}>Số lượng</th>
+                      <th style={{ width: 72 }}>Hao hụt %</th>
+                      <th style={{ width: 85 }}>ĐVT</th>
                       <th className="right">Đơn giá mua</th>
                       <th className="right">Đơn giá bán</th>
                       <th className="right">Thành tiền bán</th>
@@ -955,6 +1094,7 @@ export function ProductEditorModal({ id, groups, allProducts, customFieldMap = {
                         <td><input value={b.componentCode || ''} onChange={e => up('bom', p.bom.map((x, j) => j === idx ? { ...x, componentCode: e.target.value } : x))} placeholder="Mã SP" /></td>
                         <td><input value={b.componentName || ''} onChange={e => up('bom', p.bom.map((x, j) => j === idx ? { ...x, componentName: e.target.value } : x))} placeholder="Tên thành phần" /></td>
                         <td><input type="number" min="0.01" step="any" value={b.quantity} onChange={e => up('bom', p.bom.map((x, j) => j === idx ? { ...x, quantity: e.target.value } : x))} /></td>
+                        <td><input type="number" min="0" step="0.5" value={b.scrapPct || 0} onChange={e => up('bom', p.bom.map((x, j) => j === idx ? { ...x, scrapPct: e.target.value } : x))} /></td>
                         <td><input value={b.uom || ''} onChange={e => up('bom', p.bom.map((x, j) => j === idx ? { ...x, uom: e.target.value } : x))} /></td>
                         <td><input type="number" min="0" value={b.upBuy || 0} onChange={e => up('bom', p.bom.map((x, j) => j === idx ? { ...x, upBuy: e.target.value } : x))} /></td>
                         <td><input type="number" min="0" value={b.upSell || 0} onChange={e => up('bom', p.bom.map((x, j) => j === idx ? { ...x, upSell: e.target.value } : x))} /></td>
@@ -962,12 +1102,12 @@ export function ProductEditorModal({ id, groups, allProducts, customFieldMap = {
                         <td><button type="button" className="btn gray sm" onClick={() => up('bom', p.bom.filter((_, j) => j !== idx))}>×</button></td>
                       </tr>
                     ))}
-                    {p.bom.length === 0 && <tr><td colSpan={8} className="muted center" style={{ padding: 18 }}>Chưa có dòng thành phần BOM.</td></tr>}
+                    {p.bom.length === 0 && <tr><td colSpan={9} className="muted center" style={{ padding: 18 }}>Chưa có dòng thành phần BOM.</td></tr>}
                   </tbody>
                   {p.bom.length > 0 && (
                     <tfoot>
                       <tr>
-                        <th colSpan={4} className="right">Tổng cộng BOM</th>
+                        <th colSpan={5} className="right">Tổng cộng BOM</th>
                         <th className="right">{fmtMoney(bomBuyTotal)}</th>
                         <th></th>
                         <th className="right">{fmtMoney(bomSellTotal)}</th>
@@ -1010,6 +1150,13 @@ export function ProductEditorModal({ id, groups, allProducts, customFieldMap = {
                     <button type="button" className="btn ghost sm" onClick={() => setPicker('media_drawing')}>Media…</button>
                   </div>
                 </Field>
+              </div>
+
+              <div className="form-grid" style={{ marginTop: 10 }}>
+                <Field label="Trọng lượng (gram)"><input type="number" min="0" value={p.weightGram || 0} onChange={e => up('weightGram', e.target.value)} /></Field>
+                <Field label="Chiều dài (cm)"><input type="number" min="0" value={p.lengthCm || 0} onChange={e => up('lengthCm', e.target.value)} /></Field>
+                <Field label="Chiều rộng (cm)"><input type="number" min="0" value={p.widthCm || 0} onChange={e => up('widthCm', e.target.value)} /></Field>
+                <Field label="Chiều cao (cm)"><input type="number" min="0" value={p.heightCm || 0} onChange={e => up('heightCm', e.target.value)} /></Field>
               </div>
 
               <div className="form-grid-2" style={{ marginTop: 10 }}>

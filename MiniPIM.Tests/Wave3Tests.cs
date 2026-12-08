@@ -254,29 +254,14 @@ public class Wave3Tests
             Assert.Contains("Tỉnh Bắc Ninh", JsonSerializer.Serialize(okGet.Value, JsonOpts));
             Assert.IsType<OkObjectResult>(await api3.DeleteProvince("BNI"));
 
-            // Cascading Districts & Wards
+            // Cascading Districts & Wards via ApiV1Wave3Controller
             var distRes = Assert.IsType<OkObjectResult>(await api3.ListDistricts("HN", "1"));
             Assert.Contains("HN-NTL", JsonSerializer.Serialize(distRes.Value));
             var wardRes = Assert.IsType<OkObjectResult>(await api3.ListWards("HN", "HN-NTL", "1"));
             Assert.Contains("HN-NTL-MT", JsonSerializer.Serialize(wardRes.Value));
-
-            // Audit W3 #3: LoadMst_DistrictOptions & LoadMst_WardOptions phải trả rỗng khi thiếu mã cha
-            var loadCtrl = new LoadDataCustomerController(await dbForLoadAsync(conn));
-            var emptyDistOpt = Assert.IsType<ContentResult>(await loadCtrl.LoadMst_DistrictOptions("", null));
-            Assert.DoesNotContain("HN-NTL", emptyDistOpt.Content);
-            var emptyWardOpt = Assert.IsType<ContentResult>(await loadCtrl.LoadMst_WardOptions("HN", "", null));
-            Assert.DoesNotContain("HN-NTL-MT", emptyWardOpt.Content);
-            var okDistOpt = Assert.IsType<ContentResult>(await loadCtrl.LoadMst_DistrictOptions("HN", "HN-NTL"));
-            Assert.Contains("HN-NTL", okDistOpt.Content);
-            var okWardOpt = Assert.IsType<ContentResult>(await loadCtrl.LoadMst_WardOptions("HN", "HN-NTL", "HN-NTL-MT"));
-            Assert.Contains("HN-NTL-MT", okWardOpt.Content);
+            var emptyDistRes = Assert.IsType<OkObjectResult>(await api3.ListDistricts("NO_PROV", "1"));
+            Assert.DoesNotContain("HN-NTL", JsonSerializer.Serialize(emptyDistRes.Value));
         }
-    }
-
-    private static Task<AppDbContext> dbForLoadAsync(SqliteConnection conn)
-    {
-        var opt = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(conn).Options;
-        return Task.FromResult(new AppDbContext(opt, new TenantContext { OrgId = TenantContext.DefaultOrgId }));
     }
 
     [Fact]

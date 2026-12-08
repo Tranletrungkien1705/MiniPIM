@@ -83,6 +83,16 @@ public class Product : IOrgOwned
 
     // --- Trạng thái & dấu vết ---
     public ProductStatus Status { get; set; } = ProductStatus.Active; // FlagActive ('1' = Active, '0' = Inactive)
+    public string ApprovalStatus { get; set; } = "Draft";     // Draft -> Review -> Published -> Archived
+    public string? SubmittedBy { get; set; }                  // Maker trình duyệt
+    public DateTime? SubmittedAtUtc { get; set; }
+    public string? ReviewedBy { get; set; }                   // Checker phê duyệt / từ chối
+    public DateTime? ReviewedAtUtc { get; set; }
+    public string? ApprovalNote { get; set; }
+    public decimal WeightGram { get; set; }                   // Trọng lượng đóng gói (gram)
+    public decimal LengthCm { get; set; }                     // Chiều dài (cm)
+    public decimal WidthCm { get; set; }                      // Chiều rộng (cm)
+    public decimal HeightCm { get; set; }                     // Chiều cao (cm)
     public DateTime? DTimeUsed { get; set; }                  // DTimeUsed — Thời điểm đã phát sinh sử dụng (chặn xóa Mst_Product_Delete_InvalidDTimeUsed)
     public string? CustomField1 { get; set; }                 // CustomField1 — Trường mở rộng 1
     public string? CustomField2 { get; set; }                 // CustomField2 — Trường mở rộng 2
@@ -99,6 +109,7 @@ public class Product : IOrgOwned
     public List<ProductAttribute> Attributes { get; set; } = [];
     public List<BomLine> Bom { get; set; } = [];
     public List<ProductUnit> Units { get; set; } = [];
+    public List<ProductVariant> Variants { get; set; } = [];
 }
 
 /// <summary>Đơn vị tính quy đổi phụ của sản phẩm (ListUnitCode — ProductInformation.cshtml:388 / ProductInformation_Update.cshtml:680).</summary>
@@ -140,6 +151,7 @@ public class BomLine : IOrgOwned
     public string? ComponentCodeUser { get; set; }            // mp_ProductCodeUser — Mã hàng thành phần hiển thị
     public string ComponentName { get; set; } = "";           // mp_ProductName — Tên hàng thành phần
     public decimal Quantity { get; set; } = 1;                // Qty — Số lượng định mức
+    public decimal ScrapPct { get; set; }                     // ScrapPct — Tỷ lệ hao hụt (%)
     public string Uom { get; set; } = "cái";                  // UnitCode — Đơn vị tính thành phần
     public decimal UpBuy { get; set; }                        // mp_UPBuy — Giá mua thành phần
     public decimal UpSell { get; set; }                       // mp_UPSell — Giá bán thành phần
@@ -406,6 +418,7 @@ public class SpecPrice : IOrgOwned
     public string? EffectDTimeEnd { get; set; }               // EffectDTimeEnd — Ngày kết thúc hiệu lực (yyyy-MM-dd)
     public string? Remark { get; set; }                       // Remark — Ghi chú chính sách giá
     public string FlagActive { get; set; } = "1";             // FlagActive — Trạng thái hiệu lực ('1'/'0')
+    public bool AllowBelowCostOverride { get; set; }          // Cho phép bán dưới giá vốn (có phê duyệt ngoại lệ)
     public DateTime LogLUDTimeUtc { get; set; } = DateTime.UtcNow; // LogLUDTimeUTC — Thời điểm cập nhật UTC
     public string? LogLUBy { get; set; }                      // LogLUBy — Người cập nhật
 }
@@ -509,4 +522,39 @@ public class MediaAsset : IOrgOwned
     public string? CreateBy { get; set; }                     // CreateBy — Người tải lên
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow; // CreatedAt — Thời điểm tạo UTC
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow; // UpdatedAt — Thời điểm cập nhật UTC
+}
+
+/// <summary>Biến thể đa chiều của sản phẩm (Màu sắc × Kích thước / Quy cách).</summary>
+public class ProductVariant : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public int ProductId { get; set; }
+    public string SkuCode { get; set; } = "";
+    public string Color { get; set; } = "";
+    public string Size { get; set; } = "";
+    public string? SpecLabel { get; set; }
+    public decimal CostPrice { get; set; }
+    public decimal SalePrice { get; set; }
+    public int StockQty { get; set; }
+    public string? Barcode { get; set; }
+    public string FlagActive { get; set; } = "1";
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+    public Product Product { get; set; } = null!;
+}
+
+/// <summary>Nhật ký đồng bộ &amp; Outbox phân phối đa kênh (Shopee, TikTokShop, Lazada, MiniDMS, MiniWMS, QinvoiceLite).</summary>
+public class ChannelSyncLog : IOrgOwned
+{
+    public int Id { get; set; }
+    public Guid OrgId { get; set; }
+    public int ProductId { get; set; }
+    public string ProductCode { get; set; } = "";
+    public string ChannelCode { get; set; } = "";
+    public int CompletenessScore { get; set; }
+    public string ReadinessStatus { get; set; } = "READY";    // READY | BLOCKED | SYNCED
+    public string? MissingFieldsJson { get; set; }
+    public string? PayloadPreviewJson { get; set; }
+    public string? SyncedBy { get; set; }
+    public DateTime SyncedAtUtc { get; set; } = DateTime.UtcNow;
 }

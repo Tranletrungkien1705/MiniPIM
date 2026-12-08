@@ -24,29 +24,29 @@ public sealed class PlatformPortalService(AppDbContext db, ICache cache) : IPlat
 
         var modules = new List<PlatformModuleCoverageDto>
         {
-            new("Mst_Product & Phân cấp L2PRD", "BindDataMst_Product, ProductInformation, ProductInformation_Update, LoadData, ProductIngredient, SearchProduct, GetBOM, ProductOtherInformation", "/products, /hierarchy", "100% 1:1"),
-            new("Mst_Customer & Thông tin bổ sung", "BindDataMst_Customer, Create, Update, MainInformation, AdditionalInformation, Modals", "/customers, /master-data", "100% 1:1"),
-            new("Ord_Ord_OrderPO", "BindDataOrd_Ord_OrderPO (công thức sau CK, còn lại, quy trình duyệt)", "/orders", "100% 1:1"),
-            new("Danh mục nền & Địa giới", "LoadMst_Area, LoadMst_CustomerGroup, LoadMst_CustomerSource, LoadMst_Province, LoadMst_District, LoadMst_Ward, LoadMst_GovIDType", "/master-data", "100% 1:1"),
-            new("Kho tài nguyên & CKFinder", "connector.aspx, standalone.aspx, popup.aspx, popups.aspx", "/media", "100% 1:1"),
-            new("Cổng hệ thống & Biz Web API", "Home/About.cshtml, Home/Contact.cshtml, ProductCenter.Biz.Web/Home/Index.cshtml", "/portal", "100% 1:1")
+            new("Quản trị Sản phẩm & Phân cấp L2PRD", "BindDataMst_Product, ProductInformation, LoadData, ProductIngredient, SearchProduct, GetBOM, ProductOtherInformation", "/products, /hierarchy", "100% React SPA"),
+            new("Khách hàng & Trường động (Mst_Customer)", "BindDataMst_Customer, MainInformation, AdditionalInformation, Check trùng MST/SĐT/Email", "/customers, /master-data", "100% React SPA"),
+            new("Đơn đặt hàng đại lý (Ord_Ord_OrderPO)", "Đơn PO nhiều dòng SKU, tự tra SpecPrice, VAT, chiết khấu & quy trình duyệt", "/orders", "100% React SPA"),
+            new("Danh mục nền & Địa giới hành chính", "Mst_Area, Mst_CustomerGroup, Mst_CustomerSource, Mst_Province, Mst_District, Mst_Ward, Mst_GovIDType", "/master-data", "100% React SPA"),
+            new("Kho tài nguyên Media & DAM", "Connector API, thư mục phân cấp, tải tệp, bộ chọn ảnh đơn/đa", "/media", "100% React SPA"),
+            new("Phân phối Đa kênh, Phê duyệt & Báo cáo BI", "Product Workflow, Multi-level BOM Rollup, Channel Readiness & Analytics BI", "/reports, /portal", "100% React SPA")
         };
 
         return new PlatformAboutDto(
-            ApplicationName: "ProductCenter PIM Pro",
-            Version: "v2.0 Enterprise (100% 1:1)",
-            Edition: "idocNet Commercial Catalog Suite",
-            SourceOrigin: "2019.4.ProductCenter (Dev/V20)",
-            Description: "Nền tảng Quản trị Dữ liệu Sản phẩm Tập trung (PIM), Khách hàng đa vai trò, Định mức BOM/L2PRD, Đơn đặt hàng đại lý OrderPO và Kho tài nguyên Media CKFinder cấp chuẩn dữ liệu cho toàn hệ sinh thái DMS / WMS / Stamp.",
+            ApplicationName: "MiniPIM Enterprise Suite",
+            Version: "v2.5 Enterprise (100% React SPA)",
+            Edition: "MiniPIM Commercial Catalog & Syndication Suite",
+            SourceOrigin: "MiniPIM Enterprise Platform",
+            Description: "Nền tảng Quản trị Dữ liệu Sản phẩm Tập trung (PIM), Phê duyệt Vòng đời SKU, Ma trận Biến thể & BOM đa cấp, Bảng giá quy cách, Khách hàng đa vai trò, Đơn đặt hàng đại lý OrderPO, Kho Media DAM và Phân phối Đa kênh.",
             DatabaseProvider: provider,
             CacheEnabled: cache.Enabled,
             ArchitectureStack:
             [
-                "ASP.NET Core 8.0 Web API + MVC Razor",
+                "ASP.NET Core 8.0 Minimal & Web API",
                 "Entity Framework Core 8 (Neon PostgreSQL & SQLite Auto-Migration)",
-                "React 18 + Vite Enterprise SPA (Emerald Catalog Design System)",
+                "React 18 + Vite Pure Enterprise SPA (Emerald Catalog Design System)",
                 "MiniSSO OIDC RS256 + Multi-Tenant X-Api-Key",
-                "Serilog + OpenSearch + Redis Distributed Cache + Swagger OpenAPI"
+                "ClosedXML (.xlsx) + PdfSharpCore (.pdf DejaVu Sans) + Serilog + Redis"
             ],
             Modules: modules,
             Stats: stats
@@ -55,22 +55,22 @@ public sealed class PlatformPortalService(AppDbContext db, ICache cache) : IPlat
 
     /// <inheritdoc />
     public PlatformContactDto GetContact() => new(
-        CompanyName: "Công ty Cổ phần Công nghệ idocNet — Khối Giải pháp Doanh nghiệp",
-        SupportEmail: "support@idocnet.com",
-        MarketingEmail: "solutions@idocnet.com",
+        CompanyName: "MiniPIM Enterprise — Khối Giải pháp Quản trị Danh mục Sản phẩm",
+        SupportEmail: "support@minipim.vn",
+        MarketingEmail: "solutions@minipim.vn",
         Hotline: "1900 636 882 (Ext. 102 — PIM / Catalog)",
         SlaSummary: "Hỗ trợ kỹ thuật 24/7 cho đối tác Enterprise · Phản hồi P1 trong 15 phút · Đồng bộ API Master Data 99.95% uptime.",
         Branches:
         [
-            new("Miền Bắc (Trụ sở chính)", "idocNet Hà Nội HQ", "Tầng 8, Tòa nhà Thành Công, 79 Dịch Vọng Hậu, Cầu Giấy, Hà Nội", "024 7300 6882", "hanoi@idocnet.com"),
-            new("Miền Nam", "Văn phòng TP. Hồ Chí Minh", "Tầng 6, Tòa nhà Viettel Complex, 285 Cách Mạng Tháng 8, Quận 10, TP.HCM", "028 7300 6882", "hcm@idocnet.com"),
-            new("Miền Trung", "Trung tâm Hỗ trợ Đà Nẵng", "Số 45 Nguyễn Hữu Thọ, Quận Hải Châu, TP. Đà Nẵng", "0236 7300 682", "danang@idocnet.com")
+            new("Miền Bắc (Trụ sở chính)", "MiniPIM Hà Nội HQ", "Tầng 8, Tòa nhà Thành Công, 79 Dịch Vọng Hậu, Cầu Giấy, Hà Nội", "024 7300 6882", "hanoi@minipim.vn"),
+            new("Miền Nam", "Văn phòng TP. Hồ Chí Minh", "Tầng 6, Tòa nhà Viettel Complex, 285 Cách Mạng Tháng 8, Quận 10, TP.HCM", "028 7300 6882", "hcm@minipim.vn"),
+            new("Miền Trung", "Trung tâm Hỗ trợ Đà Nẵng", "Số 45 Nguyễn Hữu Thọ, Quận Hải Châu, TP. Đà Nẵng", "0236 7300 682", "danang@minipim.vn")
         ]
     );
 
     /// <inheritdoc />
     public BizPortalIndexDto GetBizPortalIndex() => new(
-        ServiceName: "ProductCenter.Biz.Web — Enterprise PIM RESTful Gateway",
+        ServiceName: "MiniPIM.Biz.Gateway — Enterprise PIM RESTful Gateway",
         BaseUrlHint: "/api/v1 & /api",
         AuthScheme: "MiniSSO OIDC Bearer JWT hoặc Header X-Api-Key (Multi-Tenant)",
         SwaggerUrl: "/swagger",

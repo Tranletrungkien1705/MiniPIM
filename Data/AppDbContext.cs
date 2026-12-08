@@ -28,6 +28,8 @@ public class AppDbContext : DbContext
     public DbSet<MstWard> MstWards => Set<MstWard>();
     public DbSet<MstGovIdType> MstGovIdTypes => Set<MstGovIdType>();
     public DbSet<MediaAsset> MediaAssets => Set<MediaAsset>();
+    public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
+    public DbSet<ChannelSyncLog> ChannelSyncLogs => Set<ChannelSyncLog>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -47,6 +49,10 @@ public class AppDbContext : DbContext
             e.Property(x => x.QtyMinSt).HasPrecision(18, 3);
             e.Property(x => x.QtyEffSt).HasPrecision(18, 3);
             e.Property(x => x.QtyMaxSt).HasPrecision(18, 3);
+            e.Property(x => x.WeightGram).HasPrecision(18, 2);
+            e.Property(x => x.LengthCm).HasPrecision(18, 2);
+            e.Property(x => x.WidthCm).HasPrecision(18, 2);
+            e.Property(x => x.HeightCm).HasPrecision(18, 2);
             e.HasOne(x => x.Group).WithMany().HasForeignKey(x => x.GroupId);
             e.HasQueryFilter(x => x.OrgId == _orgId);
         });
@@ -66,6 +72,7 @@ public class AppDbContext : DbContext
         b.Entity<BomLine>(e =>
         {
             e.Property(x => x.Quantity).HasPrecision(18, 3);
+            e.Property(x => x.ScrapPct).HasPrecision(5, 2);
             e.Property(x => x.UpBuy).HasPrecision(18, 2);
             e.Property(x => x.UpSell).HasPrecision(18, 2);
             e.HasOne(x => x.Product).WithMany(x => x.Bom).HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);
@@ -155,6 +162,19 @@ public class AppDbContext : DbContext
         b.Entity<MediaAsset>(e =>
         {
             e.HasIndex(x => new { x.OrgId, x.ResourceType, x.FolderPath, x.FileName, x.IsFolder }).IsUnique();
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
+        b.Entity<ProductVariant>(e =>
+        {
+            e.HasIndex(x => new { x.OrgId, x.SkuCode }).IsUnique();
+            e.Property(x => x.CostPrice).HasPrecision(18, 2);
+            e.Property(x => x.SalePrice).HasPrecision(18, 2);
+            e.HasOne(x => x.Product).WithMany(x => x.Variants).HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
+        b.Entity<ChannelSyncLog>(e =>
+        {
+            e.HasIndex(x => new { x.OrgId, x.ChannelCode, x.ProductCode });
             e.HasQueryFilter(x => x.OrgId == _orgId);
         });
     }

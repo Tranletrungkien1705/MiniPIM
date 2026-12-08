@@ -29,6 +29,8 @@ public class ApiV1Wave3Controller(AppDbContext db) : ControllerBase
             return NotFound(new { errorCode = "Mst_Product_CheckDB_ProductNotFound", error = "Không tìm thấy hàng hóa." });
 
         var (totalBuy, totalSell) = ProductCenterBiz.ComputeBomTotals(prod.Bom);
+        var allProds = await db.Products.Include(p => p.Bom).ToDictionaryAsync(p => p.Code, p => p, StringComparer.OrdinalIgnoreCase);
+        var rollup = ProductCenterBiz.ComputeMultiLevelBomRollup(prod.Code, allProds);
         return Ok(new
         {
             productId = prod.Id,
@@ -36,10 +38,45 @@ public class ApiV1Wave3Controller(AppDbContext db) : ControllerBase
             productCodeUser = prod.ProductCodeUser ?? prod.Code,
             productName = prod.Name,
             productType = prod.ProductType,
+            salePrice = prod.SalePrice,
+            costPrice = prod.CostPrice,
             count = prod.Bom.Count,
             totalBuyAmount = totalBuy,
             totalSellAmount = totalSell,
+            rolledUpCost = rollup.RolledUpCost,
+            rolledUpSell = rollup.RolledUpSell,
+            marginPct = rollup.MarginPct,
+            costDriftPct = rollup.CostDriftPct,
+            marginErosionAlert = rollup.MarginErosionAlert,
+            maxDepth = rollup.MaxDepth,
+            breakdown = rollup.Breakdown,
             items = prod.Bom.Select(b => ToBomDto(prod, b))
+        });
+    }
+
+    [HttpGet("products/{id:int}/bom-rollup")]
+    public async Task<IActionResult> GetProductBomRollup(int id)
+    {
+        var prod = await db.Products.Include(p => p.Bom).FirstOrDefaultAsync(p => p.Id == id);
+        if (prod == null)
+            return NotFound(new { errorCode = "Mst_Product_CheckDB_ProductNotFound", error = "Không tìm thấy hàng hóa." });
+
+        var allProds = await db.Products.Include(p => p.Bom).ToDictionaryAsync(p => p.Code, p => p, StringComparer.OrdinalIgnoreCase);
+        var rollup = ProductCenterBiz.ComputeMultiLevelBomRollup(prod.Code, allProds);
+        return Ok(new
+        {
+            productId = prod.Id,
+            productCode = prod.Code,
+            productName = prod.Name,
+            costPrice = prod.CostPrice,
+            salePrice = prod.SalePrice,
+            rolledUpCost = rollup.RolledUpCost,
+            rolledUpSell = rollup.RolledUpSell,
+            marginPct = rollup.MarginPct,
+            costDriftPct = rollup.CostDriftPct,
+            marginErosionAlert = rollup.MarginErosionAlert,
+            maxDepth = rollup.MaxDepth,
+            breakdown = rollup.Breakdown
         });
     }
 
@@ -110,6 +147,7 @@ public class ApiV1Wave3Controller(AppDbContext db) : ControllerBase
                 ComponentCodeUser = string.IsNullOrWhiteSpace(item.ComponentCodeUser) ? (cp?.ProductCodeUser ?? cCode) : item.ComponentCodeUser.Trim(),
                 ComponentName = compName,
                 Quantity = item.Quantity,
+                ScrapPct = Math.Max(0m, item.ScrapPct),
                 Uom = string.IsNullOrWhiteSpace(item.Uom) ? (cp?.Uom ?? "cái") : item.Uom.Trim(),
                 UpBuy = item.UpBuy ?? cp?.CostPrice ?? 0,
                 UpSell = item.UpSell ?? cp?.SalePrice ?? 0,
@@ -119,12 +157,26 @@ public class ApiV1Wave3Controller(AppDbContext db) : ControllerBase
             });
         }
 
+        // Kiểm tra chu trình BOM đa cấp (DFS: A -> B -> C -> A bị chặn)
+        var allBomEdges = await db.BomLines
+            .Where(b => b.ProductId != prod.Id && b.ProductCodeParent != null)
+            .Select(b => new { Parent = b.ProductCodeParent!, Child = b.ComponentCode })
+            .ToListAsync();
+        var graph = allBomEdges
+            .GroupBy(x => x.Parent, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Select(x => x.Child).ToList(), StringComparer.OrdinalIgnoreCase);
+        var (hasCycle, cyclePath) = ProductCenterBiz.DetectBomCycle(prod.Code, newLines.Select(x => x.ComponentCode), graph);
+        if (hasCycle)
+            return BadRequest(new { errorCode = "Mst_Product_BomCycleDetected", error = $"Phát hiện chu trình BOM đa cấp không hợp lệ: {cyclePath}" });
+
         db.BomLines.RemoveRange(prod.Bom);
         prod.Bom = newLines;
         prod.UpdatedAt = DateTime.Now;
         await db.SaveChangesAsync();
 
         var (totalBuy, totalSell) = ProductCenterBiz.ComputeBomTotals(prod.Bom);
+        var allProds = await db.Products.Include(p => p.Bom).ToDictionaryAsync(p => p.Code, p => p, StringComparer.OrdinalIgnoreCase);
+        var rollup = ProductCenterBiz.ComputeMultiLevelBomRollup(prod.Code, allProds);
         return Ok(new
         {
             productId = prod.Id,
@@ -132,8 +184,15 @@ public class ApiV1Wave3Controller(AppDbContext db) : ControllerBase
             count = prod.Bom.Count,
             totalBuyAmount = totalBuy,
             totalSellAmount = totalSell,
+            rolledUpCost = rollup.RolledUpCost,
+            marginPct = rollup.MarginPct,
+            marginErosionAlert = rollup.MarginErosionAlert,
+            maxDepth = rollup.MaxDepth,
+            breakdown = rollup.Breakdown,
             items = prod.Bom.Select(b => ToBomDto(prod, b)),
-            message = "Lưu danh sách hàng thành phần (BOM) thành công!"
+            message = rollup.MarginErosionAlert
+                ? "Đã lưu BOM (Cảnh báo: Giá thành BOM làm xói mòn biên lợi nhuận < 10% hoặc vượt giá vốn gốc > 5%!)"
+                : "Lưu danh sách hàng thành phần (BOM) thành công!"
         });
     }
 
@@ -417,6 +476,7 @@ public class ApiV1Wave3Controller(AppDbContext db) : ControllerBase
             componentName = b.ComponentName,
             qty = b.Quantity,
             quantity = b.Quantity,
+            scrapPct = b.ScrapPct,
             uom = b.Uom,
             upBuy = b.UpBuy,
             amountBuy,
@@ -476,6 +536,7 @@ public class BomItemReq
     public string? ComponentCodeUser { get; set; }
     public string? ComponentName { get; set; }
     public decimal Quantity { get; set; } = 1;
+    public decimal ScrapPct { get; set; }
     public string? Uom { get; set; }
     public decimal? UpBuy { get; set; }
     public decimal? UpSell { get; set; }

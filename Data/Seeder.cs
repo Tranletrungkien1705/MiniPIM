@@ -102,6 +102,16 @@ public static class Seeder
                 ProductOrigin = it.origin, ProductStd = "OEM-ISO9001", ProductExpiry = it.prodType == "SERVICE" ? null : "36 tháng",
                 Barcode = "893" + Math.Abs(it.code.GetHashCode()).ToString().PadLeft(10, '0')[..10],
                 Description = it.prodType == "SERVICE" ? $"Gói dịch vụ xưởng chuẩn — {it.name}" : $"Phụ tùng chính hãng — {it.name}",
+                ApprovalStatus = it.code == "PT-CAN-TRUOC-SF" ? "Review" : it.code == "PT-THAM-SAN-5D" ? "Draft" : "Published",
+                SubmittedBy = it.code == "PT-CAN-TRUOC-SF" ? "content.staff" : "system",
+                SubmittedAtUtc = DateTime.UtcNow,
+                ReviewedBy = it.code is "PT-CAN-TRUOC-SF" or "PT-THAM-SAN-5D" ? null : "category.mgr",
+                ReviewedAtUtc = it.code is "PT-CAN-TRUOC-SF" or "PT-THAM-SAN-5D" ? null : DateTime.UtcNow,
+                WeightGram = it.prodType == "SERVICE" ? 0 : 850,
+                LengthCm = it.prodType == "SERVICE" ? 0 : 24,
+                WidthCm = it.prodType == "SERVICE" ? 0 : 18,
+                HeightCm = it.prodType == "SERVICE" ? 0 : 14,
+                ImageUrl = it.code == "PT-THAM-SAN-5D" ? null : "/api/v1/media/content/4",
                 CodeGuid = Guid.NewGuid().ToString("N"),
                 CreateBy = "system", LuBy = "system", CreateDTimeUtc = DateTime.UtcNow, UpdatedAt = DateTime.Now,
                 Attributes = it.attrs.Select(a => new ProductAttribute { Name = a.k, Value = a.v }).ToList()
@@ -147,6 +157,9 @@ public static class Seeder
                 FlagSell = "1", FlagBuy = "1", QtyMinSt = 5, QtyEffSt = 15, QtyMaxSt = 80,
                 ProductOrigin = "Hàn Quốc", ProductStd = "OEM-ISO9001", ProductExpiry = "36 tháng",
                 CodeGuid = Guid.NewGuid().ToString("N"),
+                ApprovalStatus = "Published",
+                WeightGram = 420, LengthCm = 14, WidthCm = 12, HeightCm = 12,
+                ImageUrl = "/api/v1/media/content/4",
                 Description = "Biến thể BASEPRD cùng dòng Lọc dầu động cơ",
                 CreateBy = "system", LuBy = "system", CreateDTimeUtc = DateTime.UtcNow, UpdatedAt = DateTime.Now,
                 Attributes = [new() { Name = "Phiên bản", Value = "OEM" }],
@@ -169,13 +182,66 @@ public static class Seeder
                 FlagSell = "1", FlagBuy = "1", QtyMinSt = 4, QtyEffSt = 16, QtyMaxSt = 60,
                 ProductOrigin = "Thái Lan", ProductStd = "DOT-ECE", ProductExpiry = "60 tháng",
                 CodeGuid = Guid.NewGuid().ToString("N"),
+                ApprovalStatus = "Published",
+                WeightGram = 11500, LengthCm = 68, WidthCm = 68, HeightCm = 23,
+                ImageUrl = "/api/v1/media/content/6",
                 Description = "Biến thể kích thước R18 cho dòng SUV/Crossover",
                 CreateBy = "system", LuBy = "system", CreateDTimeUtc = DateTime.UtcNow, UpdatedAt = DateTime.Now,
                 Attributes = [new() { Name = "Kích thước", Value = "225/55R18" }, new() { Name = "Dòng lốp", Value = "Primacy 4" }]
             });
         }
 
-        // Các sản phẩm COMBO có BOM (ProductIngredient / GetBOM)
+        // Các sản phẩm COMBO & BOM đa cấp (ProductIngredient / GetBOM / Multi-Level BOM Rollup)
+        if (existProdCodes.Add("SUB-BO-LOC"))
+        {
+            addedProducts = true;
+            db.Products.Add(new Product
+            {
+                Code = "SUB-BO-LOC", ProductCodeUser = "SUB-BO-LOC", ProductCodeRoot = "SUB-BO-LOC", ProductCodeBase = "SUB-BO-LOC",
+                ProductType = "PRODUCT", ProductLevelSys = "ROOTPRD",
+                Name = "Cụm bộ lọc động cơ (Bán thành phẩm)", ProductNameEn = "Engine Filter Sub-Assembly", GroupId = GId("BDG"),
+                BrandCode = "MOBIS", BrandName = "Hyundai Mobis",
+                Uom = "bộ", ValConvert = 1, VatRateCode = "VAT10",
+                CostPrice = 210_000, SalePrice = 350_000,
+                FlagSell = "1", FlagBuy = "1", ApprovalStatus = "Published",
+                WeightGram = 950, LengthCm = 28, WidthCm = 22, HeightCm = 14,
+                ProductOrigin = "Hàn Quốc", ProductStd = "OEM-ISO9001", ImageUrl = "/api/v1/media/content/4",
+                Description = "Bán thành phẩm cấp 2 gồm lọc dầu + lọc gió động cơ",
+                CreateBy = "system", CreateDTimeUtc = DateTime.UtcNow, UpdatedAt = DateTime.Now,
+                Attributes = [new() { Name = "Cấp BOM", Value = "Cụm bán thành phẩm" }, new() { Name = "Hãng", Value = "Hyundai Mobis" }],
+                Bom =
+                [
+                    new() { ProductCodeParent = "SUB-BO-LOC", ComponentCode = "PT-LOC-DAU", ComponentCodeUser = "PT-LOC-DAU", ComponentName = "Lọc dầu động cơ", Quantity = 1, ScrapPct = 2, Uom = "cái", UpBuy = 85_000, UpSell = 150_000, FlagActive = "1", LogLUBy = "system" },
+                    new() { ProductCodeParent = "SUB-BO-LOC", ComponentCode = "PT-LOC-GIO", ComponentCodeUser = "PT-LOC-GIO", ComponentName = "Lọc gió động cơ", Quantity = 1, ScrapPct = 0, Uom = "cái", UpBuy = 120_000, UpSell = 220_000, FlagActive = "1", LogLUBy = "system" }
+                ]
+            });
+        }
+
+        if (existProdCodes.Add("KIT-BD-PRO"))
+        {
+            addedProducts = true;
+            db.Products.Add(new Product
+            {
+                Code = "KIT-BD-PRO", ProductCodeUser = "KIT-BD-PRO", ProductCodeRoot = "KIT-BD-PRO", ProductCodeBase = "KIT-BD-PRO",
+                ProductType = "COMBO", ProductLevelSys = "ROOTPRD",
+                Name = "Bộ Kit bảo dưỡng Pro (BOM đa cấp)", ProductNameEn = "Pro Maintenance Kit Multi-Level", GroupId = GId("BDG"),
+                BrandCode = "MOBIS", BrandName = "Hyundai Mobis",
+                Uom = "bộ", ValConvert = 1, VatRateCode = "VAT10",
+                CostPrice = 690_000, SalePrice = 1_190_000,
+                FlagSell = "1", FlagBuy = "0", ApprovalStatus = "Published",
+                WeightGram = 4800, LengthCm = 35, WidthCm = 28, HeightCm = 24,
+                ProductOrigin = "Hàn Quốc", ProductStd = "OEM-ISO9001", ImageUrl = "/api/v1/media/content/7",
+                Description = "Kit bảo dưỡng BOM đa cấp sử dụng cụm bán thành phẩm SUB-BO-LOC và dầu nhớt 5W-30",
+                CreateBy = "system", CreateDTimeUtc = DateTime.UtcNow, UpdatedAt = DateTime.Now,
+                Attributes = [new() { Name = "Chu kỳ", Value = "10.000km" }, new() { Name = "Loại", Value = "Multi-Level BOM" }],
+                Bom =
+                [
+                    new() { ProductCodeParent = "KIT-BD-PRO", ComponentCode = "SUB-BO-LOC", ComponentCodeUser = "SUB-BO-LOC", ComponentName = "Cụm bộ lọc động cơ (Bán thành phẩm)", Quantity = 1, ScrapPct = 0, Uom = "bộ", UpBuy = 210_000, UpSell = 350_000, FlagActive = "1", LogLUBy = "system" },
+                    new() { ProductCodeParent = "KIT-BD-PRO", ComponentCode = "PT-DAU-NHOT", ComponentCodeUser = "PT-DAU-NHOT", ComponentName = "Dầu nhớt 5W-30 (1L)", Quantity = 4, ScrapPct = 1.5m, Uom = "lít", UpBuy = 130_000, UpSell = 210_000, FlagActive = "1", LogLUBy = "system" }
+                ]
+            });
+        }
+
         if (existProdCodes.Add("COMBO-BD1"))
         {
             addedProducts = true;
@@ -860,6 +926,117 @@ public static class Seeder
             }
             await db.SaveChangesAsync();
         }
+
+        // 7. Backfill ApprovalStatus & Logistics dims cho sản phẩm cũ nếu thiếu
+        var needBackfill = await db.Products.Where(p => string.IsNullOrEmpty(p.ApprovalStatus) || (p.ProductType != "SERVICE" && p.WeightGram == 0)).ToListAsync();
+        if (needBackfill.Count > 0)
+        {
+            foreach (var pr in needBackfill)
+            {
+                if (string.IsNullOrEmpty(pr.ApprovalStatus)) pr.ApprovalStatus = "Published";
+                if (pr.ProductType != "SERVICE" && pr.WeightGram == 0)
+                {
+                    pr.WeightGram = 750;
+                    pr.LengthCm = 22;
+                    pr.WidthCm = 16;
+                    pr.HeightCm = 12;
+                }
+            }
+            await db.SaveChangesAsync();
+        }
+
+        // 8. Seed Ma trận Biến thể (ProductVariants)
+        if (!await db.ProductVariants.AnyAsync())
+        {
+            var matProd = await db.Products.FirstOrDefaultAsync(p => p.Code == "PT-THAM-SAN-5D");
+            var tireProd = await db.Products.FirstOrDefaultAsync(p => p.Code == "PT-LOP");
+            var variants = new List<ProductVariant>();
+            if (matProd != null)
+            {
+                foreach (var color in new[] { "Đen", "Kem", "Nâu Da Bò" })
+                {
+                    foreach (var size in new[] { "5 Chỗ", "7 Chỗ" })
+                    {
+                        var cCode = color == "Đen" ? "BLK" : color == "Kem" ? "BEI" : "BRN";
+                        var sCode = size == "5 Chỗ" ? "5S" : "7S";
+                        variants.Add(new ProductVariant
+                        {
+                            ProductId = matProd.Id,
+                            SkuCode = $"{matProd.Code}-{cCode}-{sCode}",
+                            Color = color,
+                            Size = size,
+                            SpecLabel = $"{color} · {size}",
+                            CostPrice = size == "7 Chỗ" ? 820_000 : 720_000,
+                            SalePrice = size == "7 Chỗ" ? 1_450_000 : 1_250_000,
+                            StockQty = 25,
+                            FlagActive = "1"
+                        });
+                    }
+                }
+            }
+            if (tireProd != null)
+            {
+                foreach (var spec in new[] { ("Đen", "215/60R17", 1_850_000m, 2_650_000m), ("Đen", "225/55R18", 2_350_000m, 3_250_000m) })
+                {
+                    variants.Add(new ProductVariant
+                    {
+                        ProductId = tireProd.Id,
+                        SkuCode = $"{tireProd.Code}-{spec.Item2.Replace("/", "")}",
+                        Color = spec.Item1,
+                        Size = spec.Item2,
+                        SpecLabel = $"Michelin {spec.Item2}",
+                        CostPrice = spec.Item3,
+                        SalePrice = spec.Item4,
+                        StockQty = 16,
+                        FlagActive = "1"
+                    });
+                }
+            }
+            if (variants.Count > 0)
+            {
+                db.ProductVariants.AddRange(variants);
+                await db.SaveChangesAsync();
+            }
+        }
+
+        // 9. Seed Nhật ký Đồng bộ Đa kênh (ChannelSyncLogs)
+        if (!await db.ChannelSyncLogs.AnyAsync())
+        {
+            var pubProds = await db.Products.Where(p => p.ApprovalStatus == "Published").OrderBy(p => p.Code).Take(4).ToListAsync();
+            var logs = new List<ChannelSyncLog>();
+            foreach (var pr in pubProds)
+            {
+                logs.Add(new ChannelSyncLog
+                {
+                    ProductId = pr.Id,
+                    ProductCode = pr.Code,
+                    ChannelCode = "Shopee",
+                    CompletenessScore = 95,
+                    ReadinessStatus = "SYNCED",
+                    MissingFieldsJson = "[]",
+                    PayloadPreviewJson = $"{{\"sku\":\"{pr.Code}\",\"price\":{pr.SalePrice},\"weight_g\":{pr.WeightGram}}}",
+                    SyncedBy = "system",
+                    SyncedAtUtc = DateTime.UtcNow.AddHours(-2)
+                });
+                logs.Add(new ChannelSyncLog
+                {
+                    ProductId = pr.Id,
+                    ProductCode = pr.Code,
+                    ChannelCode = "MiniDMS",
+                    CompletenessScore = 100,
+                    ReadinessStatus = "SYNCED",
+                    MissingFieldsJson = "[]",
+                    PayloadPreviewJson = $"{{\"sku\":\"{pr.Code}\",\"uom\":\"{pr.Uom}\",\"vat\":\"{pr.VatRateCode}\"}}",
+                    SyncedBy = "system",
+                    SyncedAtUtc = DateTime.UtcNow.AddHours(-1)
+                });
+            }
+            if (logs.Count > 0)
+            {
+                db.ChannelSyncLogs.AddRange(logs);
+                await db.SaveChangesAsync();
+            }
+        }
     }
 
     private static MediaAsset CreateSeedSvgMedia(string resourceType, string folder, string fileName, string desc, string hex, string title, string subtitle)
@@ -1238,7 +1415,42 @@ public static class Seeder
                 "LogLUBy" TEXT NULL
             )
             """,
-            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_ProductCustomFields_OrgId_ProductCustomFieldCode" ON "ProductCustomFields" ("OrgId", "ProductCustomFieldCode")"""
+            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_ProductCustomFields_OrgId_ProductCustomFieldCode" ON "ProductCustomFields" ("OrgId", "ProductCustomFieldCode")""",
+            """
+            CREATE TABLE IF NOT EXISTS "ProductVariants" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_ProductVariants" PRIMARY KEY AUTOINCREMENT,
+                "OrgId" TEXT NOT NULL,
+                "ProductId" INTEGER NOT NULL,
+                "SkuCode" TEXT NOT NULL DEFAULT '',
+                "Color" TEXT NOT NULL DEFAULT '',
+                "Size" TEXT NOT NULL DEFAULT '',
+                "SpecLabel" TEXT NULL,
+                "CostPrice" TEXT NOT NULL DEFAULT '0',
+                "SalePrice" TEXT NOT NULL DEFAULT '0',
+                "StockQty" INTEGER NOT NULL DEFAULT 0,
+                "Barcode" TEXT NULL,
+                "FlagActive" TEXT NOT NULL DEFAULT '1',
+                "CreatedAtUtc" TEXT NOT NULL DEFAULT '2026-01-01 00:00:00',
+                CONSTRAINT "FK_ProductVariants_Products_ProductId" FOREIGN KEY ("ProductId") REFERENCES "Products" ("Id") ON DELETE CASCADE
+            )
+            """,
+            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_ProductVariants_OrgId_SkuCode" ON "ProductVariants" ("OrgId", "SkuCode")""",
+            """
+            CREATE TABLE IF NOT EXISTS "ChannelSyncLogs" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_ChannelSyncLogs" PRIMARY KEY AUTOINCREMENT,
+                "OrgId" TEXT NOT NULL,
+                "ProductId" INTEGER NOT NULL,
+                "ProductCode" TEXT NOT NULL DEFAULT '',
+                "ChannelCode" TEXT NOT NULL DEFAULT '',
+                "CompletenessScore" INTEGER NOT NULL DEFAULT 0,
+                "ReadinessStatus" TEXT NOT NULL DEFAULT 'READY',
+                "MissingFieldsJson" TEXT NULL,
+                "PayloadPreviewJson" TEXT NULL,
+                "SyncedBy" TEXT NULL,
+                "SyncedAtUtc" TEXT NOT NULL DEFAULT '2026-01-01 00:00:00'
+            )
+            """,
+            """CREATE INDEX IF NOT EXISTS "IX_ChannelSyncLogs_OrgId_ChannelCode_ProductCode" ON "ChannelSyncLogs" ("OrgId", "ChannelCode", "ProductCode")"""
         };
         foreach (var s in createTables)
             await db.Database.ExecuteSqlRawAsync(s);
@@ -1288,7 +1500,17 @@ public static class Seeder
             ("CodeGuid", "TEXT NULL"),
             ("CreateBy", "TEXT NULL"),
             ("CreateDTimeUtc", "TEXT NOT NULL DEFAULT '2026-01-01 00:00:00'"),
-            ("LuBy", "TEXT NULL")
+            ("LuBy", "TEXT NULL"),
+            ("ApprovalStatus", "TEXT NOT NULL DEFAULT 'Draft'"),
+            ("SubmittedBy", "TEXT NULL"),
+            ("SubmittedAtUtc", "TEXT NULL"),
+            ("ReviewedBy", "TEXT NULL"),
+            ("ReviewedAtUtc", "TEXT NULL"),
+            ("ApprovalNote", "TEXT NULL"),
+            ("WeightGram", "TEXT NOT NULL DEFAULT '0'"),
+            ("LengthCm", "TEXT NOT NULL DEFAULT '0'"),
+            ("WidthCm", "TEXT NOT NULL DEFAULT '0'"),
+            ("HeightCm", "TEXT NOT NULL DEFAULT '0'")
         };
         foreach (var (col, def) in addProdCols)
         {
@@ -1328,7 +1550,8 @@ public static class Seeder
             ("UpSell", "TEXT NOT NULL DEFAULT '0'"),
             ("FlagActive", "TEXT NOT NULL DEFAULT '1'"),
             ("LogLUDTimeUtc", "TEXT NOT NULL DEFAULT '2026-01-01 00:00:00'"),
-            ("LogLUBy", "TEXT NULL")
+            ("LogLUBy", "TEXT NULL"),
+            ("ScrapPct", "TEXT NOT NULL DEFAULT '0'")
         };
         foreach (var (col, def) in addBomCols)
         {
@@ -1343,6 +1566,12 @@ public static class Seeder
         if (!poCols.Contains("TotalVatAmount"))
         {
             await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"OrderPos\" ADD COLUMN \"TotalVatAmount\" TEXT NOT NULL DEFAULT '0'");
+        }
+
+        var spCols = await GetSqliteColumnsAsync(db, "SpecPrices");
+        if (!spCols.Contains("AllowBelowCostOverride"))
+        {
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"SpecPrices\" ADD COLUMN \"AllowBelowCostOverride\" INTEGER NOT NULL DEFAULT 0");
         }
     }
 
@@ -1371,7 +1600,7 @@ public static class Seeder
     {
         if (!db.Database.IsNpgsql()) return;
         var def = TenantContext.DefaultOrgId;
-        var tables = new[] { "Groups", "Products", "Attributes", "BomLines", "ProductUnits", "Customers", "MstAreas", "CustomerGroups", "CustomerSources", "CustomerDynamicFields", "OrderPos", "OrderPoDtls", "SpecPrices", "ProductCustomFields", "MstProvinces", "MstDistricts", "MstWards", "MstGovIdTypes", "MediaAssets" };
+        var tables = new[] { "Groups", "Products", "Attributes", "BomLines", "ProductUnits", "Customers", "MstAreas", "CustomerGroups", "CustomerSources", "CustomerDynamicFields", "OrderPos", "OrderPoDtls", "SpecPrices", "ProductCustomFields", "MstProvinces", "MstDistricts", "MstWards", "MstGovIdTypes", "MediaAssets", "ProductVariants", "ChannelSyncLogs" };
         var sql = new List<string>
         {
             "CREATE TABLE IF NOT EXISTS minipim.\"Orgs\" (\"Id\" uuid PRIMARY KEY, \"Name\" text NOT NULL DEFAULT '', \"ApiKey\" text NOT NULL DEFAULT '', \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
@@ -1460,7 +1689,22 @@ public static class Seeder
             "CREATE TABLE IF NOT EXISTS minipim.\"OrderPoDtls\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"OrderPoId\" int NOT NULL REFERENCES minipim.\"OrderPos\"(\"Id\") ON DELETE CASCADE, \"OrderPoNo\" text NOT NULL DEFAULT '', \"LineNo\" int NOT NULL DEFAULT 1, \"ProductCode\" text NOT NULL DEFAULT '', \"ProductName\" text NOT NULL DEFAULT '', \"UnitCode\" text NOT NULL DEFAULT 'cái', \"Qty\" numeric(18,3) NOT NULL DEFAULT 1, \"UnitPrice\" numeric(18,2) NOT NULL DEFAULT 0, \"DiscountAmount\" numeric(18,2) NOT NULL DEFAULT 0, \"VatRate\" numeric(5,2) NOT NULL DEFAULT 10, \"VatAmount\" numeric(18,2) NOT NULL DEFAULT 0, \"LineSubtotal\" numeric(18,2) NOT NULL DEFAULT 0, \"LineTotal\" numeric(18,2) NOT NULL DEFAULT 0, \"Remark\" text NULL)",
             "CREATE TABLE IF NOT EXISTS minipim.\"SpecPrices\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"SpecCode\" text NOT NULL DEFAULT '', \"SpecName\" text NULL, \"UnitCode\" text NOT NULL DEFAULT 'cái', \"AreaCode\" text NULL DEFAULT 'ALL', \"CustomerGrpCode\" text NULL DEFAULT 'ALL', \"BuyPrice\" numeric(18,2) NOT NULL DEFAULT 0, \"SellPrice\" numeric(18,2) NOT NULL DEFAULT 0, \"CurrencyCode\" text NOT NULL DEFAULT 'VND', \"DiscountVnd\" numeric(18,2) NOT NULL DEFAULT 0, \"VatRateCode\" text NULL DEFAULT 'VAT10', \"EffectDTimeStart\" text NULL, \"EffectDTimeEnd\" text NULL, \"Remark\" text NULL, \"FlagActive\" text NOT NULL DEFAULT '1', \"LogLUDTimeUtc\" timestamp NOT NULL DEFAULT now(), \"LogLUBy\" text NULL)",
             "CREATE TABLE IF NOT EXISTS minipim.\"ProductCustomFields\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"ProductCustomFieldCode\" text NOT NULL DEFAULT '', \"ProductCustomFieldName\" text NOT NULL DEFAULT '', \"DbPhysicalType\" text NOT NULL DEFAULT 'NVARCHAR(250)', \"FlagActive\" text NOT NULL DEFAULT '1', \"LogLUDTimeUtc\" timestamp NOT NULL DEFAULT now(), \"LogLUBy\" text NULL)",
-            "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_ProductCustomFields_OrgId_ProductCustomFieldCode\" ON minipim.\"ProductCustomFields\" (\"OrgId\", \"ProductCustomFieldCode\")"
+            "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_ProductCustomFields_OrgId_ProductCustomFieldCode\" ON minipim.\"ProductCustomFields\" (\"OrgId\", \"ProductCustomFieldCode\")",
+            "ALTER TABLE minipim.\"Products\" ADD COLUMN IF NOT EXISTS \"ApprovalStatus\" text NOT NULL DEFAULT 'Draft'",
+            "ALTER TABLE minipim.\"Products\" ADD COLUMN IF NOT EXISTS \"SubmittedBy\" text NULL",
+            "ALTER TABLE minipim.\"Products\" ADD COLUMN IF NOT EXISTS \"SubmittedAtUtc\" timestamp NULL",
+            "ALTER TABLE minipim.\"Products\" ADD COLUMN IF NOT EXISTS \"ReviewedBy\" text NULL",
+            "ALTER TABLE minipim.\"Products\" ADD COLUMN IF NOT EXISTS \"ReviewedAtUtc\" timestamp NULL",
+            "ALTER TABLE minipim.\"Products\" ADD COLUMN IF NOT EXISTS \"ApprovalNote\" text NULL",
+            "ALTER TABLE minipim.\"Products\" ADD COLUMN IF NOT EXISTS \"WeightGram\" numeric(18,2) NOT NULL DEFAULT 0",
+            "ALTER TABLE minipim.\"Products\" ADD COLUMN IF NOT EXISTS \"LengthCm\" numeric(18,2) NOT NULL DEFAULT 0",
+            "ALTER TABLE minipim.\"Products\" ADD COLUMN IF NOT EXISTS \"WidthCm\" numeric(18,2) NOT NULL DEFAULT 0",
+            "ALTER TABLE minipim.\"Products\" ADD COLUMN IF NOT EXISTS \"HeightCm\" numeric(18,2) NOT NULL DEFAULT 0",
+            "ALTER TABLE minipim.\"BomLines\" ADD COLUMN IF NOT EXISTS \"ScrapPct\" numeric(5,2) NOT NULL DEFAULT 0",
+            "ALTER TABLE minipim.\"SpecPrices\" ADD COLUMN IF NOT EXISTS \"AllowBelowCostOverride\" boolean NOT NULL DEFAULT false",
+            "CREATE TABLE IF NOT EXISTS minipim.\"ProductVariants\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"ProductId\" int NOT NULL REFERENCES minipim.\"Products\"(\"Id\") ON DELETE CASCADE, \"SkuCode\" text NOT NULL DEFAULT '', \"Color\" text NOT NULL DEFAULT '', \"Size\" text NOT NULL DEFAULT '', \"SpecLabel\" text NULL, \"CostPrice\" numeric(18,2) NOT NULL DEFAULT 0, \"SalePrice\" numeric(18,2) NOT NULL DEFAULT 0, \"StockQty\" int NOT NULL DEFAULT 0, \"Barcode\" text NULL, \"FlagActive\" text NOT NULL DEFAULT '1', \"CreatedAtUtc\" timestamp NOT NULL DEFAULT now())",
+            "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_ProductVariants_OrgId_SkuCode\" ON minipim.\"ProductVariants\" (\"OrgId\", \"SkuCode\")",
+            "CREATE TABLE IF NOT EXISTS minipim.\"ChannelSyncLogs\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL, \"ProductId\" int NOT NULL, \"ProductCode\" text NOT NULL DEFAULT '', \"ChannelCode\" text NOT NULL DEFAULT '', \"CompletenessScore\" int NOT NULL DEFAULT 0, \"ReadinessStatus\" text NOT NULL DEFAULT 'READY', \"MissingFieldsJson\" text NULL, \"PayloadPreviewJson\" text NULL, \"SyncedBy\" text NULL, \"SyncedAtUtc\" timestamp NOT NULL DEFAULT now())"
         };
         foreach (var t in tables) sql.Add($"ALTER TABLE minipim.\"{t}\" ADD COLUMN IF NOT EXISTS \"OrgId\" uuid NOT NULL DEFAULT '{def}'");
         foreach (var s in sql) try { await db.Database.ExecuteSqlRawAsync(s); } catch { }

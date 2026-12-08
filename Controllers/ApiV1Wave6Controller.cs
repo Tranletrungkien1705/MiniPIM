@@ -81,7 +81,8 @@ public class ApiV1Wave6Controller(AppDbContext db) : ControllerBase
         [FromQuery] string specCode,
         [FromQuery] string? unitCode,
         [FromQuery] string? areaCode,
-        [FromQuery] string? customerGrpCode)
+        [FromQuery] string? customerGrpCode,
+        [FromQuery] string? asOfDate = null)
     {
         if (string.IsNullOrWhiteSpace(specCode))
             return BadRequest(new { errorCode = "Mst_SpecPrice_InvalidSpecCode", error = "Thiếu mã hàng hóa (SpecCode)!" });
@@ -94,15 +95,18 @@ public class ApiV1Wave6Controller(AppDbContext db) : ControllerBase
         var targetUnit = string.IsNullOrWhiteSpace(unitCode) ? prd.Uom : unitCode.Trim();
         var targetArea = string.IsNullOrWhiteSpace(areaCode) ? "ALL" : areaCode.Trim();
         var targetGrp = string.IsNullOrWhiteSpace(customerGrpCode) ? "ALL" : customerGrpCode.Trim();
+        var checkDate = string.IsNullOrWhiteSpace(asOfDate) ? DateTime.UtcNow.ToString("yyyy-MM-dd") : asOfDate.Trim();
 
         var candidates = await db.SpecPrices
             .Where(s => s.SpecCode == prd.Code && s.FlagActive == "1")
             .ToListAsync();
 
         var best = candidates
-            .Where(s => s.UnitCode.Equals(targetUnit, StringComparison.OrdinalIgnoreCase))
+            .Where(s => s.UnitCode.Equals(targetUnit, StringComparison.OrdinalIgnoreCase)
+                && ProductCenterBiz.IsSpecPriceEffectiveOnDate(s, checkDate))
             .OrderByDescending(s => (s.AreaCode ?? "ALL").Equals(targetArea, StringComparison.OrdinalIgnoreCase) ? 2 : ((s.AreaCode ?? "ALL") == "ALL" ? 1 : 0))
             .ThenByDescending(s => (s.CustomerGrpCode ?? "ALL").Equals(targetGrp, StringComparison.OrdinalIgnoreCase) ? 2 : ((s.CustomerGrpCode ?? "ALL") == "ALL" ? 1 : 0))
+            .ThenByDescending(s => s.EffectDTimeStart ?? "")
             .FirstOrDefault();
 
         if (best != null)
@@ -150,9 +154,32 @@ public class ApiV1Wave6Controller(AppDbContext db) : ControllerBase
         if (r.DiscountVnd > r.SellPrice && r.SellPrice > 0)
             return BadRequest(new { errorCode = "Mst_SpecPrice_DiscountExceedsPrice", error = "Chiết khấu mặc định không được vượt quá giá bán!" });
 
+        var netSell = r.SellPrice - r.DiscountVnd;
+        if (r.BuyPrice > 0 && netSell < r.BuyPrice && !r.AllowBelowCostOverride)
+            return BadRequest(new { errorCode = "Mst_SpecPrice_BelowCostNotAllowed", error = $"Giá sau chiết khấu ({netSell:N0} đ) thấp hơn giá vốn ({r.BuyPrice:N0} đ)! Bật phê duyệt ngoại lệ nếu cần bán dưới giá vốn." });
+
+        var startStr = r.EffectDTimeStart?.Trim();
+        var endStr = r.EffectDTimeEnd?.Trim();
+        if (!string.IsNullOrEmpty(startStr) && !string.IsNullOrEmpty(endStr) && string.CompareOrdinal(startStr, endStr) > 0)
+            return BadRequest(new { errorCode = "Mst_SpecPrice_InvalidDateRange", error = "Ngày bắt đầu hiệu lực không được lớn hơn ngày kết thúc!" });
+
         var specCode = r.SpecCode.Trim();
         var prd = await db.Products.FirstOrDefaultAsync(p => p.Code == specCode);
         var specName = !string.IsNullOrWhiteSpace(r.SpecName) ? r.SpecName.Trim() : (prd?.Name ?? specCode);
+        var targetUnit = r.UnitCode.Trim();
+        var targetArea = string.IsNullOrWhiteSpace(r.AreaCode) ? "ALL" : r.AreaCode.Trim();
+        var targetGrp = string.IsNullOrWhiteSpace(r.CustomerGrpCode) ? "ALL" : r.CustomerGrpCode.Trim();
+        var targetFlag = r.FlagActive == "0" ? "0" : "1";
+
+        if (targetFlag == "1")
+        {
+            var sameKeyRows = await db.SpecPrices
+                .Where(x => x.Id != r.Id && x.FlagActive == "1" && x.SpecCode == (prd != null ? prd.Code : specCode)
+                    && x.UnitCode == targetUnit && (x.AreaCode ?? "ALL") == targetArea && (x.CustomerGrpCode ?? "ALL") == targetGrp)
+                .ToListAsync();
+            if (sameKeyRows.Any(x => ProductCenterBiz.DatesOverlap(startStr, endStr, x.EffectDTimeStart, x.EffectDTimeEnd)))
+                return BadRequest(new { errorCode = "Mst_SpecPrice_OverlappingDateRange", error = "Đã tồn tại bảng giá hiệu lực trùng khóa (SKU + ĐVT + Khu vực + Nhóm KH) có khoảng ngày giao nhau!" });
+        }
 
         SpecPrice entity;
         if (r.Id > 0)
@@ -170,18 +197,19 @@ public class ApiV1Wave6Controller(AppDbContext db) : ControllerBase
 
         entity.SpecCode = prd?.Code ?? specCode;
         entity.SpecName = specName;
-        entity.UnitCode = r.UnitCode.Trim();
-        entity.AreaCode = string.IsNullOrWhiteSpace(r.AreaCode) ? "ALL" : r.AreaCode.Trim();
-        entity.CustomerGrpCode = string.IsNullOrWhiteSpace(r.CustomerGrpCode) ? "ALL" : r.CustomerGrpCode.Trim();
+        entity.UnitCode = targetUnit;
+        entity.AreaCode = targetArea;
+        entity.CustomerGrpCode = targetGrp;
         entity.BuyPrice = r.BuyPrice;
         entity.SellPrice = r.SellPrice;
         entity.CurrencyCode = string.IsNullOrWhiteSpace(r.CurrencyCode) ? "VND" : r.CurrencyCode.Trim().ToUpperInvariant();
         entity.DiscountVnd = r.DiscountVnd;
         entity.VatRateCode = string.IsNullOrWhiteSpace(r.VatRateCode) ? "VAT10" : r.VatRateCode.Trim().ToUpperInvariant();
-        entity.EffectDTimeStart = r.EffectDTimeStart?.Trim();
-        entity.EffectDTimeEnd = r.EffectDTimeEnd?.Trim();
+        entity.EffectDTimeStart = startStr;
+        entity.EffectDTimeEnd = endStr;
         entity.Remark = r.Remark?.Trim();
-        entity.FlagActive = r.FlagActive == "0" ? "0" : "1";
+        entity.FlagActive = targetFlag;
+        entity.AllowBelowCostOverride = r.AllowBelowCostOverride;
         entity.LogLUDTimeUtc = DateTime.UtcNow;
         entity.LogLUBy = r.LogLUBy ?? User?.Identity?.Name ?? "system";
 
@@ -280,6 +308,7 @@ public class ApiV1Wave6Controller(AppDbContext db) : ControllerBase
         s.EffectDTimeEnd,
         s.Remark,
         s.FlagActive,
+        s.AllowBelowCostOverride,
         s.LogLUDTimeUtc,
         s.LogLUBy
     };
@@ -302,6 +331,7 @@ public class SpecPriceReq
     public string? EffectDTimeEnd { get; set; }
     public string? Remark { get; set; }
     public string? FlagActive { get; set; }
+    public bool AllowBelowCostOverride { get; set; }
     public string? LogLUBy { get; set; }
 }
 

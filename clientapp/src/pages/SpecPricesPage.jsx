@@ -17,7 +17,8 @@ const EMPTY_SPEC_PRICE = () => ({
   effectDTimeStart: new Date().toISOString().slice(0, 10),
   effectDTimeEnd: '2026-12-31',
   remark: '',
-  flagActive: '1'
+  flagActive: '1',
+  allowBelowCostOverride: false
 })
 
 export default function SpecPricesPage() {
@@ -33,7 +34,7 @@ export default function SpecPricesPage() {
   const [customerGrpCode, setCustomerGrpCode] = useState('')
   const [flagActive, setFlagActive] = useState('')
   const [page, setPage] = useState(1)
-  const pageSize = 10
+  const [pageSize, setPageSize] = useState(15)
 
   const [detailRow, setDetailRow] = useState(null)
   const [editing, setEditing] = useState(null)
@@ -61,7 +62,7 @@ export default function SpecPricesPage() {
   }, [])
 
   const items = data.items || []
-  const paged = useMemo(() => items.slice((page - 1) * pageSize, page * pageSize), [items, page])
+  const paged = useMemo(() => items.slice((page - 1) * pageSize, page * pageSize), [items, page, pageSize])
 
   const loadUnitsForSku = async (specCode) => {
     const match = products.find(p => p.code === specCode)
@@ -133,6 +134,28 @@ export default function SpecPricesPage() {
           </div>
         </div>
         <div className="sp" />
+        <button
+          className="btn ghost sm"
+          onClick={() => api.exportTableExcel({
+            title: 'BẢNG GIÁ QUY CÁCH (Mst_SpecPrice)',
+            fileName: 'MiniPIM-SpecPrices.xlsx',
+            headers: ['Mã SKU', 'Tên hàng hóa', 'ĐVT', 'Khu vực', 'Nhóm KH', 'Giá mua', 'Giá bán', 'Chiết khấu', 'Sau CK', 'Hiệu lực'],
+            rows: items.map(r => [r.specCode, r.specName || '', r.unitCode, r.areaCode || 'ALL', r.customerGrpCode || 'ALL', r.buyPrice, r.sellPrice, r.discountVnd, netSell(r), `${r.effectDTimeStart || '—'} → ${r.effectDTimeEnd || '—'}`])
+          }).catch(e => setMsg({ ok: false, text: e.message }))}
+        >
+          Xuất Excel (.xlsx)
+        </button>
+        <button
+          className="btn ghost sm"
+          onClick={() => api.exportTablePdf({
+            title: 'BẢNG GIÁ QUY CÁCH (Mst_SpecPrice)',
+            fileName: 'MiniPIM-SpecPrices.pdf',
+            headers: ['Mã SKU', 'ĐVT', 'Khu vực', 'Nhóm KH', 'Giá mua', 'Giá bán', 'Sau CK', 'Hiệu lực'],
+            rows: items.map(r => [r.specCode, r.unitCode, r.areaCode || 'ALL', r.customerGrpCode || 'ALL', fmtMoney(r.buyPrice), fmtMoney(r.sellPrice), fmtMoney(netSell(r)), `${r.effectDTimeStart || '—'} → ${r.effectDTimeEnd || '—'}`])
+          }).catch(e => setMsg({ ok: false, text: e.message }))}
+        >
+          In / Tải PDF
+        </button>
         <button className="btn" onClick={() => openEditor(null)}>+ Thêm chính sách giá</button>
       </div>
 
@@ -237,7 +260,7 @@ export default function SpecPricesPage() {
             </tbody>
           </table>
         </div>
-        <Pagination total={items.length} page={page} pageSize={pageSize} onPageChange={setPage} />
+        <Pagination total={items.length} page={page} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={s => { setPageSize(s); setPage(1) }} />
       </div>
 
       <DetailDrawer
@@ -354,6 +377,15 @@ export default function SpecPricesPage() {
             </Field>
           </div>
 
+          <div style={{ marginTop: 10 }}>
+            <label className={`check-chip ${editing.allowBelowCostOverride ? 'on' : ''}`}>
+              <input
+                type="checkbox"
+                checked={!!editing.allowBelowCostOverride}
+                onChange={e => setEditing({ ...editing, allowBelowCostOverride: e.target.checked })}
+              /> Phê duyệt ngoại lệ bán dưới giá vốn (Clearance / Promo)
+            </label>
+          </div>
           <div style={{ marginTop: 10 }}>
             <Field label="Ghi chú chính sách">
               <textarea rows={2} value={editing.remark || ''} onChange={e => setEditing({ ...editing, remark: e.target.value })} />

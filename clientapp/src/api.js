@@ -109,6 +109,11 @@ export const api = {
   product: (id) => req(`${BASE_V1}/products/${id}`),
   saveProduct: (b) => req(`${BASE_V1}/products`, { method: 'POST', body: b }),
   updateProduct: (id, b) => req(`${BASE_V1}/products/${id}`, { method: 'PUT', body: b }),
+  workflowProduct: (id, b) => req(`${BASE_V1}/products/${id}/workflow`, { method: 'POST', body: b }),
+  variants: (id) => req(`${BASE_V1}/products/${id}/variants`),
+  generateVariants: (id, b) => req(`${BASE_V1}/products/${id}/variants/generate`, { method: 'POST', body: b }),
+  updateVariant: (variantId, b) => req(`${BASE_V1}/products/variants/${variantId}`, { method: 'PUT', body: b }),
+  deleteVariant: (variantId) => req(`${BASE_V1}/products/variants/${variantId}`, { method: 'DELETE' }),
   stopProducts: (ids) => req(`${BASE_V1}/products/stop`, { method: 'POST', body: { ids } }),
   activeProducts: (ids) => req(`${BASE_V1}/products/active`, { method: 'POST', body: { ids } }),
   deleteProducts: (ids) => req(`${BASE_V1}/products/delete`, { method: 'POST', body: { ids } }),
@@ -121,10 +126,17 @@ export const api = {
   // BOM & Search Ingredient & Other Info
   getBom: (id) => req(`${BASE_V1}/products/${id}/bom`),
   saveBom: (id, items) => req(`${BASE_V1}/products/${id}/bom`, { method: 'POST', body: { items } }),
+  bomRollup: (id) => req(`${BASE_V1}/products/${id}/bom-rollup`),
   searchIngredients: (params = {}) => req(`${BASE_V1}/products/search-ingredient${qs(params)}`),
   bomLookup: (prdid) => req(`${BASE_V1}/products/bom-lookup${qs({ prdid })}`),
   getOtherInfo: (id) => req(`${BASE_V1}/products/${id}/other-info`),
   updateOtherInfo: (id, b) => req(`${BASE_V1}/products/${id}/other-info`, { method: 'PUT', body: b }),
+
+  // Syndication Readiness, Outbox & BI Report
+  syndicationReadiness: (params = {}) => req(`${BASE_V1}/syndication/readiness${qs(params)}`),
+  syndicationSync: (b) => req(`${BASE_V1}/syndication/sync`, { method: 'POST', body: b }),
+  syndicationOutbox: (params = {}) => req(`${BASE_V1}/syndication/outbox${qs(params)}`),
+  pimBiReport: () => req(`${BASE_V1}/reports/pim-bi`),
 
   // Mst_Customer
   customers: (params = {}) => req(`${BASE_V1}/customers${qs(params)}`),

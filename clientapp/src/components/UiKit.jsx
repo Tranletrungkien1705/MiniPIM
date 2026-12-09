@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 
 export function Flash({ msg, onClose }) {
   if (!msg) return null
@@ -21,11 +21,19 @@ export function Field({ label, hint, children, span }) {
   )
 }
 
-export function Modal({ title, onClose, wide, xl, top, children, footer }) {
-  const sizeCls = xl ? 'modal xl' : wide ? 'modal wide' : 'modal'
+export function Modal({ title, onClose, wide, xl, top, small, children, footer }) {
+  const downOnBackdrop = useRef(false)
+  const sizeCls = xl ? 'modal xl' : wide ? 'modal wide' : small ? 'modal sm' : 'modal'
   return (
-    <div className={`modal-bg${top ? ' top' : ''}`} onClick={onClose}>
-      <div className={sizeCls} onClick={e => e.stopPropagation()}>
+    <div
+      className={`modal-bg${top ? ' top' : ''}`}
+      onMouseDown={e => { downOnBackdrop.current = e.target === e.currentTarget }}
+      onClick={e => {
+        if (downOnBackdrop.current && e.target === e.currentTarget) onClose()
+        downOnBackdrop.current = false
+      }}
+    >
+      <div className={sizeCls} role="dialog" aria-modal="true">
         <div className="modal-head">
           <h2>{title}</h2>
           <button type="button" className="btn gray sm" onClick={onClose}>Đóng</button>
@@ -38,6 +46,7 @@ export function Modal({ title, onClose, wide, xl, top, children, footer }) {
 }
 
 export function DetailDrawer({ open, title, subtitle, badges, wide, onClose, footer, children }) {
+  const downOnBackdrop = useRef(false)
   React.useEffect(() => {
     if (!open) return
     const onKey = (e) => { if (e.key === 'Escape') onClose?.() }
@@ -47,8 +56,18 @@ export function DetailDrawer({ open, title, subtitle, badges, wide, onClose, foo
 
   if (!open) return null
   return (
-    <div className="drawer-bg" onClick={onClose} role="dialog" aria-modal="true" aria-label={title || 'Chi tiết'}>
-      <div className={`drawer${wide ? ' wide' : ''}`} onClick={e => e.stopPropagation()}>
+    <div
+      className="drawer-bg"
+      onMouseDown={e => { downOnBackdrop.current = e.target === e.currentTarget }}
+      onClick={e => {
+        if (downOnBackdrop.current && e.target === e.currentTarget) onClose?.()
+        downOnBackdrop.current = false
+      }}
+      role="dialog"
+      aria-modal="true"
+      aria-label={title || 'Chi tiết'}
+    >
+      <div className={`drawer${wide ? ' wide' : ''}`}>
         <div className="drawer-head">
           <div style={{ minWidth: 0, flex: 1 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>

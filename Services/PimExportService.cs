@@ -47,7 +47,14 @@ internal sealed class PimUnicodeFontResolver : IFontResolver
         lock (SyncLock)
         {
             if (_initialized) return;
-            GlobalFontSettings.FontResolver ??= new PimUnicodeFontResolver();
+            try
+            {
+                GlobalFontSettings.FontResolver = new PimUnicodeFontResolver();
+            }
+            catch (InvalidOperationException)
+            {
+                // FontResolver already settled in process
+            }
             _initialized = true;
         }
     }

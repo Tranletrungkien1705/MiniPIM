@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, fmtMoney } from '../api'
 import { Field, Modal } from '../components/UiKit'
+import { useVinaPageExport } from '../vinacore-ui/index.js'
 
 const SCREEN_GROUPS = [
   {
@@ -236,6 +237,32 @@ export default function ScreensCatalogPage() {
 
   const totalCount = useMemo(() => SCREEN_GROUPS.reduce((s, g) => s + g.screens.length, 0), [])
 
+  useVinaPageExport({
+    title: 'Danh mục Màn hình Nghiệp vụ (React SPA)',
+    onExportExcel: () => {
+      const flat = filteredGroups.flatMap(g =>
+        g.screens.map(s => [g.module, s.file, s.desc, s.spaRoute || g.spaRoute, s.apiEndpoint || g.apiEndpoint, (s.fields || []).join(', ')])
+      )
+      return api.exportTableExcel({
+        title: 'Danh mục Tất cả Màn hình Nghiệp vụ MiniPIM',
+        fileName: 'MiniPIM-Screens-Catalog.xlsx',
+        headers: ['Phân hệ', 'Mã màn hình', 'Mô tả nghiệp vụ', 'Route SPA', 'API Endpoint', 'Các trường dữ liệu'],
+        rows: flat
+      })
+    },
+    onExportPdf: () => {
+      const flat = filteredGroups.flatMap(g =>
+        g.screens.map(s => [g.module, s.file, s.desc, s.spaRoute || g.spaRoute, s.apiEndpoint || g.apiEndpoint])
+      )
+      return api.exportTablePdf({
+        title: 'DANH MỤC MÀN HÌNH NGHIỆP VỤ MINIPIM (REACT SPA)',
+        fileName: 'MiniPIM-Screens-Catalog.pdf',
+        headers: ['Phân hệ', 'Màn hình', 'Mô tả', 'Route SPA', 'API'],
+        rows: flat
+      })
+    }
+  }, [filteredGroups])
+
   return (
     <>
       <div className="toolbar">
@@ -246,8 +273,6 @@ export default function ScreensCatalogPage() {
           </div>
         </div>
         <div className="sp" />
-        <button className="btn ghost sm" onClick={() => api.exportPimExcel().catch(() => {})}>Xuất Excel (.xlsx)</button>
-        <button className="btn ghost sm" onClick={() => api.exportPimPdf().catch(() => {})}>In / Tải PDF</button>
         <span className="badge success">100% Pure React ({totalCount} màn hình)</span>
       </div>
 

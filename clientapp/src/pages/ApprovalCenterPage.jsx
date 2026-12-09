@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { api, fmtDateTime, fmtMoney } from '../api'
 import { ApprovalStatusBadge, CompletenessBadge, Field, Flash, Modal, OrderStatusBadge } from '../components/UiKit'
 import { Icon } from '../components/EnterprisePrimitives'
+import { useVinaPageExport } from '../vinacore-ui/index.js'
 
 export default function ApprovalCenterPage() {
   const [data, setData] = useState(null)
@@ -74,6 +75,30 @@ export default function ApprovalCenterPage() {
   const priceAlerts = data?.priceAlerts || []
   const publishedProds = products.filter(p => p.approvalStatus === 'Published').slice(0, 12)
 
+  const buildApprovalRows = (forPdf) => {
+    const out = [
+      ...pendingProducts.map(p => ['SKU', p.code, p.name, p.approvalStatus, `${p.completenessScore}%`]),
+      ...pendingOrders.map(o => [forPdf ? 'PO' : 'OrderPO', o.orderPoNo, o.dealerSubName || o.dealerCode, o.ordStatus, forPdf ? fmtMoney(o.totalPriceAfterDiscount) : o.totalPriceAfterDiscount])
+    ]
+    return out.length > 0 ? out : [['—', '—', 'Không có hồ sơ chờ phê duyệt', 'Clean', '0']]
+  }
+
+  useVinaPageExport({
+    title: 'Trung tâm Phê duyệt Đa tầng (Maker-Checker)',
+    onExportExcel: () => api.exportTableExcel({
+      title: 'Hàng chờ Phê duyệt PIM & Đơn hàng PO',
+      fileName: 'MiniPIM-Approvals.xlsx',
+      headers: ['Loại', 'Mã', 'Tên / Đối tượng', 'Trạng thái', 'Completeness / Giá trị'],
+      rows: buildApprovalRows(false)
+    }),
+    onExportPdf: () => api.exportTablePdf({
+      title: 'BÁO CÁO HÀNG CHỜ PHÊ DUYỆT TẬP TRUNG',
+      fileName: 'MiniPIM-Approvals.pdf',
+      headers: ['Loại', 'Mã', 'Tên / Đối tượng', 'Trạng thái', 'Chỉ số'],
+      rows: buildApprovalRows(true)
+    })
+  }, [pendingProducts, pendingOrders])
+
   return (
     <>
       <div className="toolbar">
@@ -88,24 +113,6 @@ export default function ApprovalCenterPage() {
           <input value={actor} onChange={e => setActor(e.target.value)} placeholder="Người duyệt (Checker)" title="Tài khoản Checker thực hiện duyệt" />
         </div>
         <button type="button" className="btn ghost sm" onClick={loadAll}><Icon name="refresh" size={14} /> Làm mới</button>
-        <button type="button" className="btn ghost sm" onClick={() => api.exportTableExcel({
-          title: 'Hang cho Phe duyet PIM',
-          fileName: 'MiniPIM-Approvals.xlsx',
-          headers: ['Loại', 'Mã', 'Tên / Đối tượng', 'Trạng thái', 'Completeness / Giá trị'],
-          rows: [
-            ...pendingProducts.map(p => ['SKU', p.code, p.name, p.approvalStatus, `${p.completenessScore}%`]),
-            ...pendingOrders.map(o => ['OrderPO', o.orderPoNo, o.dealerSubName || o.dealerCode, o.ordStatus, o.totalPriceAfterDiscount])
-          ]
-        }).catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="file" size={14} /> Xuất Excel (.xlsx)</button>
-        <button type="button" className="btn ghost sm" onClick={() => api.exportTablePdf({
-          title: 'BÁO CÁO HÀNG CHỜ PHÊ DUYỆT TẬP TRUNG',
-          fileName: 'MiniPIM-Approvals.pdf',
-          headers: ['Loại', 'Mã', 'Tên / Đối tượng', 'Trạng thái', 'Chỉ số'],
-          rows: [
-            ...pendingProducts.map(p => ['SKU', p.code, p.name, p.approvalStatus, `${p.completenessScore}%`]),
-            ...pendingOrders.map(o => ['PO', o.orderPoNo, o.dealerSubName || o.dealerCode, o.ordStatus, fmtMoney(o.totalPriceAfterDiscount)])
-          ]
-        }).catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="printer" size={14} /> In / Tải PDF</button>
       </div>
 
       <Flash msg={msg} onClose={() => setMsg(null)} />

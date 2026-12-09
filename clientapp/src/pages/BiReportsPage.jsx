@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { api, fmtDateTime, fmtMoney } from '../api'
 import { ApprovalStatusBadge, CompletenessBadge, DetailDrawer, Field, Flash, Modal, Pagination } from '../components/UiKit'
 import { EnterpriseBarChart, EnterpriseDonutChart, Icon } from '../components/EnterprisePrimitives'
+import { useVinaPageExport } from '../vinacore-ui/index.js'
 
 const REPORT_TABS = ['completeness', 'bom_margin', 'price_gov', 'syndication', 'dam_compliance']
 
@@ -138,10 +139,9 @@ export default function BiReportsPage() {
     } catch (e) { setMsg({ ok: false, text: e.message }) }
   }
 
-  const exportCurrentBi = async (fmt) => {
-    let spec
+  const buildBiExportSpec = () => {
     if (tab === 'price_gov') {
-      spec = {
+      return {
         title: 'BÁO CÁO QUẢN TRỊ BẢNG GIÁ & RỦI RO BIÊN LỢI NHUẬN',
         subtitle: `Tổng cấu hình: ${priceRows.length}  |  Dưới giá vốn: ${bi?.kpis?.belowCostPriceCount ?? 0}  |  Sắp hết hạn: ${bi?.kpis?.expiringSoonPriceCount ?? 0}`,
         fileName: 'MiniPIM-BI-SpecPrice-Governance',
@@ -153,8 +153,9 @@ export default function BiReportsPage() {
           p.belowCost ? 'Bán dưới vốn' : p.isExpired ? 'Hết hạn' : p.isExpiringSoon ? 'Sắp hết hạn' : 'Hợp lệ'
         ])
       }
-    } else if (tab === 'bom_margin') {
-      spec = {
+    }
+    if (tab === 'bom_margin') {
+      return {
         title: 'BÁO CÁO GIÁ THÀNH BOM ĐA CẤP & XÓI MÒN BIÊN LỢI NHUẬN',
         subtitle: `Tổng SKU: ${skuRows.length}  |  SKU cảnh báo xói mòn biên: ${bi?.kpis?.marginErosionCount ?? 0}`,
         fileName: 'MiniPIM-BI-BOM-Margin',
@@ -164,25 +165,55 @@ export default function BiReportsPage() {
           `${r.marginPct}%`, r.bomDepth, r.marginErosionAlert ? 'Xói mòn biên' : 'An toàn'
         ])
       }
-    } else {
-      spec = {
-        title: 'BÁO CÁO ĐỘ HOÀN THIỆN CATALOG & ĐỒNG BỘ ĐA KÊNH',
-        subtitle: `Điểm TB: ${bi?.kpis?.avgCompleteness ?? 0}%  |  SKU sẵn sàng: ${bi?.kpis?.readySkus ?? 0}/${bi?.kpis?.totalSkus ?? 0}`,
-        fileName: 'MiniPIM-BI-Completeness-Syndication',
-        headers: ['Mã SKU', 'Tên hàng hóa', 'Nhóm', 'Trạng thái duyệt', 'Completeness %', 'Biên LN %', 'Trường còn thiếu'],
-        rows: skuRows.map(r => [
-          r.code, r.name, r.groupName, r.approvalStatus, `${r.completenessScore}%`, `${r.marginPct}%`,
-          (r.missingFields || []).join(', ') || 'Đầy đủ'
-        ])
+    }
+    if (tab === 'syndication') {
+      return {
+        title: 'BÁO CÁO ĐỒNG BỘ ĐA KÊNH & ĐỘ SẴN SÀNG OUTBOX',
+        subtitle: `Tổng SKU: ${readinessRows.length}  |  Outbox Logs: ${outbox.length}`,
+        fileName: 'MiniPIM-BI-Syndication-Outbox',
+        headers: ['Mã SKU', 'Tên hàng hóa', 'Duyệt', 'Completeness %', 'Shopee', 'TikTokShop', 'Website', 'MiniDMS', 'QinvoiceLite'],
+        rows: readinessRows.map(r => {
+          const fmtCh = (ch) => {
+            const ev = r.channels?.[ch]
+            if (!ev) return '—'
+            return `${ev.score ?? 0}% (${ev.status})`
+          }
+          return [r.code, r.name, r.approvalStatus, `${r.completenessScore}%`, fmtCh('Shopee'), fmtCh('TikTokShop'), fmtCh('Website'), fmtCh('MiniDMS'), fmtCh('QinvoiceLite')]
+        })
       }
     }
-    try {
-      if (fmt === 'xlsx') await api.exportTableExcel(spec)
-      else await api.exportTablePdf(spec)
-    } catch (e) {
-      setMsg({ ok: false, text: e.message })
+    if (tab === 'dam_compliance') {
+      return {
+        title: 'BÁO CÁO DAM & TUÂN THỦ PHÁP LÝ VN 2026',
+        subtitle: `Tổng tệp DAM: ${bi?.damCoverage?.totalAssets ?? 0}  |  Có Xuất xứ: ${bi?.compliance2026?.withOriginPct ?? 0}%  |  VAT: ${bi?.compliance2026?.withVatPct ?? 0}%`,
+        fileName: 'MiniPIM-BI-DAM-Compliance',
+        headers: ['Kênh / Chỉ tiêu', 'Loại / Nhóm', 'Ảnh Min (px) / Kết quả', 'Min Completeness', 'Auto-Sync / Ghi chú'],
+        rows: [
+          ['SKU có ảnh đại diện DAM', 'DAM Coverage', `${bi?.damCoverage?.skusWithImagePct ?? 100}%`, `${bi?.damCoverage?.channelReadyImages ?? 0} ảnh >=800px`, `${bi?.damCoverage?.taggedAssets ?? 0} đã gắn tag`],
+          ['Xuất xứ (NĐ 111/2021)', 'Pháp lý VN 2026', `${bi?.compliance2026?.withOriginPct ?? 0}%`, '100%', 'Nhãn gốc xuất xứ'],
+          ['Thuế suất VAT (TT78)', 'Pháp lý VN 2026', `${bi?.compliance2026?.withVatPct ?? 0}%`, '100%', 'Hóa đơn QinvoiceLite'],
+          ['Barcode / GTIN GS1', 'Pháp lý VN 2026', `${bi?.compliance2026?.withBarcodeOrGtinPct ?? 0}%`, '100%', 'Định danh chuẩn GS1'],
+          ...channelConfigs.map(ch => [ch.channelCode, ch.channelType, `${ch.minImagePx}px`, `${ch.minCompleteness}%`, ch.autoSyncOnPublish ? 'Auto-Sync Bật' : 'Auto-Sync Tắt'])
+        ]
+      }
+    }
+    return {
+      title: 'BÁO CÁO ĐỘ HOÀN THIỆN CATALOG & ĐỒNG BỘ ĐA KÊNH',
+      subtitle: `Điểm TB: ${bi?.kpis?.avgCompleteness ?? 0}%  |  SKU sẵn sàng: ${bi?.kpis?.readySkus ?? 0}/${bi?.kpis?.totalSkus ?? 0}`,
+      fileName: 'MiniPIM-BI-Completeness-Syndication',
+      headers: ['Mã SKU', 'Tên hàng hóa', 'Nhóm', 'Trạng thái duyệt', 'Completeness %', 'Biên LN %', 'Trường còn thiếu'],
+      rows: skuRows.map(r => [
+        r.code, r.name, r.groupName, r.approvalStatus, `${r.completenessScore}%`, `${r.marginPct}%`,
+        (r.missingFields || []).join(', ') || 'Đầy đủ'
+      ])
     }
   }
+
+  useVinaPageExport({
+    title: buildBiExportSpec().title,
+    onExportExcel: bi ? () => api.exportTableExcel(buildBiExportSpec()) : null,
+    onExportPdf: bi ? () => api.exportTablePdf(buildBiExportSpec()) : null
+  }, [tab, bi, skuRows, priceRows, readinessRows, outbox, channelConfigs])
 
   const kpis = bi?.kpis || {}
 
@@ -197,8 +228,6 @@ export default function BiReportsPage() {
         </div>
         <div className="sp" />
         <button className="btn ghost sm" onClick={loadAll}><Icon name="refresh" size={14} /> Làm mới</button>
-        <button className="btn ghost sm" onClick={() => exportCurrentBi('xlsx')}><Icon name="file" size={14} /> Xuất Excel (.xlsx)</button>
-        <button className="btn ghost sm" onClick={() => exportCurrentBi('pdf')}><Icon name="printer" size={14} /> In / Tải PDF</button>
       </div>
 
       <Flash msg={msg} onClose={() => setMsg(null)} />

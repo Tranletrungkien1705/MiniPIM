@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { api } from '../api'
 import { Flash } from '../components/UiKit'
 import { Icon } from '../components/EnterprisePrimitives'
+import { useVinaPageExport } from '../vinacore-ui/index.js'
 
 const PORTAL_TABS = ['about', 'contact', 'biz']
 
@@ -48,6 +49,79 @@ export default function SystemPortalPage() {
       setTryRes({ path: samplePath, ok: false, data: { error: e.message } })
     }
   }
+
+  useVinaPageExport(
+    tab === 'about'
+      ? {
+          title: 'Giới thiệu Hệ thống & Phân hệ MiniPIM',
+          onExportExcel: about
+            ? () => api.exportTableExcel({
+                title: 'Tổng quan Hệ thống & Phân hệ MiniPIM Enterprise',
+                fileName: 'MiniPIM-Portal-About.xlsx',
+                headers: ['Phân hệ nghiệp vụ', 'Đường dẫn SPA', 'Trạng thái', 'CSDL'],
+                rows: (about.modules || []).map(m => [cleanText(m.moduleName), m.targetRoute, 'Đang hoạt động', about.databaseProvider || 'Database'])
+              })
+            : null,
+          onExportPdf: about
+            ? () => api.exportTablePdf({
+                title: 'TỔNG QUAN HỆ THỐNG & PHÂN HỆ MINIPIM',
+                fileName: 'MiniPIM-Portal-About.pdf',
+                headers: ['Phân hệ nghiệp vụ', 'Đường dẫn SPA', 'Trạng thái'],
+                rows: (about.modules || []).map(m => [cleanText(m.moduleName), m.targetRoute, 'Đang hoạt động'])
+              })
+            : null
+        }
+      : tab === 'contact'
+        ? {
+            title: 'Danh bạ Hỗ trợ & Chi nhánh MiniPIM',
+            onExportExcel: contact
+              ? () => api.exportTableExcel({
+                  title: 'Danh bạ Trung tâm Hỗ trợ & Chi nhánh Khu vực',
+                  fileName: 'MiniPIM-Portal-Contact.xlsx',
+                  headers: ['Khu vực', 'Văn phòng / Chi nhánh', 'Địa chỉ', 'Điện thoại', 'Email Kỹ thuật'],
+                  rows: (contact.branches || []).map(b => [b.region, cleanText(b.officeName), b.address, b.phone, contact.supportEmail || ''])
+                })
+              : null,
+            onExportPdf: contact
+              ? () => api.exportTablePdf({
+                  title: 'DANH BẠ HỖ TRỢ & CHI NHÁNH MINIPIM',
+                  fileName: 'MiniPIM-Portal-Contact.pdf',
+                  headers: ['Khu vực', 'Văn phòng', 'Địa chỉ', 'Điện thoại'],
+                  rows: (contact.branches || []).map(b => [b.region, cleanText(b.officeName), b.address, b.phone])
+                })
+              : null
+          }
+        : {
+            title: 'Cổng Kết nối Dữ liệu & API MiniPIM',
+            onExportExcel: biz
+              ? () => {
+                  const rows = (biz.endpointGroups || []).flatMap(g =>
+                    (g.endpoints || []).map(ep => [cleanText(g.groupTitle), ep.method, ep.path, cleanText(ep.summary)])
+                  )
+                  return api.exportTableExcel({
+                    title: 'Danh mục Cổng Kết nối Dữ liệu Doanh nghiệp',
+                    fileName: 'MiniPIM-Portal-Endpoints.xlsx',
+                    headers: ['Nhóm dịch vụ', 'Phương thức', 'Đường dẫn API', 'Mô tả nghiệp vụ'],
+                    rows
+                  })
+                }
+              : null,
+            onExportPdf: biz
+              ? () => {
+                  const rows = (biz.endpointGroups || []).flatMap(g =>
+                    (g.endpoints || []).map(ep => [cleanText(g.groupTitle), ep.method, ep.path, cleanText(ep.summary)])
+                  )
+                  return api.exportTablePdf({
+                    title: 'DANH MỤC CỔNG KẾT NỐI DỮ LIỆU MINIPIM',
+                    fileName: 'MiniPIM-Portal-Endpoints.pdf',
+                    headers: ['Nhóm dịch vụ', 'Method', 'Endpoint', 'Mô tả'],
+                    rows
+                  })
+                }
+              : null
+          },
+    [tab, about, contact, biz]
+  )
 
   return (
     <>

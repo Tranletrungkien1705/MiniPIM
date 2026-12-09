@@ -3,7 +3,7 @@
  * Bao gồm: Icon SVG nét mảnh (Lucide-style), Biểu đồ SVG (BarChart, DonutChart),
  * WorkflowStepper, CommandPalette (Ctrl+K), và SkeletonRows.
  */
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 
 /**
  * Biểu tượng vector nét mảnh (16px) theo chuẩn SaaS doanh nghiệp.
@@ -181,10 +181,18 @@ export function CommandPalette({ open, onClose, items = [], onNavigate }) {
       .slice(0, 18)
   }, [items, q])
 
+  const downOnBackdrop = useRef(false)
   if (!open) return null
   return (
-    <div className="modal-bg top" onClick={onClose}>
-      <div className="modal cmd-modal" onClick={e => e.stopPropagation()}>
+    <div
+      className="modal-bg top"
+      onMouseDown={e => { downOnBackdrop.current = e.target === e.currentTarget }}
+      onClick={e => {
+        if (downOnBackdrop.current && e.target === e.currentTarget) onClose()
+        downOnBackdrop.current = false
+      }}
+    >
+      <div className="modal cmd-modal">
         <input autoFocus className="cmd-input" value={q} onChange={e => setQ(e.target.value)}
           onKeyDown={e => {
             if (e.key === 'Escape') onClose()

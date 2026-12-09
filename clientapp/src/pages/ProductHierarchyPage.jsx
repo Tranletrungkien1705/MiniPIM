@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api, fmtMoney } from '../api'
 import { DetailDrawer, Field, Flash, Modal, PopupPickerModal, ProductTypeBadge } from '../components/UiKit'
+import { useVinaPageExport } from '../vinacore-ui/index.js'
 
 const HIERARCHY_TABS = ['tree', 'bom', 'other']
 
@@ -146,6 +147,106 @@ export default function ProductHierarchyPage() {
       setMsg({ ok: true, text: r.data?.message || 'Đã cập nhật thông tin khác!' })
     } catch (e) { setMsg({ ok: false, text: e.message }) }
   }
+
+  useVinaPageExport(
+    tab === 'tree'
+      ? {
+          title: 'Cây Phân cấp Sản phẩm & ĐVT Quy đổi (L2PRD)',
+          onExportExcel: () => {
+            const flat = []
+            treeItems.forEach(base => {
+              flat.push([base.productCodeUser, base.productName, base.productDelType || 'ROOT/BASE', base.unitCode, base.valConvert, base.upBuy, base.upSell])
+              ;(base.level2 || []).forEach(l2 => {
+                flat.push([`↳ ${l2.productCodeUser}`, l2.productName, 'L2PRD (Quy đổi)', l2.unitCode, l2.valConvert, l2.upBuy, l2.upSell])
+              })
+            })
+            return api.exportTableExcel({
+              title: 'Cây Phân cấp Sản phẩm & ĐVT Quy đổi',
+              fileName: 'MiniPIM-Hierarchy-L2PRD.xlsx',
+              headers: ['Mã hàng', 'Tên hàng hóa / Quy đổi', 'Cấp hệ thống', 'ĐVT', 'Hệ số', 'Giá mua', 'Giá bán'],
+              rows: flat
+            })
+          },
+          onExportPdf: () => {
+            const flat = []
+            treeItems.forEach(base => {
+              flat.push([base.productCodeUser, base.productName, base.productDelType || 'ROOT/BASE', base.unitCode, String(base.valConvert), fmtMoney(base.upBuy), fmtMoney(base.upSell)])
+              ;(base.level2 || []).forEach(l2 => {
+                flat.push([`-> ${l2.productCodeUser}`, l2.productName, 'L2PRD', l2.unitCode, String(l2.valConvert), fmtMoney(l2.upBuy), fmtMoney(l2.upSell)])
+              })
+            })
+            return api.exportTablePdf({
+              title: 'CÂY PHÂN CẤP SẢN PHẨM & ĐƠN VỊ TÍNH QUY ĐỔI',
+              fileName: 'MiniPIM-Hierarchy-L2PRD.pdf',
+              headers: ['Mã hàng', 'Tên hàng hóa / Quy đổi', 'Cấp', 'ĐVT', 'Hệ số', 'Giá mua', 'Giá bán'],
+              rows: flat
+            })
+          }
+        }
+      : tab === 'bom'
+        ? {
+            title: `Định mức BOM — ${bomInfo?.productCodeUser || ''}`,
+            onExportExcel: () => api.exportTableExcel({
+              title: `Định mức BOM & Thành phần — ${bomInfo?.productCodeUser || 'SP'} (${bomInfo?.productName || ''})`,
+              fileName: `MiniPIM-BOM-${bomInfo?.productCodeUser || 'SP'}.xlsx`,
+              headers: ['Mã thành phần', 'Tên thành phần', 'SL', 'Hao hụt %', 'ĐVT', 'Giá mua', 'Giá bán', 'Thành tiền bán'],
+              rows: bomRows.length > 0
+                ? bomRows.map(b => [b.componentCode || b.productCode, b.componentName || b.productName, Number(b.qty ?? b.quantity) || 0, Number(b.scrapPct) || 0, b.uom || 'cái', Number(b.upBuy) || 0, Number(b.upSell) || 0, (Number(b.qty ?? b.quantity) || 0) * (Number(b.upSell) || 0)])
+                : [[bomInfo?.productCodeUser || '—', 'Chưa cấu hình thành phần BOM', 0, 0, '—', 0, 0, 0]]
+            }),
+            onExportPdf: () => api.exportTablePdf({
+              title: `ĐỊNH MỨC BOM THÀNH PHẦN — ${bomInfo?.productCodeUser || 'SP'}`,
+              fileName: `MiniPIM-BOM-${bomInfo?.productCodeUser || 'SP'}.pdf`,
+              headers: ['Mã TP', 'Tên thành phần', 'SL', 'Hao hụt %', 'ĐVT', 'Thành tiền bán'],
+              rows: bomRows.length > 0
+                ? bomRows.map(b => [b.componentCode || b.productCode, b.componentName || b.productName, String(b.qty ?? b.quantity ?? 0), `${b.scrapPct ?? 0}%`, b.uom || 'cái', fmtMoney((Number(b.qty ?? b.quantity) || 0) * (Number(b.upSell) || 0))])
+                : [[bomInfo?.productCodeUser || '—', 'Chưa có dòng BOM', '0', '0%', '—', '0 ₫']]
+            })
+          }
+        : {
+            title: 'Thông số Kỹ thuật & Thông tin khác SP',
+            onExportExcel: () => {
+              const p = allProds.find(x => String(x.id) === String(selectedOtherProdId))
+              const infoRows = [
+                ['Mã sản phẩm', p?.code || '—'],
+                ['Tên hàng hóa', p?.name || '—'],
+                ['Tên tiếng Anh', otherInfo?.productNameEn || '—'],
+                ['Xuất xứ', otherInfo?.productOrigin || '—'],
+                ['Tiêu chuẩn chất lượng', otherInfo?.productStd || '—'],
+                ['Quản lý Serial / LOT', otherInfo?.flagSerial === '1' ? 'Serial' : otherInfo?.flagLot === '1' ? 'LOT' : 'Không'],
+                ['Hạn sử dụng / Bảo hành', otherInfo?.productExpiry || '—'],
+                ['Quy cách đóng gói', otherInfo?.productQuyCach || '—'],
+                ['Link nhà sản xuất', otherInfo?.productMnfUrl || '—'],
+                ['Hướng dẫn sử dụng', otherInfo?.productUserGuide || '—']
+              ]
+              return api.exportTableExcel({
+                title: `Thông số Kỹ thuật SP — ${p?.code || ''}`,
+                fileName: `MiniPIM-TechSpec-${p?.code || 'SP'}.xlsx`,
+                headers: ['Thuộc tính', 'Giá trị'],
+                rows: infoRows
+              })
+            },
+            onExportPdf: () => {
+              const p = allProds.find(x => String(x.id) === String(selectedOtherProdId))
+              const infoRows = [
+                ['Mã sản phẩm', p?.code || '—'],
+                ['Tên hàng hóa', p?.name || '—'],
+                ['Tên tiếng Anh', otherInfo?.productNameEn || '—'],
+                ['Xuất xứ', otherInfo?.productOrigin || '—'],
+                ['Tiêu chuẩn chất lượng', otherInfo?.productStd || '—'],
+                ['Quản lý Serial / LOT', otherInfo?.flagSerial === '1' ? 'Serial' : otherInfo?.flagLot === '1' ? 'LOT' : 'Không'],
+                ['Quy cách đóng gói', otherInfo?.productQuyCach || '—']
+              ]
+              return api.exportTablePdf({
+                title: `THÔNG SỐ KỸ THUẬT SẢN PHẨM — ${p?.code || ''}`,
+                fileName: `MiniPIM-TechSpec-${p?.code || 'SP'}.pdf`,
+                headers: ['Thuộc tính', 'Giá trị'],
+                rows: infoRows
+              })
+            }
+          },
+    [tab, treeItems, bomInfo, bomRows, allProds, selectedOtherProdId, otherInfo]
+  )
 
   return (
     <>

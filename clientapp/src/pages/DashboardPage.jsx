@@ -9,7 +9,7 @@ import { useNavigate } from 'react-router-dom'
 import { api, fmtMoney } from '../api'
 import { Flash, OrderStatusBadge } from '../components/UiKit'
 import { EnterpriseBarChart, EnterpriseDonutChart, Icon } from '../components/EnterprisePrimitives'
-import { VinaWorkflowMap } from '../vinacore-ui/index.js'
+import { VinaWorkflowMap, useVinaPageExport } from '../vinacore-ui/index.js'
 
 /**
  * Trang Tổng quan Điều hành PIM (Executive Dashboard).
@@ -33,9 +33,14 @@ export default function DashboardPage() {
     marginAlertCount: 0
   })
   const [err, setErr] = useState('')
-  const [exporting, setExporting] = useState('')
   const [catalogCode, setCatalogCode] = useState('PT-LOC-DAU')
   const [catalogData, setCatalogData] = useState(null)
+
+  useVinaPageExport({
+    title: 'Bảng điều hành Quản trị Danh mục (PIM)',
+    onExportExcel: () => api.exportPimExcel(),
+    onExportPdf: () => api.exportPimPdf()
+  }, [])
 
   const load = async () => {
     setErr('')
@@ -233,26 +238,6 @@ export default function DashboardPage() {
         <div className="sp" />
         {cache && <span className="pill">Bộ nhớ đệm: {cache}</span>}
         <button className="btn ghost sm" onClick={load}><Icon name="refresh" size={14} /> Làm mới</button>
-        <button
-          className="btn ghost sm"
-          disabled={!!exporting}
-          onClick={async () => {
-            setExporting('xlsx')
-            try { await api.exportPimExcel() } catch (e) { setErr(e.message) } finally { setExporting('') }
-          }}
-        >
-          <Icon name="file" size={14} /> {exporting === 'xlsx' ? 'Đang xuất…' : 'Xuất Excel (.xlsx)'}
-        </button>
-        <button
-          className="btn ghost sm"
-          disabled={!!exporting}
-          onClick={async () => {
-            setExporting('pdf')
-            try { await api.exportPimPdf() } catch (e) { setErr(e.message) } finally { setExporting('') }
-          }}
-        >
-          <Icon name="printer" size={14} /> {exporting === 'pdf' ? 'Đang tạo…' : 'In / Tải PDF'}
-        </button>
         <button className="btn sm" onClick={() => nav('/products')}><Icon name="plus" size={14} /> Quản lý hàng hóa</button>
       </div>
 

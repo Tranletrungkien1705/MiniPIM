@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { api, parseJsonSafe } from '../api'
 import { DetailDrawer, Field, Flash, Modal, Pagination, PopupPickerModal, StatusBadge } from '../components/UiKit'
 import MediaPickerModal from '../components/MediaPickerModal'
+import { useVinaPageExport } from '../vinacore-ui/index.js'
 
 const EMPTY_CUSTOMER = () => ({
   id: 0,
@@ -142,6 +143,12 @@ export default function CustomersPage() {
     columnWidths: [14, 28, 10, 14, 22, 24, 14, 18, 18, 16, 16, 16, 12]
   })
 
+  useVinaPageExport({
+    title: 'Danh mục Khách hàng & Đối tác (Mst_Customer)',
+    onExportExcel: () => api.exportTableExcel(buildCustomerExportPayload()),
+    onExportPdf: () => api.exportTablePdf(buildCustomerExportPayload())
+  }, [rows])
+
   return (
     <>
       <div className="toolbar">
@@ -150,24 +157,6 @@ export default function CustomersPage() {
           <div className="muted" style={{ fontSize: 12 }}>Quản lý hồ sơ khách hàng, đại lý, nhà cung cấp, địa bàn và thông tin xuất hóa đơn</div>
         </div>
         <div className="sp" />
-        <button
-          className="btn ghost sm"
-          onClick={async () => {
-            try { await api.exportTableExcel(buildCustomerExportPayload()) }
-            catch (e) { setMsg({ ok: false, text: e.message }) }
-          }}
-        >
-          Xuất Excel (.xlsx)
-        </button>
-        <button
-          className="btn ghost sm"
-          onClick={async () => {
-            try { await api.exportTablePdf(buildCustomerExportPayload()) }
-            catch (e) { setMsg({ ok: false, text: e.message }) }
-          }}
-        >
-          In / Tải PDF
-        </button>
         <button className="btn danger sm" disabled={selectedIds.length === 0} onClick={deleteSelected}>Xóa đã chọn ({selectedIds.length})</button>
         <button className="btn" onClick={() => setEditingId(0)}>+ Thêm khách hàng</button>
       </div>

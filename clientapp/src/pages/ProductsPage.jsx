@@ -4,6 +4,7 @@ import {
   ApprovalStatusBadge, CompletenessBadge, DetailDrawer, Field, Flash, Modal, Pagination, PopupPickerModal, ProductStatusBadge, ProductTypeBadge, StatusBadge
 } from '../components/UiKit'
 import MediaPickerModal from '../components/MediaPickerModal'
+import { useVinaPageExport } from '../vinacore-ui/index.js'
 
 const EMPTY_PRODUCT = () => ({
   id: 0,
@@ -135,6 +136,32 @@ export default function ProductsPage() {
     api.productCustomFields().then(r => setCustomFields(r.data || [])).catch(() => {})
   }, [])
 
+  useVinaPageExport({
+    title: 'Danh mục Hàng hóa (Mst_Product)',
+    onExportExcel: () => api.exportTableExcel({
+      title: 'Danh mục Hàng hóa & BOM (Mst_Product)',
+      subtitle: `Tổng SKU đang hiển thị: ${rows.length}`,
+      fileName: 'MiniPIM-Products.xlsx',
+      headers: ['Mã SKU', 'Mã NB', 'Tên hàng hóa', 'Loại', 'Nhóm', 'Hãng', 'ĐVT', 'VAT', 'Giá mua', 'Giá bán', 'Hoàn thiện %', 'Phê duyệt', 'Trạng thái'],
+      rows: rows.map(p => [
+        p.code, p.productCodeUser || p.code, p.name, p.productType || 'PRODUCT',
+        p.group || p.productGrpCode || '—', p.brandCode || '—', p.uom || 'cái', p.vatRateCode || 'VAT10',
+        p.costPrice ?? 0, p.salePrice ?? 0, `${p.completenessScore ?? 0}%`, p.approvalStatus || 'Draft',
+        p.flagActive === '1' ? 'Đang bán' : 'Ngừng bán'
+      ])
+    }),
+    onExportPdf: () => api.exportTablePdf({
+      title: 'DANH MỤC HÀNG HÓA & ĐỊNH MỨC BOM (Mst_Product)',
+      subtitle: `Tổng SKU theo bộ lọc: ${rows.length}`,
+      fileName: 'MiniPIM-Products.pdf',
+      headers: ['Mã SKU', 'Tên hàng hóa', 'Loại', 'ĐVT', 'Giá mua', 'Giá bán', 'Duyệt', 'Hoàn thiện'],
+      rows: rows.map(p => [
+        p.code, p.name, p.productType || 'PRODUCT', p.uom || 'cái',
+        fmtMoney(p.costPrice), fmtMoney(p.salePrice), p.approvalStatus || 'Draft', `${p.completenessScore ?? 0}%`
+      ])
+    })
+  }, [rows])
+
   const customFieldMap = useMemo(() => {
     const m = {
       CustomField1: 'Mã OEM / Part Number',
@@ -246,22 +273,6 @@ export default function ProductsPage() {
           <div className="muted" style={{ fontSize: 12 }}>Quản trị thông tin sản phẩm, đơn vị tính quy đổi, định mức BOM, bảng giá và thông số kỹ thuật</div>
         </div>
         <div className="sp" />
-        <button
-          className="btn ghost sm"
-          onClick={async () => {
-            try { await api.exportPimExcel() } catch (e) { setMsg({ ok: false, text: e.message }) }
-          }}
-        >
-          Xuất Excel (.xlsx)
-        </button>
-        <button
-          className="btn ghost sm"
-          onClick={async () => {
-            try { await api.exportPimPdf() } catch (e) { setMsg({ ok: false, text: e.message }) }
-          }}
-        >
-          In / Tải PDF
-        </button>
         <button className="btn ghost sm" onClick={() => runBulkAction('active')} disabled={selectedIds.length === 0}>Kích hoạt bán</button>
         <button className="btn warning sm" onClick={() => runBulkAction('stop')} disabled={selectedIds.length === 0}>Ngừng kinh doanh</button>
         <button className="btn danger sm" onClick={() => runBulkAction('delete')} disabled={selectedIds.length === 0}>Xóa ({selectedIds.length})</button>

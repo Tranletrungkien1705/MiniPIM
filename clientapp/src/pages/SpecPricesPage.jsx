@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { api, fmtMoney, MASTER_VAT_RATES } from '../api'
 import { DetailDrawer, Field, Flash, Modal, Pagination, PopupPickerModal, StatusBadge } from '../components/UiKit'
+import { useVinaPageExport } from '../vinacore-ui/index.js'
 
 const EMPTY_SPEC_PRICE = () => ({
   id: 0,
@@ -124,6 +125,22 @@ export default function SpecPricesPage() {
 
   const netSell = (r) => Math.max(0, (Number(r.sellPrice) || 0) - (Number(r.discountVnd) || 0))
 
+  useVinaPageExport({
+    title: 'Bảng giá theo Phiên bản & Quy cách (SpecPrice)',
+    onExportExcel: () => api.exportTableExcel({
+      title: 'Bảng giá theo Quy cách & Phiên bản (Mst_SpecPrice)',
+      fileName: 'MiniPIM-SpecPrices.xlsx',
+      headers: ['Mã SKU', 'Tên hàng hóa', 'ĐVT', 'Khu vực', 'Nhóm KH', 'Giá mua', 'Giá bán', 'Chiết khấu', 'Sau CK', 'Hiệu lực'],
+      rows: items.map(r => [r.specCode, r.specName || '', r.unitCode, r.areaCode || 'ALL', r.customerGrpCode || 'ALL', r.buyPrice, r.sellPrice, r.discountVnd, netSell(r), `${r.effectDTimeStart || '—'} → ${r.effectDTimeEnd || '—'}`])
+    }),
+    onExportPdf: () => api.exportTablePdf({
+      title: 'BẢNG GIÁ QUY CÁCH (Mst_SpecPrice)',
+      fileName: 'MiniPIM-SpecPrices.pdf',
+      headers: ['Mã SKU', 'ĐVT', 'Khu vực', 'Nhóm KH', 'Giá mua', 'Giá bán', 'Sau CK', 'Hiệu lực'],
+      rows: items.map(r => [r.specCode, r.unitCode, r.areaCode || 'ALL', r.customerGrpCode || 'ALL', fmtMoney(r.buyPrice), fmtMoney(r.sellPrice), fmtMoney(netSell(r)), `${r.effectDTimeStart || '—'} → ${r.effectDTimeEnd || '—'}`])
+    })
+  }, [items])
+
   return (
     <>
       <div className="toolbar">
@@ -134,28 +151,6 @@ export default function SpecPricesPage() {
           </div>
         </div>
         <div className="sp" />
-        <button
-          className="btn ghost sm"
-          onClick={() => api.exportTableExcel({
-            title: 'BẢNG GIÁ QUY CÁCH (Mst_SpecPrice)',
-            fileName: 'MiniPIM-SpecPrices.xlsx',
-            headers: ['Mã SKU', 'Tên hàng hóa', 'ĐVT', 'Khu vực', 'Nhóm KH', 'Giá mua', 'Giá bán', 'Chiết khấu', 'Sau CK', 'Hiệu lực'],
-            rows: items.map(r => [r.specCode, r.specName || '', r.unitCode, r.areaCode || 'ALL', r.customerGrpCode || 'ALL', r.buyPrice, r.sellPrice, r.discountVnd, netSell(r), `${r.effectDTimeStart || '—'} → ${r.effectDTimeEnd || '—'}`])
-          }).catch(e => setMsg({ ok: false, text: e.message }))}
-        >
-          Xuất Excel (.xlsx)
-        </button>
-        <button
-          className="btn ghost sm"
-          onClick={() => api.exportTablePdf({
-            title: 'BẢNG GIÁ QUY CÁCH (Mst_SpecPrice)',
-            fileName: 'MiniPIM-SpecPrices.pdf',
-            headers: ['Mã SKU', 'ĐVT', 'Khu vực', 'Nhóm KH', 'Giá mua', 'Giá bán', 'Sau CK', 'Hiệu lực'],
-            rows: items.map(r => [r.specCode, r.unitCode, r.areaCode || 'ALL', r.customerGrpCode || 'ALL', fmtMoney(r.buyPrice), fmtMoney(r.sellPrice), fmtMoney(netSell(r)), `${r.effectDTimeStart || '—'} → ${r.effectDTimeEnd || '—'}`])
-          }).catch(e => setMsg({ ok: false, text: e.message }))}
-        >
-          In / Tải PDF
-        </button>
         <button className="btn" onClick={() => openEditor(null)}>+ Thêm chính sách giá</button>
       </div>
 

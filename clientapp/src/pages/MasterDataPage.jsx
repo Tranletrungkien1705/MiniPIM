@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api } from '../api'
 import { DetailDrawer, Field, Flash, Modal, Pagination, StatusBadge } from '../components/UiKit'
+import { useVinaPageExport } from '../vinacore-ui/index.js'
 
 const MASTER_TABS = ['areas', 'cgroups', 'csources', 'provinces', 'districts', 'wards', 'gov', 'dfields', 'geo']
 
@@ -152,6 +153,18 @@ export default function MasterDataPage() {
           headers: ['Mã loại giấy tờ', 'Tên loại giấy tờ', 'Ghi chú', 'Số KH dùng', 'Trạng thái'],
           rows: filteredGov.map(g => [g.govIdType, g.govIdTypeName, g.remark || '', g.customerCount ?? 0, g.flagActive === '1' ? 'Hoạt động' : 'Ngừng'])
         }
+      case 'geo':
+        return {
+          title: 'CÂY ĐỊA GIỚI HÀNH CHÍNH TỔNG HỢP (Tỉnh / Quận / Phường)',
+          subtitle: `${filteredProvinces.length} Tỉnh/TP · ${filteredDistricts.length} Quận/Huyện · ${filteredWards.length} Phường/Xã`,
+          fileName: 'MiniPIM-Geo-Hierarchy',
+          headers: ['Cấp hành chính', 'Mã', 'Tên đơn vị', 'Thuộc cấp trên', 'Trạng thái'],
+          rows: [
+            ...filteredProvinces.map(p => ['Tỉnh / TP', p.provinceCode, p.provinceName, 'Việt Nam', p.flagActive === '1' ? 'Hoạt động' : 'Ngừng']),
+            ...filteredDistricts.map(d => ['Quận / Huyện', d.districtCode, d.districtName, provinceMap.get(d.provinceCode) || d.provinceCode, d.flagActive === '1' ? 'Hoạt động' : 'Ngừng']),
+            ...filteredWards.map(w => ['Phường / Xã', w.wardCode, w.wardName, districtMap.get(w.districtCode) || w.districtCode, w.flagActive === '1' ? 'Hoạt động' : 'Ngừng'])
+          ]
+        }
       default:
         return {
           title: 'TRƯỜNG ĐỘNG KHÁCH HÀNG (Customer_DynamicField)',
@@ -162,6 +175,12 @@ export default function MasterDataPage() {
         }
     }
   }
+
+  useVinaPageExport({
+    title: getCurrentExportSpec().title,
+    onExportExcel: () => api.exportTableExcel(getCurrentExportSpec()),
+    onExportPdf: () => api.exportTablePdf(getCurrentExportSpec())
+  }, [tab, filteredAreas, filteredCgroups, filteredCsources, filteredProvinces, filteredDistricts, filteredWards, filteredGov, filteredDfields, provinceMap, districtMap])
 
   const submitModal = async () => {
     if (!modal) return
@@ -221,8 +240,6 @@ export default function MasterDataPage() {
           <option value="1">Đang hoạt động</option>
           <option value="0">Ngừng hoạt động</option>
         </select>
-        <button className="btn ghost sm" onClick={() => exportMaster('xlsx', getCurrentExportSpec())}>Xuất Excel (.xlsx)</button>
-        <button className="btn ghost sm" onClick={() => exportMaster('pdf', getCurrentExportSpec())}>In / Tải PDF</button>
         <button className="btn sm" onClick={onAdd}>{addLabel}</button>
       </div>
     </div>

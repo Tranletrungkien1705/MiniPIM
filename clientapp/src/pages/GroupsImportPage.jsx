@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api, fmtMoney, getApiKey, getOrgName, setApiKey } from '../api'
 import { DetailDrawer, Field, Flash, Modal, Pagination, PopupPickerModal } from '../components/UiKit'
+import { useVinaPageExport } from '../vinacore-ui/index.js'
 
 const GROUP_TABS = ['groups', 'import_groups', 'import_products', 'bulk_diff', 'catalog_org']
 
@@ -202,6 +203,99 @@ export default function GroupsImportPage({ onOrgChanged }) {
     } catch (e) { setMsg({ ok: false, text: e.message }) }
     finally { setBulkLoading(false) }
   }
+
+  useVinaPageExport(
+    tab === 'groups'
+      ? {
+          title: 'Danh mục Nhóm sản phẩm',
+          onExportExcel: () => api.exportTableExcel({
+            title: 'Danh mục Nhóm sản phẩm (Product Groups)',
+            fileName: 'MiniPIM-Groups.xlsx',
+            headers: ['ID', 'Mã nhóm', 'Tên nhóm sản phẩm'],
+            rows: groups.map(g => [g.id, g.code, g.name])
+          }),
+          onExportPdf: () => api.exportTablePdf({
+            title: 'DANH MỤC NHÓM SẢN PHẨM',
+            fileName: 'MiniPIM-Groups.pdf',
+            headers: ['ID', 'Mã nhóm', 'Tên nhóm sản phẩm'],
+            rows: groups.map(g => [g.id, g.code, g.name])
+          })
+        }
+      : tab === 'import_groups'
+        ? {
+            title: 'Mẫu Nhập Nhóm sản phẩm hàng loạt',
+            onExportExcel: () => api.exportTableExcel({
+              title: 'Bảng Nhập Nhóm sản phẩm hàng loạt',
+              fileName: 'MiniPIM-Import-Groups.xlsx',
+              headers: ['Mã nhóm (Code)', 'Tên nhóm (Name)'],
+              rows: grpRows.map(r => [r.code || '', r.name || ''])
+            }),
+            onExportPdf: () => api.exportTablePdf({
+              title: 'BẢNG NHẬP NHÓM SẢN PHẨM HÀNG LOẠT',
+              fileName: 'MiniPIM-Import-Groups.pdf',
+              headers: ['Mã nhóm (Code)', 'Tên nhóm (Name)'],
+              rows: grpRows.map(r => [r.code || '—', r.name || '—'])
+            })
+          }
+        : tab === 'import_products'
+          ? {
+              title: 'Mẫu Nhập Sản phẩm hàng loạt',
+              onExportExcel: () => api.exportTableExcel({
+                title: 'Bảng Nhập Sản phẩm hàng loạt',
+                fileName: 'MiniPIM-Import-Products.xlsx',
+                headers: ['Mã SKU', 'Tên hàng hóa', 'Mã nhóm', 'ĐVT', 'Giá mua', 'Giá bán'],
+                rows: prodRows.map(r => [r.code || '', r.name || '', r.groupCode || '', r.uom || 'cái', Number(r.costPrice) || 0, Number(r.salePrice) || 0])
+              }),
+              onExportPdf: () => api.exportTablePdf({
+                title: 'BẢNG NHẬP SẢN PHẨM HÀNG LOẠT',
+                fileName: 'MiniPIM-Import-Products.pdf',
+                headers: ['Mã SKU', 'Tên hàng hóa', 'Nhóm', 'ĐVT', 'Giá mua', 'Giá bán'],
+                rows: prodRows.map(r => [r.code || '—', r.name || '—', r.groupCode || '—', r.uom || 'cái', fmtMoney(r.costPrice), fmtMoney(r.salePrice)])
+              })
+            }
+          : tab === 'bulk_diff'
+            ? {
+                title: 'Đối chiếu Diff Import Thuộc tính & Giá',
+                onExportExcel: () => {
+                  const rowsToExport = previewData?.items?.length
+                    ? previewData.items.map(it => [it.rowIndex, it.code || '—', it.action, (it.diffs || []).map(d => `${d.field}: ${d.oldValue} -> ${d.newValue}`).join('; ') || '—', [...(it.errors || []), ...(it.warnings || [])].join('; ') || 'Hợp lệ'])
+                    : parseBulkRows().map((r, idx) => [idx + 1, r.code, 'PREVIEW', `${r.name || ''} · Giá bán ${r.salePrice ?? 0}`, r.brandCode || '—'])
+                  return api.exportTableExcel({
+                    title: 'Đối chiếu Diff Import Thuộc tính & Bảng giá',
+                    fileName: 'MiniPIM-Bulk-Diff.xlsx',
+                    headers: ['STT', 'Mã SKU', 'Hành động / Trạng thái', 'Chi tiết Diff', 'Cảnh báo / Ghi chú'],
+                    rows: rowsToExport
+                  })
+                },
+                onExportPdf: () => {
+                  const rowsToExport = previewData?.items?.length
+                    ? previewData.items.map(it => [it.rowIndex, it.code || '—', it.action, (it.diffs || []).map(d => `${d.field}: ${d.oldValue} -> ${d.newValue}`).join('; ') || '—', [...(it.errors || []), ...(it.warnings || [])].join('; ') || 'OK'])
+                    : parseBulkRows().map((r, idx) => [idx + 1, r.code, 'STAGED', `${r.name || ''} (${r.salePrice ?? 0})`, r.brandCode || '—'])
+                  return api.exportTablePdf({
+                    title: 'BÁO CÁO ĐỐI CHIẾU DIFF IMPORT HÀNG LOẠT',
+                    fileName: 'MiniPIM-Bulk-Diff.pdf',
+                    headers: ['STT', 'Mã SKU', 'Hành động', 'Chi tiết Diff', 'Cảnh báo'],
+                    rows: rowsToExport
+                  })
+                }
+              }
+            : {
+                title: 'Danh mục Hàng hóa Công khai & Tổ chức',
+                onExportExcel: () => api.exportTableExcel({
+                  title: `Danh mục Công khai — ${curOrgLabel}`,
+                  fileName: 'MiniPIM-Public-Catalog.xlsx',
+                  headers: ['Mã SKU', 'Tên sản phẩm', 'Nhóm hàng', 'Giá bán niêm yết'],
+                  rows: pubRows.map(p => [p.code, p.name, p.group || '—', Number(p.salePrice) || 0])
+                }),
+                onExportPdf: () => api.exportTablePdf({
+                  title: `DANH MỤC HÀNG HÓA CÔNG KHAI — ${curOrgLabel}`,
+                  fileName: 'MiniPIM-Public-Catalog.pdf',
+                  headers: ['Mã SKU', 'Tên sản phẩm', 'Nhóm hàng', 'Giá bán'],
+                  rows: pubRows.map(p => [p.code, p.name, p.group || '—', fmtMoney(p.salePrice)])
+                })
+              },
+    [tab, groups, grpRows, prodRows, previewData, bulkText, pubRows, curOrgLabel]
+  )
 
   return (
     <>

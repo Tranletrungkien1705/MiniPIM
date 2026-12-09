@@ -10,6 +10,7 @@ import { api, fmtDateTime } from '../api'
 import { Field, Flash, Modal } from '../components/UiKit'
 import { Icon } from '../components/EnterprisePrimitives'
 import MediaPickerModal from '../components/MediaPickerModal'
+import { useVinaPageExport } from '../vinacore-ui/index.js'
 
 /**
  * Trang Quản lý Tài nguyên Media &amp; CKFinder Connector.
@@ -157,6 +158,28 @@ export default function MediaManagerPage() {
     }
   }
 
+  const damFiles = useMemo(() => allAssets.filter(x => !x.isFolder), [allAssets])
+
+  useVinaPageExport({
+    title: 'Kho ảnh & Tài nguyên Số DAM (MiniPIM)',
+    onExportExcel: () => api.exportTableExcel({
+      title: 'Danh mục Tài nguyên DAM MiniPIM',
+      fileName: 'MiniPIM-DAM-Assets.xlsx',
+      headers: ['ID', 'Thư mục', 'Tên tệp', 'Nhóm DAM', 'SKU liên kết', 'Kích thước (px)', 'Tags', 'Dung lượng (KB)', 'SHA-256'],
+      rows: damFiles.length > 0
+        ? damFiles.map(a => [a.id, a.folderPath, a.fileName, a.assetCategory, a.productCode || '—', `${a.widthPx}x${a.heightPx}`, a.tags || '', (a.sizeBytes / 1024).toFixed(1), a.sha256Hash || ''])
+        : [['—', folderPath, 'Chưa có tài nguyên', resourceType, '—', '—', '—', '0', '—']]
+    }),
+    onExportPdf: () => api.exportTablePdf({
+      title: 'BÁO CÁO KHO TÀI NGUYÊN SỐ (DAM)',
+      fileName: 'MiniPIM-DAM-Assets.pdf',
+      headers: ['Tên tệp', 'Nhóm DAM', 'SKU', 'Kích thước', 'Tags'],
+      rows: damFiles.length > 0
+        ? damFiles.map(a => [a.fileName, a.assetCategory, a.productCode || '—', `${a.widthPx}x${a.heightPx}`, a.tags || '—'])
+        : [['Chưa có tài nguyên', resourceType, '—', '—', '—']]
+    })
+  }, [damFiles, folderPath, resourceType])
+
   return (
     <>
       <div className="toolbar">
@@ -165,18 +188,6 @@ export default function MediaManagerPage() {
           <div className="muted">Gắn thẻ DAM Tags, kiểm chuẩn kích thước ảnh sàn Shopee/TikTok (≥800px), phát hiện trùng SHA-256 &amp; liên kết SKU</div>
         </div>
         <div className="sp" />
-        <button className="btn ghost sm" onClick={() => api.exportTableExcel({
-          title: 'Danh muc Tai nguyen DAM MiniPIM',
-          fileName: 'MiniPIM-DAM-Assets.xlsx',
-          headers: ['ID', 'Thư mục', 'Tên tệp', 'Nhóm DAM', 'SKU liên kết', 'Kích thước (px)', 'Tags', 'Dung lượng (KB)', 'SHA-256'],
-          rows: allAssets.filter(x => !x.isFolder).map(a => [a.id, a.folderPath, a.fileName, a.assetCategory, a.productCode || '—', `${a.widthPx}x${a.heightPx}`, a.tags || '', (a.sizeBytes / 1024).toFixed(1), a.sha256Hash || ''])
-        }).catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="file" size={14} /> Xuất Excel (.xlsx)</button>
-        <button className="btn ghost sm" onClick={() => api.exportTablePdf({
-          title: 'BÁO CÁO KHO TÀI NGUYÊN SỐ (DAM)',
-          fileName: 'MiniPIM-DAM-Assets.pdf',
-          headers: ['Tên tệp', 'Nhóm DAM', 'SKU', 'Kích thước', 'Tags'],
-          rows: allAssets.filter(x => !x.isFolder).map(a => [a.fileName, a.assetCategory, a.productCode || '—', `${a.widthPx}x${a.heightPx}`, a.tags || '—'])
-        }).catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="printer" size={14} /> In / Tải PDF</button>
         <button className="btn ghost sm" onClick={() => setPickerMode('single')}>Chọn 1 tệp</button>
         <button className="btn ghost sm" onClick={() => setPickerMode('multi')}>Chọn nhiều tệp</button>
         <label className="btn sm" style={{ margin: 0, cursor: 'pointer' }}>

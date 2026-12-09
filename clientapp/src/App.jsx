@@ -4,12 +4,12 @@
  * - Left Sub-Sidebar trắng sạch, thu gọn được, chỉ hiển thị các màn hình con thuộc phân hệ đang chọn.
  * - Giữ nguyên 100% route, API, CRUD và màn hình 2019.4.ProductCenter.
  */
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { api, getOrgName } from './api'
 import { CommandPalette, Icon } from './components/EnterprisePrimitives'
 import { Modal } from './components/UiKit'
-import { VinaCopilotDrawer, VinaConsentCheckbox, submitVinaConsent } from './vinacore-ui/index.js'
+import { VinaCopilotDrawer, VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui/index.js'
 import DashboardPage from './pages/DashboardPage'
 import ProductsPage from './pages/ProductsPage'
 import ProductHierarchyPage from './pages/ProductHierarchyPage'
@@ -263,11 +263,61 @@ function Layout({ orgTick }) {
   const [navQuery, setNavQuery] = useState('')
   const [cmdOpen, setCmdOpen] = useState(false)
   const [pimRole, setPimRole] = useState('Product Manager')
-  const [consentOpen, setConsentOpen] = useState(false)
-  const [consentEmail, setConsentEmail] = useState('pm@minipim.vn')
-  const [consentName, setConsentName] = useState('Quản trị Danh mục PIM')
-  const [consentVal, setConsentVal] = useState({ consentProfileAndLogin: false, consentPreferencesAndAiHistory: true })
-  const [consentMsg, setConsentMsg] = useState('')
+  const [session, setSession] = useState({
+    authenticated: false,
+    checked: false,
+    name: null,
+    email: null,
+    tenant: null,
+    roles: [],
+    ssoAuthority: 'https://minisso.onrender.com',
+    ssoLoginUrl: '/api/auth/sso/login',
+    ssoRegisterUrl: 'https://minisso.onrender.com/register',
+    ssoPortalUrl: 'https://minisso.onrender.com/portal'
+  })
+  const [sessionModalOpen, setSessionModalOpen] = useState(false)
+  const [flashMsg, setFlashMsg] = useState(null)
+  const [exportBusy, setExportBusy] = useState('')
+  const { exportConfig } = useVinaPageExportContext()
+
+  const flash = useCallback((ok, text) => {
+    setFlashMsg({ ok, text })
+    setTimeout(() => {
+      setFlashMsg(cur => (cur?.text === text ? null : cur))
+    }, 5500)
+  }, [])
+
+  const startSsoLogin = useCallback(() => {
+    const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`
+    const base = session?.ssoLoginUrl || '/api/auth/sso/login'
+    window.location.assign(`${base}?returnTo=${encodeURIComponent(returnTo)}`)
+  }, [session?.ssoLoginUrl])
+
+  const fetchSession = useCallback(async () => {
+    try {
+      const r = await fetch('/api/auth/session', { credentials: 'same-origin' })
+      if (r.ok) {
+        const data = await r.json()
+        setSession(prev => ({ ...prev, ...data, checked: true }))
+        return data
+      }
+    } catch {}
+    setSession(prev => ({ ...prev, authenticated: false, checked: true }))
+    return null
+  }, [])
+
+  const handleLogout = async () => {
+    let ssoLogoutUrl = null
+    try {
+      const res = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' })
+      const data = await res.json().catch(() => ({}))
+      ssoLogoutUrl = data?.ssoLogoutUrl || null
+    } catch {}
+    setSession(prev => ({ ...prev, authenticated: false, checked: true, name: null, email: null, tenant: null, roles: [] }))
+    if (ssoLogoutUrl) {
+      window.location.assign(ssoLogoutUrl)
+    }
+  }
 
   const syncWorkspaceRole = async (nextRole) => {
     setPimRole(nextRole)
@@ -275,11 +325,25 @@ function Layout({ orgTick }) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'same-origin',
-      body: JSON.stringify({ role: nextRole, fullName: consentName, email: consentEmail })
+      body: JSON.stringify({ role: nextRole, fullName: `Quản trị ${nextRole}`, email: 'pm@minipim.vn' })
     }).catch(() => {})
   }
 
-  useEffect(() => { syncWorkspaceRole(pimRole) }, [])
+  useEffect(() => {
+    syncWorkspaceRole(pimRole)
+    fetchSession()
+  }, [])
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const ssoErr = params.get('sso_error')
+    if (ssoErr) {
+      flash(false, `Đăng nhập tập trung MiniSSO chưa hoàn tất (${ssoErr}). Vui lòng bấm Đăng nhập MiniSSO để thử lại.`)
+      params.delete('sso_error')
+      const clean = `${window.location.pathname}${params.toString() ? `?${params}` : ''}${window.location.hash}`
+      window.history.replaceState({}, '', clean)
+    }
+  }, [flash])
 
   const tabParam = useMemo(() => new URLSearchParams(loc.search).get('tab') || '', [loc.search])
   const routeMatch = useMemo(() => findRouteMatch(loc.pathname, loc.search), [loc.pathname, loc.search])
@@ -338,13 +402,28 @@ function Layout({ orgTick }) {
     return list
   }, [])
 
-  const handleSelectModule = (mod) => {
-    setActiveModuleKey(mod.key)
-    setNavQuery('')
-    navigate(mod.defaultTo)
+  const handleScreenExport = async (kind) => {
+    if (exportBusy) return
+    const handler = kind === 'xlsx' ? exportConfig?.onExportExcel : exportConfig?.onExportPdf
+    if (!handler) {
+      flash(false, `Màn hình "${routeMatch.item?.label || 'hiện tại'}" chưa sẵn sàng dữ liệu để xuất ${kind.toUpperCase()}.`)
+      return
+    }
+    setExportBusy(kind)
+    try {
+      await handler()
+      flash(true, `Đã xuất ${kind === 'xlsx' ? 'Excel (.xlsx)' : 'PDF (.pdf)'} cho màn hình: ${exportConfig?.title || routeMatch.item?.label}.`)
+    } catch (e) {
+      flash(false, e?.message || 'Xuất tệp thất bại.')
+    } finally {
+      setExportBusy('')
+    }
   }
 
   const orgName = getOrgName()
+  const ssoAuthority = session?.ssoAuthority || 'https://minisso.onrender.com'
+  const ssoPortalUrl = session?.ssoPortalUrl || `${ssoAuthority}/portal`
+  const copilotRoleLabel = (session?.authenticated && session?.roles?.length) ? session.roles.join(', ') : pimRole
 
   return (
     <div className="pim-shell">
@@ -365,42 +444,62 @@ function Layout({ orgTick }) {
           </div>
         </Link>
 
-        <nav className="pim-top-tabs" aria-label="Phân hệ chính">
-          {MODULES.map(mod => {
-            const active = mod.key === activeModule.key
-            return (
-              <button
-                key={mod.key}
-                type="button"
-                className={`pim-top-tab${active ? ' active' : ''}`}
-                onClick={() => handleSelectModule(mod)}
-              >
-                <Icon name={mod.icon} size={15} />
-                <span>{mod.label}</span>
-              </button>
-            )
-          })}
-        </nav>
+        <div className="pim-top-context">
+          <span className="pim-top-context-group">{routeMatch.mod.label}</span>
+          <span style={{ color: 'rgba(255,255,255,0.45)' }}>/</span>
+          <strong>{routeMatch.item.label}</strong>
+        </div>
 
         <div className="pim-top-right">
-          <Link to="/screens-catalog" className="pim-top-btn">
-            <Icon name="layers" size={14} />
-            <span>Danh mục Màn hình</span>
-          </Link>
+          <button
+            type="button"
+            className="pim-top-btn export"
+            disabled={!!exportBusy || !exportConfig?.onExportExcel}
+            onClick={() => handleScreenExport('xlsx')}
+            title={`Xuất Excel (.xlsx) · ${exportConfig?.title || routeMatch.item?.label || ''}`}
+          >
+            <Icon name="file" size={14} />
+            <span>{exportBusy === 'xlsx' ? 'Đang xuất...' : 'Xuất Excel (.xlsx)'}</span>
+          </button>
+          <button
+            type="button"
+            className="pim-top-btn export"
+            disabled={!!exportBusy || !exportConfig?.onExportPdf}
+            onClick={() => handleScreenExport('pdf')}
+            title={`In / Tải PDF · ${exportConfig?.title || routeMatch.item?.label || ''}`}
+          >
+            <Icon name="printer" size={14} />
+            <span>{exportBusy === 'pdf' ? 'Đang tạo...' : 'In / Tải PDF'}</span>
+          </button>
           <button type="button" className="pim-top-btn" onClick={() => setCmdOpen(true)}>
             <Icon name="search" size={14} />
             <span>Tìm nhanh</span>
             <span className="pim-kbd">Ctrl+K</span>
           </button>
-          <a
-            href="https://minisso.onrender.com/portal"
-            className="pim-top-btn"
-            target="_blank"
-            rel="noreferrer"
-          >
-            <Icon name="external" size={14} />
-            <span>Portal</span>
-          </a>
+          {session.authenticated ? (
+            <>
+              <button type="button" className="pim-top-btn" onClick={() => setSessionModalOpen(true)}>
+                {session.tenant ? `[${session.tenant}] ` : ''}{session.name || session.email || 'Tài khoản'}
+              </button>
+              <button type="button" className="pim-top-btn" onClick={handleLogout}>
+                Đăng xuất
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" className="pim-top-btn" onClick={startSsoLogin}>
+                Đăng nhập MiniSSO
+              </button>
+              <a
+                className="pim-top-btn"
+                href={session.ssoRegisterUrl || 'https://minisso.onrender.com/register'}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Đăng ký
+              </a>
+            </>
+          )}
         </div>
       </header>
 
@@ -417,6 +516,14 @@ function Layout({ orgTick }) {
               onClick={() => setSidebarCollapsed(c => !c)}
             >
               <Icon name={sidebarCollapsed ? 'chevronRight' : 'chevronLeft'} size={15} />
+            </button>
+            <button
+              type="button"
+              className="pim-sidebar-close"
+              aria-label="Đóng menu"
+              onClick={() => setMobileNavOpen(false)}
+            >
+              ✕
             </button>
           </div>
 
@@ -478,7 +585,9 @@ function Layout({ orgTick }) {
               <div style={{ fontWeight: 600, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {orgName}
               </div>
-              <div style={{ fontSize: 11 }}>Quản trị Master Data</div>
+              <a href={ssoPortalUrl} target="_blank" rel="noreferrer" style={{ fontSize: 11, fontWeight: 600 }}>
+                ← Cổng 39 App
+              </a>
             </div>
             <span className="badge primary" style={{ fontSize: 10 }}>PIM</span>
           </div>
@@ -505,33 +614,18 @@ function Layout({ orgTick }) {
                 <option value="Admin">Vai trò: Admin</option>
                 <option value="Guest">Vai trò: Guest</option>
               </select>
-              <button
-                type="button"
-                className="btn ghost sm"
-                onClick={() => { setConsentMsg(''); setConsentOpen(true) }}
-              >
-                <Icon name="shield" size={14} /> NĐ 13/2023
-              </button>
-              <button
-                type="button"
-                className="btn ghost sm"
-                onClick={() => api.exportPimExcel().catch(e => alert(e.message))}
-              >
-                <Icon name="file" size={14} /> Xuất Excel (.xlsx)
-              </button>
-              <button
-                type="button"
-                className="btn ghost sm"
-                onClick={() => api.exportPimPdf().catch(e => alert(e.message))}
-              >
-                <Icon name="printer" size={14} /> In / Tải PDF
-              </button>
               <span className="pill">Tổ chức: {orgName}</span>
             </div>
           </div>
 
           <main className="content-body">
-            <Outlet />
+            {flashMsg && (
+              <div className={`flash ${flashMsg.ok ? 'ok' : 'err'}`} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span style={{ flex: 1 }}>{flashMsg.text}</span>
+                <button type="button" className="btn gray sm" onClick={() => setFlashMsg(null)}>Đóng</button>
+              </div>
+            )}
+            <Outlet context={{ flash }} />
           </main>
         </div>
       </div>
@@ -543,66 +637,51 @@ function Layout({ orgTick }) {
         onNavigate={(path) => navigate(path)}
       />
 
-      {consentOpen && (
+      {sessionModalOpen && (
         <Modal
-          title="Quyền riêng tư & Đồng thuận Dữ liệu (NĐ 13/2023)"
-          onClose={() => setConsentOpen(false)}
+          title="Tài khoản & Tổ chức (MiniSSO Tập trung)"
+          small
+          onClose={() => setSessionModalOpen(false)}
           footer={
             <>
-              <button type="button" className="btn gray sm" onClick={() => setConsentOpen(false)}>Đóng</button>
               <button
                 type="button"
-                className="btn sm"
-                disabled={!consentVal.consentProfileAndLogin || !consentEmail.trim() || !consentName.trim()}
-                onClick={async () => {
-                  try {
-                    const saved = await submitVinaConsent('', {
-                      userId: consentEmail.trim(),
-                      email: consentEmail.trim(),
-                      fullName: consentName.trim(),
-                      role: pimRole,
-                      systemCode: 'MiniPIM',
-                      consentProfileAndLogin: consentVal.consentProfileAndLogin,
-                      consentPreferencesAndAiHistory: consentVal.consentPreferencesAndAiHistory
-                    })
-                    setConsentMsg(`Đã lưu xác nhận đồng thuận NĐ 13/2023 (v${saved.policyVersion || '2026.1'}).`)
-                  } catch (ex) {
-                    setConsentMsg(ex?.message || 'Lỗi lưu đồng thuận.')
-                  }
+                className="btn danger sm"
+                onClick={() => {
+                  setSessionModalOpen(false)
+                  handleLogout()
                 }}
               >
-                Lưu đồng thuận
+                Đăng xuất SSO
               </button>
+              <a
+                href={`${ssoAuthority}/privacy-consent`}
+                target="_blank"
+                rel="noreferrer"
+                className="btn ghost sm"
+                style={{ textDecoration: 'none' }}
+              >
+                Quản trị tài khoản &amp; NĐ 13
+              </a>
+              <button type="button" className="btn sm" onClick={() => setSessionModalOpen(false)}>Đóng</button>
             </>
           }
         >
-          <div style={{ display: 'grid', gap: 12 }}>
-            <div className="form-grid-2">
-              <div>
-                <label className="fld-lbl">Họ và tên *</label>
-                <input value={consentName} onChange={e => setConsentName(e.target.value)} required />
-              </div>
-              <div>
-                <label className="fld-lbl">Email công việc *</label>
-                <input type="email" value={consentEmail} onChange={e => setConsentEmail(e.target.value)} required />
-              </div>
-            </div>
-            {consentMsg && <div className="flash ok" role="status"><span>{consentMsg}</span></div>}
-            <VinaConsentCheckbox
-              consentProfileAndLogin={consentVal.consentProfileAndLogin}
-              consentPreferencesAndAiHistory={consentVal.consentPreferencesAndAiHistory}
-              onChange={setConsentVal}
-              showError={!consentVal.consentProfileAndLogin}
-            />
+          <div className="dl" style={{ marginBottom: 0 }}>
+            <div className="dl-item"><span className="k">Tổ chức (Tenant)</span><span className="v"><b>{session?.tenant || 'VinaCore'}</b></span></div>
+            <div className="dl-item"><span className="k">Người dùng</span><span className="v">{session?.name || '—'}</span></div>
+            <div className="dl-item"><span className="k">Email</span><span className="v">{session?.email || '—'}</span></div>
+            <div className="dl-item"><span className="k">Vai trò</span><span className="v mono">{(session?.roles || []).join(', ') || 'User'}</span></div>
           </div>
         </Modal>
       )}
 
       <VinaCopilotDrawer
-        key={pimRole}
+        key={session?.email || pimRole}
         botName="PimCopilot"
+        ssoLoginUrl="/api/auth/sso/login"
         providerLabel="Gemini 3.5 Flash AI"
-        roleLabel={pimRole}
+        roleLabel={copilotRoleLabel}
         welcomeMessage="Xin chào! Tôi là PimCopilot — trợ lý Product Manager & Merchandising của MiniPIM. Hãy hỏi về độ sẵn sàng kênh Shopee/TikTok/Website, tra cứu SKU & BOM roll-up, KPI DAM hoặc tạo SKU nháp (có Thẻ Xác Nhận)."
         suggestedPrompts={[
           'Thống kê DAM và KPI độ phủ Catalog hiện tại',
@@ -621,22 +700,24 @@ function Layout({ orgTick }) {
 export default function App() {
   const [orgTick, setOrgTick] = useState(0)
   return (
-    <Routes>
-      <Route path="/" element={<Layout orgTick={orgTick} />}>
-        <Route index element={<DashboardPage />} />
-        <Route path="products" element={<ProductsPage />} />
-        <Route path="hierarchy" element={<ProductHierarchyPage />} />
-        <Route path="groups" element={<GroupsImportPage onOrgChanged={() => setOrgTick(t => t + 1)} />} />
-        <Route path="customers" element={<CustomersPage />} />
-        <Route path="orders" element={<OrderPosPage />} />
-        <Route path="spec-prices" element={<SpecPricesPage />} />
-        <Route path="master-data" element={<MasterDataPage />} />
-        <Route path="media" element={<MediaManagerPage />} />
-        <Route path="portal" element={<SystemPortalPage />} />
-        <Route path="screens-catalog" element={<ScreensCatalogPage />} />
-        <Route path="reports" element={<BiReportsPage />} />
-        <Route path="approvals" element={<ApprovalCenterPage />} />
-      </Route>
-    </Routes>
+    <VinaPageExportProvider>
+      <Routes>
+        <Route path="/" element={<Layout orgTick={orgTick} />}>
+          <Route index element={<DashboardPage />} />
+          <Route path="products" element={<ProductsPage />} />
+          <Route path="hierarchy" element={<ProductHierarchyPage />} />
+          <Route path="groups" element={<GroupsImportPage onOrgChanged={() => setOrgTick(t => t + 1)} />} />
+          <Route path="customers" element={<CustomersPage />} />
+          <Route path="orders" element={<OrderPosPage />} />
+          <Route path="spec-prices" element={<SpecPricesPage />} />
+          <Route path="master-data" element={<MasterDataPage />} />
+          <Route path="media" element={<MediaManagerPage />} />
+          <Route path="portal" element={<SystemPortalPage />} />
+          <Route path="screens-catalog" element={<ScreensCatalogPage />} />
+          <Route path="reports" element={<BiReportsPage />} />
+          <Route path="approvals" element={<ApprovalCenterPage />} />
+        </Route>
+      </Routes>
+    </VinaPageExportProvider>
   )
 }

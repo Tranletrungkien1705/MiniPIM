@@ -232,6 +232,9 @@ const MODULES = [
   }
 ]
 
+// Chỉ các màn hình dạng bảng/báo cáo/chứng từ mới được hiển thị thanh xuất Excel/PDF.
+const EXPORT_ROUTES = ['/products', '/customers', '/orders', '/spec-prices', '/master-data', '/reports', '/approvals', '/groups', '/hierarchy', '/media']
+
 function isItemActive(item, pathname, tabParam) {
   if (item.end) {
     return pathname === item.path && (!item.tabs || item.tabs.includes(tabParam))
@@ -275,6 +278,7 @@ function Layout({ orgTick }) {
     ssoRegisterUrl: 'https://minisso.onrender.com/register',
     ssoPortalUrl: 'https://minisso.onrender.com/portal'
   })
+  const [ssoError, setSsoError] = useState('')
   const [sessionModalOpen, setSessionModalOpen] = useState(false)
   const [flashMsg, setFlashMsg] = useState(null)
   const [exportBusy, setExportBusy] = useState('')
@@ -338,20 +342,33 @@ function Layout({ orgTick }) {
     const params = new URLSearchParams(window.location.search)
     const ssoErr = params.get('sso_error')
     if (ssoErr) {
-      flash(false, `Đăng nhập tập trung MiniSSO chưa hoàn tất (${ssoErr}). Vui lòng bấm Đăng nhập MiniSSO để thử lại.`)
+      setSsoError(ssoErr)
       params.delete('sso_error')
       const clean = `${window.location.pathname}${params.toString() ? `?${params}` : ''}${window.location.hash}`
       window.history.replaceState({}, '', clean)
     }
-  }, [flash])
+  }, [])
+
+  useEffect(() => {
+    if (session.checked && !session.authenticated && !ssoError) {
+      const base = session?.ssoLoginUrl || '/api/auth/sso/login'
+      window.location.assign(`${base}?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`)
+    }
+  }, [session.checked, session.authenticated, session.ssoLoginUrl, ssoError])
 
   const tabParam = useMemo(() => new URLSearchParams(loc.search).get('tab') || '', [loc.search])
   const routeMatch = useMemo(() => findRouteMatch(loc.pathname, loc.search), [loc.pathname, loc.search])
   const [activeModuleKey, setActiveModuleKey] = useState(() => routeMatch.mod.key)
 
+  const [openGroups, setOpenGroups] = useState(() => ({ [routeMatch.mod.key]: true }))
+  const toggleGroup = useCallback((key) => {
+    setOpenGroups(prev => ({ ...prev, [key]: !prev[key] }))
+  }, [])
+
   useEffect(() => {
     setActiveModuleKey(routeMatch.mod.key)
     setMobileNavOpen(false)
+    setOpenGroups(prev => ({ ...prev, [routeMatch.mod.key]: true }))
   }, [routeMatch.mod.key, loc.pathname, loc.search])
 
   useEffect(() => {
@@ -425,9 +442,47 @@ function Layout({ orgTick }) {
   const ssoPortalUrl = session?.ssoPortalUrl || `${ssoAuthority}/portal`
   const copilotRoleLabel = (session?.authenticated && session?.roles?.length) ? session.roles.join(', ') : pimRole
 
+  const searching = navQuery.trim().length > 0
+  const masterActive = MASTER_SIDEBAR_ITEMS.some(it => isItemActive(it, loc.pathname, tabParam))
+  const masterOpen = searching || !!openGroups.master || masterActive
+  const showExportBar =
+    EXPORT_ROUTES.includes(loc.pathname) && !!(exportConfig?.onExportExcel || exportConfig?.onExportPdf)
+
+  if (!session.checked || (!session.authenticated && !ssoError)) {
+    return (
+      <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', background: '#0f172a', color: '#e2e8f0', padding: 24, textAlign: 'center' }}>
+        <div>Đang đồng bộ phiên đăng nhập tập trung MiniSSO...</div>
+      </div>
+    )
+  }
+
+  if (!session.authenticated) {
+    return (
+      <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', background: '#0f172a', padding: 24 }}>
+        <div className="card" style={{ maxWidth: 420, width: '100%', textAlign: 'center', marginBottom: 0 }}>
+          <h2>MiniPIM</h2>
+          <p className="muted">Đăng nhập tập trung MiniSSO chưa hoàn tất ({ssoError}). Vui lòng thử lại.</p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 14 }}>
+            <button type="button" className="btn" onClick={startSsoLogin}>Đăng nhập tập trung qua MiniSSO</button>
+            <a href="https://minisso.onrender.com/register" target="_blank" rel="noreferrer">Đăng ký tài khoản mới</a>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
-    <div className="pim-shell">
+    <div className={`pim-shell${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
       <header className="pim-topbar">
+        <button
+          type="button"
+          className="pim-collapse-top"
+          title={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
+          aria-label={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
+          onClick={() => setSidebarCollapsed(c => !c)}
+        >
+          {sidebarCollapsed ? '☰' : '⇄'}
+        </button>
         <button
           type="button"
           className="mobile-menu-btn"
@@ -451,55 +506,17 @@ function Layout({ orgTick }) {
         </div>
 
         <div className="pim-top-right">
-          <button
-            type="button"
-            className="pim-top-btn export"
-            disabled={!!exportBusy || !exportConfig?.onExportExcel}
-            onClick={() => handleScreenExport('xlsx')}
-            title={`Xuất Excel (.xlsx) · ${exportConfig?.title || routeMatch.item?.label || ''}`}
-          >
-            <Icon name="file" size={14} />
-            <span>{exportBusy === 'xlsx' ? 'Đang xuất...' : 'Xuất Excel (.xlsx)'}</span>
-          </button>
-          <button
-            type="button"
-            className="pim-top-btn export"
-            disabled={!!exportBusy || !exportConfig?.onExportPdf}
-            onClick={() => handleScreenExport('pdf')}
-            title={`In / Tải PDF · ${exportConfig?.title || routeMatch.item?.label || ''}`}
-          >
-            <Icon name="printer" size={14} />
-            <span>{exportBusy === 'pdf' ? 'Đang tạo...' : 'In / Tải PDF'}</span>
-          </button>
           <button type="button" className="pim-top-btn" onClick={() => setCmdOpen(true)}>
             <Icon name="search" size={14} />
             <span>Tìm nhanh</span>
             <span className="pim-kbd">Ctrl+K</span>
           </button>
-          {session.authenticated ? (
-            <>
-              <button type="button" className="pim-top-btn" onClick={() => setSessionModalOpen(true)}>
-                {session.tenant ? `[${session.tenant}] ` : ''}{session.name || session.email || 'Tài khoản'}
-              </button>
-              <button type="button" className="pim-top-btn" onClick={handleLogout}>
-                Đăng xuất
-              </button>
-            </>
-          ) : (
-            <>
-              <button type="button" className="pim-top-btn" onClick={startSsoLogin}>
-                Đăng nhập MiniSSO
-              </button>
-              <a
-                className="pim-top-btn"
-                href={session.ssoRegisterUrl || 'https://minisso.onrender.com/register'}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Đăng ký
-              </a>
-            </>
-          )}
+          <button type="button" className="pim-top-btn" onClick={() => setSessionModalOpen(true)}>
+            {session.tenant ? `[${session.tenant}] ` : ''}{session.name || session.email || 'Tài khoản'}
+          </button>
+          <button type="button" className="pim-top-btn" onClick={handleLogout}>
+            Đăng xuất
+          </button>
         </div>
       </header>
 
@@ -508,15 +525,6 @@ function Layout({ orgTick }) {
         <aside className={`pim-sidebar${sidebarCollapsed ? ' collapsed' : ''}${mobileNavOpen ? ' mobile-open' : ''}`}>
           <div className="pim-sidebar-head">
             <span className="pim-sidebar-title">Quy trình 4 Tầng PIM</span>
-            <button
-              type="button"
-              className="pim-collapse-btn"
-              title={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
-              aria-label={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
-              onClick={() => setSidebarCollapsed(c => !c)}
-            >
-              <Icon name={sidebarCollapsed ? 'chevronRight' : 'chevronLeft'} size={15} />
-            </button>
             <button
               type="button"
               className="pim-sidebar-close"
@@ -536,41 +544,57 @@ function Layout({ orgTick }) {
           </div>
 
           <nav className="pim-subnav" aria-label="Quy trình 4 tầng MiniPIM">
-            {filteredTiers.map((tier, tIdx) => (
-              <React.Fragment key={tier.key}>
-                <div className="pim-sidebar-section-head" style={tIdx === 0 ? { marginTop: 0, borderTop: 'none' } : undefined}>
-                  {tier.tierTitle}
-                </div>
-                {tier.items.map(it => {
-                  const active = isItemActive(it, loc.pathname, tabParam)
-                  return (
-                    <Link
-                      key={it.to}
-                      to={it.to}
-                      title={sidebarCollapsed ? it.label : undefined}
-                      className={`pim-sublink${active ? ' active' : ''}`}
-                    >
-                      <Icon name={it.icon} size={16} />
-                      <span>{it.label}</span>
-                    </Link>
-                  )
-                })}
-              </React.Fragment>
-            ))}
+            {filteredTiers.map((tier, tIdx) => {
+              const isOpen = searching || !!openGroups[tier.key]
+              return (
+                <React.Fragment key={tier.key}>
+                  <button
+                    type="button"
+                    className="pim-group-btn"
+                    aria-expanded={isOpen}
+                    style={tIdx === 0 ? { marginTop: 0, borderTop: 'none' } : undefined}
+                    onClick={() => toggleGroup(tier.key)}
+                  >
+                    <span>{tier.tierTitle}</span>
+                    <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
+                  </button>
+                  {isOpen && tier.items.map(it => {
+                    const active = isItemActive(it, loc.pathname, tabParam)
+                    return (
+                      <Link
+                        key={it.to}
+                        to={it.to}
+                        className={`pim-sublink${active ? ' active' : ''}`}
+                      >
+                        <Icon name={it.icon} size={16} />
+                        <span>{it.label}</span>
+                      </Link>
+                    )
+                  })}
+                </React.Fragment>
+              )
+            })}
             {filteredTiers.length === 0 && (
               <div className="muted" style={{ padding: '10px 8px', fontSize: 12 }}>
                 Không có mục khớp từ khóa.
               </div>
             )}
 
-            <div className="pim-sidebar-section-head">Danh mục Master 1:1</div>
-            {filteredMasterItems.map(it => {
+            <button
+              type="button"
+              className="pim-group-btn"
+              aria-expanded={masterOpen}
+              onClick={() => toggleGroup('master')}
+            >
+              <span>Danh mục Master 1:1</span>
+              <span aria-hidden="true">{masterOpen ? '▾' : '▸'}</span>
+            </button>
+            {masterOpen && filteredMasterItems.map(it => {
               const active = isItemActive(it, loc.pathname, tabParam)
               return (
                 <Link
                   key={`master-${it.to}`}
                   to={it.to}
-                  title={sidebarCollapsed ? it.label : undefined}
                   className={`pim-sublink${active ? ' active' : ''}`}
                 >
                   <Icon name={it.icon} size={15} />
@@ -619,6 +643,22 @@ function Layout({ orgTick }) {
           </div>
 
           <main className="content-body">
+            {showExportBar && (
+              <div className="pim-page-export no-print" style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+                {exportConfig?.onExportExcel && (
+                  <button type="button" className="btn ghost sm" disabled={!!exportBusy} onClick={() => handleScreenExport('xlsx')}>
+                    <Icon name="file" size={14} />
+                    <span>{exportBusy === 'xlsx' ? 'Đang xuất...' : 'Xuất Excel (.xlsx)'}</span>
+                  </button>
+                )}
+                {exportConfig?.onExportPdf && (
+                  <button type="button" className="btn ghost sm" disabled={!!exportBusy} onClick={() => handleScreenExport('pdf')}>
+                    <Icon name="printer" size={14} />
+                    <span>{exportBusy === 'pdf' ? 'Đang tạo...' : 'In / Tải PDF'}</span>
+                  </button>
+                )}
+              </div>
+            )}
             {flashMsg && (
               <div className={`flash ${flashMsg.ok ? 'ok' : 'err'}`} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span style={{ flex: 1 }}>{flashMsg.text}</span>

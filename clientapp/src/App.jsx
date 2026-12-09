@@ -633,10 +633,10 @@ function Layout({ orgTick }) {
                 onChange={e => syncWorkspaceRole(e.target.value)}
                 style={{ width: 'auto', padding: '4px 8px', fontSize: 12, fontWeight: 600 }}
               >
-                <option value="Product Manager">Vai trò: Product Manager</option>
-                <option value="Merchandising">Vai trò: Merchandising</option>
-                <option value="Admin">Vai trò: Admin</option>
-                <option value="Guest">Vai trò: Guest</option>
+                <option value="Product Manager">Vai trò: Quản lý sản phẩm</option>
+                <option value="Merchandising">Vai trò: Quản lý ngành hàng</option>
+                <option value="Admin">Vai trò: Quản trị viên</option>
+                <option value="Guest">Vai trò: Khách xem</option>
               </select>
               <span className="pill">Tổ chức: {orgName}</span>
             </div>
@@ -722,7 +722,7 @@ function Layout({ orgTick }) {
         ssoLoginUrl="/api/auth/sso/login"
         providerLabel="Gemini 3.5 Flash AI"
         roleLabel={copilotRoleLabel}
-        welcomeMessage="Xin chào! Tôi là PimCopilot — trợ lý Product Manager & Merchandising của MiniPIM. Hãy hỏi về độ sẵn sàng kênh Shopee/TikTok/Website, tra cứu SKU & BOM roll-up, KPI DAM hoặc tạo SKU nháp (có Thẻ Xác Nhận)."
+        welcomeMessage="Xin chào! Tôi là PimCopilot — trợ lý quản lý sản phẩm & ngành hàng của MiniPIM. Hãy hỏi về độ sẵn sàng kênh Shopee/TikTok/Website, tra cứu SKU & BOM roll-up, KPI DAM hoặc tạo SKU nháp (có Thẻ Xác Nhận)."
         suggestedPrompts={[
           'Thống kê DAM và KPI độ phủ Catalog hiện tại',
           'Kiểm tra độ sẵn sàng phân phối đa kênh Shopee và Website',

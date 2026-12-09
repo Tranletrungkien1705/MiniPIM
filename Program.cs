@@ -38,7 +38,7 @@ builder.Services.AddMiniPimVinaPlatform(conn);
 builder.Services.AddHttpClient();
 // SSO chung: tin token do MiniSSO cấp (OIDC RS256). Authority tự nạp discovery + JWKS.
 var ssoAuthority = Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? "https://minisso.onrender.com";
-var ssoClientSecret = Environment.GetEnvironmentVariable("SSO_CLIENT_SECRET") ?? "service-secret-demo";
+var ssoClientSecret = Environment.GetEnvironmentVariable("SSO_CLIENT_SECRET") ?? string.Empty;   // bắt buộc cấu hình qua biến môi trường SSO_CLIENT_SECRET
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
 {
     o.Authority = ssoAuthority;
@@ -58,9 +58,18 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
         }
     };
 });
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(o =>
+{
+    // Mặc định khóa toàn bộ endpoint; chỉ route gắn .AllowAnonymous() mới mở.
+    o.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser().Build();
+});
 builder.Services.AddFleetObs();
-builder.Services.AddControllers();
+builder.Services.AddControllers(o =>
+{
+    o.Filters.Add(new Microsoft.AspNetCore.Mvc.Authorization.AuthorizeFilter(
+        new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build()));
+});
 
 var app = builder.Build();
 var forwardedOpts = new ForwardedHeadersOptions
@@ -130,7 +139,8 @@ app.Use(async (ctx, next) =>
 });
 app.UseDefaultFiles();
 app.UseStaticFiles();
-app.MapGet("/healthz", () => "ok");
+app.MapGet("/healthz", () => "ok").AllowAnonymous();
+app.MapGet("/health", () => "ok").AllowAnonymous();
 
 // Catalog API — cấp danh mục sản phẩm chuẩn cho MiniDMS/MiniWMS/MiniStamp.
 app.MapGet("/api/products", async (string? q, IProductService svc) =>
@@ -159,7 +169,7 @@ app.MapPost("/api/orgs/register", async (RegisterOrgDto dto, AppDbContext db) =>
     db.Orgs.Add(org);
     await db.SaveChangesAsync();
     return Results.Ok(new { orgId = org.Id, apiKey = org.ApiKey });
-});
+}).RequireAuthorization();
 
 // Import nhóm sản phẩm thật (dedupe theo Code)
 app.MapPost("/api/import/groups", async (List<ImportGroupDto> rows, AppDbContext db, ITenantContext tc) =>
@@ -177,7 +187,7 @@ app.MapPost("/api/import/groups", async (List<ImportGroupDto> rows, AppDbContext
     }
     await db.SaveChangesAsync();
     return Results.Ok(new { added, skipped, total = added + skipped });
-});
+}).RequireAuthorization();
 
 // Import sản phẩm thật từ DB nguồn (dedupe theo Code)
 app.MapPost("/api/import/products", async (List<ImportProdDto> rows, AppDbContext db, ITenantContext tc) =>
@@ -208,7 +218,7 @@ app.MapPost("/api/import/products", async (List<ImportProdDto> rows, AppDbContex
     }
     await db.SaveChangesAsync();
     return Results.Ok(new { added, skipped, total = added + skipped });
-});
+}).RequireAuthorization();
 
 app.MapPost("/api/v1/auth/workspace-session", (
     PimWorkspaceReq req,
@@ -228,12 +238,12 @@ app.MapPost("/api/v1/auth/workspace-session", (
         Expires = DateTimeOffset.UtcNow.AddHours(12)
     });
     return Results.Ok(new { ok = true, userId, fullName, role, roles = PimActorAuth.MapRole(role) });
-});
+}).AllowAnonymous();
 
 app.MapControllers();
 app.MapVinaConsentEndpoints();
 app.MapVinaCopilotEndpoints("/api/v1/copilot", PimActorAuth.ResolveActor);
-app.MapFallbackToFile("index.html");
+app.MapFallbackToFile("index.html").AllowAnonymous();
 app.Run();
 
 record RegisterOrgDto(string Name);

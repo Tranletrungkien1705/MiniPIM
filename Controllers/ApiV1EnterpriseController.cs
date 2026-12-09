@@ -154,7 +154,11 @@ public class ApiV1EnterpriseController(AppDbContext db) : ControllerBase
             .GroupBy(m => m.ProductCode!, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
 
-        var actor = string.IsNullOrWhiteSpace(req.Actor) ? (User?.Identity?.Name ?? "channel.ops") : req.Actor.Trim();
+        // Không tin req.Actor từ client: lấy người thực hiện từ danh tính đã xác thực.
+        var actor = User?.FindFirst("email")?.Value
+            ?? User?.Identity?.Name
+            ?? User?.FindFirst("sub")?.Value
+            ?? "channel.ops";
         var createdLogs = new List<ChannelSyncLog>();
         int syncedCount = 0, blockedCount = 0;
 
@@ -677,7 +681,7 @@ public class ApiV1EnterpriseController(AppDbContext db) : ControllerBase
             ApprovalStatus = p.ApprovalStatus,
             SnapshotJson = snap,
             ChangeSummary = string.IsNullOrWhiteSpace(req?.Summary) ? $"Chụp phiên bản v{nextVer}" : req.Summary.Trim(),
-            CreatedBy = User?.Identity?.Name ?? req?.Actor ?? "system",
+            CreatedBy = User?.FindFirst("email")?.Value ?? User?.Identity?.Name ?? User?.FindFirst("sub")?.Value ?? "system",
             CreatedAtUtc = DateTime.UtcNow
         };
         db.ProductVersions.Add(ver);

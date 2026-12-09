@@ -988,7 +988,7 @@ public sealed class PimExportService(AppDbContext db, ITenantContext tenant) : I
     private async Task<string> ResolveOrgNameAsync()
     {
         var org = await db.Orgs.FirstOrDefaultAsync(o => o.Id == tenant.OrgId);
-        return org?.Name ?? "MiniPIM Demo";
+        return org?.Name ?? "Hệ thống Quản trị Sản phẩm VinaCore";
     }
 
     private static void WriteHeader(IXLWorksheet ws, string[] headers, double[] widths)

@@ -25,22 +25,22 @@ import BiReportsPage from './pages/BiReportsPage'
 import ApprovalCenterPage from './pages/ApprovalCenterPage'
 
 const MASTER_SIDEBAR_ITEMS = [
-  { to: '/customers', path: '/customers', label: 'Khách hàng Mst_Customer', icon: 'users', end: true, keywords: 'khach hang mst_customer' },
-  { to: '/products', path: '/products', label: 'Sản phẩm & BOM Mst_Product', icon: 'package', end: true, keywords: 'san pham bom mst_product' },
-  { to: '/master-data?tab=areas', path: '/master-data', tabs: ['areas'], label: 'Khu vực Mst_Area', icon: 'globe', keywords: 'khu vuc mst_area' },
-  { to: '/master-data?tab=cgroups', path: '/master-data', tabs: ['cgroups'], label: 'Nhóm KH Mst_CustomerGroup', icon: 'layers', keywords: 'nhom kh mst_customergroup' },
-  { to: '/master-data?tab=csources', path: '/master-data', tabs: ['csources'], label: 'Nguồn KH Mst_CustomerSource', icon: 'folder', keywords: 'nguon kh mst_customersource' },
-  { to: '/master-data?tab=provinces', path: '/master-data', tabs: ['provinces'], label: 'Tỉnh/Thành Mst_Province', icon: 'globe', keywords: 'tinh thanh mst_province' },
-  { to: '/master-data?tab=districts', path: '/master-data', tabs: ['districts'], label: 'Quận/Huyện Mst_District', icon: 'globe', keywords: 'quan huyen mst_district' },
-  { to: '/master-data?tab=wards', path: '/master-data', tabs: ['wards'], label: 'Phường/Xã Mst_Ward', icon: 'globe', keywords: 'phuong xa mst_ward' },
-  { to: '/master-data?tab=gov', path: '/master-data', tabs: ['gov'], label: 'Loại giấy tờ Mst_GovIDType', icon: 'file', keywords: 'loai giay to mst_govidtype' }
+  { to: '/customers', path: '/customers', label: 'Khách hàng', icon: 'users', end: true, keywords: 'khach hang mst_customer' },
+  { to: '/products', path: '/products', label: 'Sản phẩm & Định mức', icon: 'package', end: true, keywords: 'san pham bom mst_product' },
+  { to: '/master-data?tab=areas', path: '/master-data', tabs: ['areas'], label: 'Khu vực', icon: 'globe', keywords: 'khu vuc mst_area' },
+  { to: '/master-data?tab=cgroups', path: '/master-data', tabs: ['cgroups'], label: 'Nhóm KH', icon: 'layers', keywords: 'nhom kh mst_customergroup' },
+  { to: '/master-data?tab=csources', path: '/master-data', tabs: ['csources'], label: 'Nguồn KH', icon: 'folder', keywords: 'nguon kh mst_customersource' },
+  { to: '/master-data?tab=provinces', path: '/master-data', tabs: ['provinces'], label: 'Tỉnh/Thành', icon: 'globe', keywords: 'tinh thanh mst_province' },
+  { to: '/master-data?tab=districts', path: '/master-data', tabs: ['districts'], label: 'Quận/Huyện', icon: 'globe', keywords: 'quan huyen mst_district' },
+  { to: '/master-data?tab=wards', path: '/master-data', tabs: ['wards'], label: 'Phường/Xã', icon: 'globe', keywords: 'phuong xa mst_ward' },
+  { to: '/master-data?tab=gov', path: '/master-data', tabs: ['gov'], label: 'Loại giấy tờ', icon: 'file', keywords: 'loai giay to mst_govidtype' }
 ]
 
 const MODULES = [
   {
     key: 'tier1',
-    label: 'Đầu vào & SKU/BOM',
-    tierTitle: 'Tầng 1 · Master Nền, SKU & BOM (B1–B2)',
+    label: 'Sản phẩm & Định mức',
+    tierTitle: 'Bước 1 · Dữ liệu nền & Sản phẩm',
     icon: 'package',
     defaultTo: '/products',
     items: [
@@ -49,14 +49,14 @@ const MODULES = [
         path: '/groups',
         tabs: ['groups'],
         defaultForPath: true,
-        label: 'Nhóm SP, Brand & ĐVT/VAT',
+        label: 'Nhóm sản phẩm, Thương hiệu & Thuế',
         icon: 'folder',
         keywords: 'nhom hang phan loai brand vat dvt'
       },
       {
         to: '/products',
         path: '/products',
-        label: 'Sản phẩm & BOM (Mst_Product)',
+        label: 'Sản phẩm & Định mức',
         icon: 'package',
         end: true,
         keywords: 'san pham hang hoa sku gia bom mst_product'
@@ -66,7 +66,7 @@ const MODULES = [
         path: '/hierarchy',
         tabs: ['tree'],
         defaultForPath: true,
-        label: 'Cây phân cấp L2PRD & ĐVT',
+        label: 'Cây phân cấp & Đơn vị tính',
         icon: 'layers',
         keywords: 'bom dinh muc l2prd cay phan cap don vi tinh'
       },
@@ -74,7 +74,7 @@ const MODULES = [
         to: '/hierarchy?tab=bom',
         path: '/hierarchy',
         tabs: ['bom'],
-        label: 'Định mức BOM & Thành phần',
+        label: 'Định mức & Thành phần',
         icon: 'wrench',
         keywords: 'bom dinh muc thanh phan'
       },
@@ -89,7 +89,7 @@ const MODULES = [
       {
         to: '/customers',
         path: '/customers',
-        label: 'Khách hàng (Mst_Customer)',
+        label: 'Khách hàng',
         icon: 'users',
         end: true,
         keywords: 'khach hang dai ly ncc mst_customer'
@@ -99,7 +99,7 @@ const MODULES = [
         path: '/master-data',
         tabs: ['areas', 'provinces', 'districts', 'wards', 'geo'],
         defaultForPath: true,
-        label: 'Khu vực & Địa giới (Geo)',
+        label: 'Khu vực & Địa giới',
         icon: 'globe',
         keywords: 'khu vuc tinh quan phuong dia ban mst_area'
       },
@@ -107,7 +107,7 @@ const MODULES = [
         to: '/master-data?tab=cgroups',
         path: '/master-data',
         tabs: ['cgroups', 'csources', 'dfields', 'gov'],
-        label: 'Phân loại & Trường động KH',
+        label: 'Phân loại & Trường tùy chỉnh KH',
         icon: 'settings',
         keywords: 'nhom kh nguon kh truong dong giay to'
       }
@@ -115,15 +115,15 @@ const MODULES = [
   },
   {
     key: 'tier2',
-    label: 'DAM & Kiểm định ECO',
-    tierTitle: 'Tầng 2 · Làm giàu DAM & Kiểm định ECO (B3–B4)',
+    label: 'Hình ảnh & Kiểm duyệt',
+    tierTitle: 'Bước 2 · Hình ảnh & Kiểm duyệt',
     icon: 'image',
     defaultTo: '/media',
     items: [
       {
         to: '/media',
         path: '/media',
-        label: 'Kho ảnh DAM & Tài nguyên',
+        label: 'Kho ảnh & Tài nguyên',
         icon: 'image',
         end: true,
         keywords: 'media upload anh tai lieu dam'
@@ -132,14 +132,14 @@ const MODULES = [
         to: '/groups?tab=import_groups',
         path: '/groups',
         tabs: ['import_groups', 'import_products', 'bulk_diff'],
-        label: 'Nhập & Đối chiếu Diff hàng loạt',
+        label: 'Nhập & Đối chiếu hàng loạt',
         icon: 'warehouse',
         keywords: 'import hang loat nhom san pham preview diff'
       },
       {
         to: '/approvals',
         path: '/approvals',
-        label: 'Kiểm định >=90% & Phê duyệt ECO',
+        label: 'Kiểm duyệt & Phê duyệt thay đổi',
         icon: 'shield',
         end: true,
         keywords: 'phe duyet maker checker approval version rollback eco'
@@ -148,15 +148,15 @@ const MODULES = [
   },
   {
     key: 'tier3',
-    label: 'Giá & Đa kênh Outbox',
-    tierTitle: 'Tầng 3 · Bảng giá & Đồng bộ Đa kênh (B5–B6)',
+    label: 'Giá & Bán đa kênh',
+    tierTitle: 'Bước 3 · Bảng giá & Đồng bộ kênh bán',
     icon: 'order',
     defaultTo: '/spec-prices',
     items: [
       {
         to: '/spec-prices',
         path: '/spec-prices',
-        label: 'Phiên bản & Bảng giá SpecPrice',
+        label: 'Phiên bản & Bảng giá',
         icon: 'finance',
         end: true,
         keywords: 'bang gia quy cach chiet khau dai ly specprice'
@@ -173,7 +173,7 @@ const MODULES = [
         to: '/reports?tab=syndication',
         path: '/reports',
         tabs: ['syndication'],
-        label: 'Đồng bộ Đa kênh Outbox & DLQ',
+        label: 'Đồng bộ kênh bán & Lỗi gửi',
         icon: 'globe',
         keywords: 'kenh ban shopee tiktok outbox syndication dlq'
       },
@@ -189,15 +189,15 @@ const MODULES = [
   },
   {
     key: 'tier4',
-    label: 'Quản trị & Scorecard',
-    tierTitle: 'Tầng 4 · Điều hành & Scorecard BI (B7)',
+    label: 'Điều hành & Báo cáo',
+    tierTitle: 'Bước 4 · Điều hành & Báo cáo',
     icon: 'dashboard',
     defaultTo: '/',
     items: [
       {
         to: '/',
         path: '/',
-        label: 'Bảng điều hành PIM (Pipeline)',
+        label: 'Bảng điều hành',
         icon: 'dashboard',
         end: true,
         keywords: 'dashboard kpi tong quan bieu do pipeline'
@@ -207,7 +207,7 @@ const MODULES = [
         path: '/reports',
         tabs: ['completeness', 'bom_margin', 'price_gov', 'dam_compliance'],
         defaultForPath: true,
-        label: 'Scorecard Độ phủ & Biên LN BOM',
+        label: 'Báo cáo Độ đầy đủ & Biên lợi nhuận',
         icon: 'chart',
         keywords: 'bao cao bi completeness bom margin scorecard'
       },
@@ -223,7 +223,7 @@ const MODULES = [
       {
         to: '/screens-catalog',
         path: '/screens-catalog',
-        label: 'Tất cả Màn hình (React SPA)',
+        label: 'Tất cả màn hình',
         icon: 'layers',
         end: true,
         keywords: 'tat ca man hinh react spa schema'
@@ -234,6 +234,24 @@ const MODULES = [
 
 // Chỉ các màn hình dạng bảng/báo cáo/chứng từ mới được hiển thị thanh xuất Excel/PDF.
 const EXPORT_ROUTES = ['/products', '/customers', '/orders', '/spec-prices', '/master-data', '/reports', '/approvals', '/groups', '/hierarchy', '/media']
+
+
+const ROW_HINT = 'Nhấp đúp để xem chi tiết'
+
+/** Dòng dữ liệu của bảng (bỏ dòng trống/đang tải chỉ có 1 ô gộp cột). */
+function dataRowOf(target) {
+  const tr = target.closest?.('tbody tr')
+  if (!tr || tr.cells.length < 2) return null
+  return tr
+}
+
+/** Lấy cặp tiêu đề cột → giá trị của một dòng để hiện trong hộp chi tiết chung. */
+function rowToPairs(tr) {
+  const heads = Array.from(tr.closest('table')?.querySelectorAll('thead th') || []).map(th => th.innerText.trim())
+  return Array.from(tr.cells)
+    .map((td, i) => ({ k: heads[i] || '', v: td.innerText.trim() }))
+    .filter(p => p.k && p.v && p.k !== 'Thao tác')
+}
 
 function isItemActive(item, pathname, tabParam) {
   if (item.end) {
@@ -280,6 +298,7 @@ function Layout({ orgTick }) {
   })
   const [ssoError, setSsoError] = useState('')
   const [sessionModalOpen, setSessionModalOpen] = useState(false)
+  const [rowDetail, setRowDetail] = useState(null)
   const [flashMsg, setFlashMsg] = useState(null)
   const [exportBusy, setExportBusy] = useState('')
   const { exportConfig } = useVinaPageExportContext()
@@ -360,7 +379,7 @@ function Layout({ orgTick }) {
   const routeMatch = useMemo(() => findRouteMatch(loc.pathname, loc.search), [loc.pathname, loc.search])
   const [activeModuleKey, setActiveModuleKey] = useState(() => routeMatch.mod.key)
 
-  const [openGroups, setOpenGroups] = useState(() => ({ [routeMatch.mod.key]: true }))
+  const [openGroups, setOpenGroups] = useState({})
   const toggleGroup = useCallback((key) => {
     setOpenGroups(prev => ({ ...prev, [key]: !prev[key] }))
   }, [])
@@ -368,7 +387,6 @@ function Layout({ orgTick }) {
   useEffect(() => {
     setActiveModuleKey(routeMatch.mod.key)
     setMobileNavOpen(false)
-    setOpenGroups(prev => ({ ...prev, [routeMatch.mod.key]: true }))
   }, [routeMatch.mod.key, loc.pathname, loc.search])
 
   useEffect(() => {
@@ -419,6 +437,22 @@ function Layout({ orgTick }) {
     return list
   }, [])
 
+  // Nhấp đúp 1 dòng bảng: mở form Sửa sẵn có của dòng; không có thì mở hộp xem chi tiết chung.
+  const onTableDoubleClick = (e) => {
+    if (e.target.closest('input,button,a,select,textarea,label')) return
+    const tr = dataRowOf(e.target)
+    if (!tr) return
+    const editBtn = Array.from(tr.querySelectorAll('button')).find(b => /^(Sửa|Chi tiết|Xem)/.test(b.innerText.trim()))
+    if (editBtn) return editBtn.click()
+    if (tr.classList.contains('tr-click')) return // click đầu của nhấp đúp đã mở chi tiết
+    const pairs = rowToPairs(tr)
+    if (pairs.length) setRowDetail({ title: pairs[0].v, pairs })
+  }
+  const onTableHover = (e) => {
+    const tr = dataRowOf(e.target)
+    if (tr && !tr.title) tr.title = ROW_HINT
+  }
+
   const handleScreenExport = async (kind) => {
     if (exportBusy) return
     const handler = kind === 'xlsx' ? exportConfig?.onExportExcel : exportConfig?.onExportPdf
@@ -443,8 +477,7 @@ function Layout({ orgTick }) {
   const copilotRoleLabel = (session?.authenticated && session?.roles?.length) ? session.roles.join(', ') : pimRole
 
   const searching = navQuery.trim().length > 0
-  const masterActive = MASTER_SIDEBAR_ITEMS.some(it => isItemActive(it, loc.pathname, tabParam))
-  const masterOpen = searching || !!openGroups.master || masterActive
+  const masterOpen = searching || !!openGroups.master
   const showExportBar =
     EXPORT_ROUTES.includes(loc.pathname) && !!(exportConfig?.onExportExcel || exportConfig?.onExportPdf)
 
@@ -526,7 +559,7 @@ function Layout({ orgTick }) {
         {mobileNavOpen && <div className="mobile-nav-backdrop" onClick={() => setMobileNavOpen(false)} />}
         <aside className={`pim-sidebar${sidebarCollapsed ? ' collapsed' : ''}${mobileNavOpen ? ' mobile-open' : ''}`}>
           <div className="pim-sidebar-head">
-            <span className="pim-sidebar-title">Quy trình 4 Tầng PIM</span>
+            <span className="pim-sidebar-title">Quy trình 4 bước</span>
             <button
               type="button"
               className="pim-sidebar-close"
@@ -539,13 +572,13 @@ function Layout({ orgTick }) {
 
           <div className="pim-sidebar-search">
             <input
-              placeholder="Lọc chức năng & Master…"
+              placeholder="Lọc chức năng…"
               value={navQuery}
               onChange={e => setNavQuery(e.target.value)}
             />
           </div>
 
-          <nav className="pim-subnav" aria-label="Quy trình 4 tầng MiniPIM">
+          <nav className="pim-subnav" aria-label="Quy trình 4 bước MiniPIM">
             {filteredTiers.map((tier, tIdx) => {
               const isOpen = searching || !!openGroups[tier.key]
               return (
@@ -588,7 +621,7 @@ function Layout({ orgTick }) {
               aria-expanded={masterOpen}
               onClick={() => toggleGroup('master')}
             >
-              <span>Danh mục Master 1:1</span>
+              <span>Danh mục dùng chung</span>
               <span aria-hidden="true">{masterOpen ? '▾' : '▸'}</span>
             </button>
             {masterOpen && filteredMasterItems.map(it => {
@@ -644,7 +677,7 @@ function Layout({ orgTick }) {
             </div>
           </div>
 
-          <main className="content-body">
+          <main className="content-body" onDoubleClick={onTableDoubleClick} onMouseOver={onTableHover}>
             {showExportBar && (
               <div className="pim-page-export no-print" style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
                 {exportConfig?.onExportExcel && (
@@ -679,6 +712,17 @@ function Layout({ orgTick }) {
         onNavigate={(path) => navigate(path)}
       />
 
+      {rowDetail && (
+        <Modal title={`Chi tiết: ${rowDetail.title}`} small onClose={() => setRowDetail(null)}
+          footer={<button type="button" className="btn sm" onClick={() => setRowDetail(null)}>Đóng</button>}>
+          <div className="dl" style={{ marginBottom: 0 }}>
+            {rowDetail.pairs.map((p, i) => (
+              <div className="dl-item" key={i}><span className="k">{p.k}</span><span className="v" style={{ whiteSpace: 'pre-line' }}>{p.v}</span></div>
+            ))}
+          </div>
+        </Modal>
+      )}
+
       {sessionModalOpen && (
         <Modal
           title="Tài khoản & Tổ chức (MiniSSO Tập trung)"
@@ -710,7 +754,7 @@ function Layout({ orgTick }) {
           }
         >
           <div className="dl" style={{ marginBottom: 0 }}>
-            <div className="dl-item"><span className="k">Tổ chức (Tenant)</span><span className="v"><b>{session?.tenant || 'VinaCore'}</b></span></div>
+            <div className="dl-item"><span className="k">Tổ chức</span><span className="v"><b>{session?.tenant || 'VinaCore'}</b></span></div>
             <div className="dl-item"><span className="k">Người dùng</span><span className="v">{session?.name || '—'}</span></div>
             <div className="dl-item"><span className="k">Email</span><span className="v">{session?.email || '—'}</span></div>
             <div className="dl-item"><span className="k">Vai trò</span><span className="v mono">{(session?.roles || []).join(', ') || 'User'}</span></div>
@@ -724,11 +768,11 @@ function Layout({ orgTick }) {
         ssoLoginUrl="/api/auth/sso/login"
         providerLabel="Gemini 3.5 Flash AI"
         roleLabel={copilotRoleLabel}
-        welcomeMessage="Xin chào! Tôi là PimCopilot — trợ lý quản lý sản phẩm & ngành hàng của MiniPIM. Hãy hỏi về độ sẵn sàng kênh Shopee/TikTok/Website, tra cứu SKU & BOM roll-up, KPI DAM hoặc tạo SKU nháp (có Thẻ Xác Nhận)."
+        welcomeMessage="Xin chào! Tôi là PimCopilot — trợ lý quản lý sản phẩm & ngành hàng của MiniPIM. Hãy hỏi về độ sẵn sàng kênh Shopee/TikTok/Website, tra cứu mã hàng & định mức, thống kê hình ảnh hoặc tạo sản phẩm nháp (có Thẻ Xác Nhận)."
         suggestedPrompts={[
-          'Thống kê DAM và KPI độ phủ Catalog hiện tại',
+          'Thống kê hình ảnh và độ đầy đủ danh mục hiện tại',
           'Kiểm tra độ sẵn sàng phân phối đa kênh Shopee và Website',
-          'Tra cứu SKU và định mức BOM cuộn giá vốn',
+          'Tra cứu mã hàng và định mức cuộn giá vốn',
           'Tạo sản phẩm nháp mới Bộ lọc gió cabin mã PT-LOC-TEST giá bán 350000'
         ]}
       />

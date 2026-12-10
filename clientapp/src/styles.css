@@ -205,13 +205,14 @@ h3 { font-size: 14px; font-weight: 700; margin: 0 0 8px; color: var(--text); }
   align-items: center;
   gap: 8px;
   margin-top: 8px;
+  min-height: 38px;
   padding: 8px 11px;
   background: transparent;
   border: 0;
   border-top: 1px solid #f1f5f9;
   cursor: pointer;
   font-family: inherit;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -885,3 +886,5 @@ label.fld-lbl { display: block; font-size: 11.5px; font-weight: 600; color: var(
 .pim-top-btn, .pim-collapse-top, .mobile-menu-btn { background: #fff; color: #0e223d; border: 1px solid #e2e8f0; }
 .pim-top-btn:hover:not(:disabled) { background: #f1f5f9; color: #00703c; }
 .pim-kbd { background: #f1f5f9; color: #0e223d; }
+
+.content-body tbody tr[title] { cursor: pointer; }

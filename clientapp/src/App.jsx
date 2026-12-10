@@ -9,7 +9,7 @@ import { Link, Outlet, Route, Routes, useLocation, useNavigate } from 'react-rou
 import { api, getOrgName } from './api'
 import { CommandPalette, Icon } from './components/EnterprisePrimitives'
 import { Modal } from './components/UiKit'
-import { VinaCopilotDrawer, VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui/index.js'
+import { VinaAppRail, VinaCopilotDrawer, VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui/index.js'
 import DashboardPage from './pages/DashboardPage'
 import ProductsPage from './pages/ProductsPage'
 import ProductHierarchyPage from './pages/ProductHierarchyPage'
@@ -472,7 +472,9 @@ function Layout({ orgTick }) {
   }
 
   return (
-    <div className={`pim-shell${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
+    <div style={{ display: 'flex', flexDirection: 'row', minHeight: '100vh', width: '100%' }}>
+    <VinaAppRail activeKey="WMS" />
+    <div className={`pim-shell${sidebarCollapsed ? ' sidebar-collapsed' : ''}`} style={{ flex: 1, minWidth: 0 }}>
       <header className="pim-topbar">
         <button
           type="button"
@@ -501,7 +503,7 @@ function Layout({ orgTick }) {
 
         <div className="pim-top-context">
           <span className="pim-top-context-group">{routeMatch.mod.label}</span>
-          <span style={{ color: 'rgba(255,255,255,0.45)' }}>/</span>
+          <span style={{ color: '#94a3b8' }}>/</span>
           <strong>{routeMatch.item.label}</strong>
         </div>
 
@@ -730,6 +732,7 @@ function Layout({ orgTick }) {
           'Tạo sản phẩm nháp mới Bộ lọc gió cabin mã PT-LOC-TEST giá bán 350000'
         ]}
       />
+    </div>
     </div>
   )
 }

@@ -875,3 +875,13 @@ label.fld-lbl { display: block; font-size: 11.5px; font-weight: 600; color: var(
   .content-body { padding: 0 !important; max-width: none !important; }
   .card { border: none !important; box-shadow: none !important; }
 }
+
+/* Topbar sáng (đồng bộ VinaCore): nền trắng, chữ #0e223d, nhãn #00703c */
+.pim-topbar { background: #ffffff; color: #0e223d; border-bottom: 1px solid #e2e8f0; box-shadow: none; }
+.pim-brand, .pim-brand:hover { color: #0e223d; }
+.pim-brand-mark { background: #00703c; border-color: #00703c; color: #fff; }
+.pim-brand-sub, .pim-top-context-group { color: #00703c; }
+.pim-top-context strong { color: #0e223d; }
+.pim-top-btn, .pim-collapse-top, .mobile-menu-btn { background: #fff; color: #0e223d; border: 1px solid #e2e8f0; }
+.pim-top-btn:hover:not(:disabled) { background: #f1f5f9; color: #00703c; }
+.pim-kbd { background: #f1f5f9; color: #0e223d; }

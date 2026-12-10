@@ -96,6 +96,8 @@ _ = Task.Run(async () =>
 
 app.UseFleetObs();
 FleetObs.ReportLicense(ssoAuthority, "minipim");
+app.UseDefaultFiles();
+app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -137,8 +139,6 @@ app.Use(async (ctx, next) =>
     }
     await next();
 });
-app.UseDefaultFiles();
-app.UseStaticFiles();
 app.MapGet("/healthz", () => "ok").AllowAnonymous();
 app.MapGet("/health", () => "ok").AllowAnonymous();
 

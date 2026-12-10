@@ -34,6 +34,7 @@ builder.Services.AddScoped<IProductService, ProductService>();
 builder.Services.AddScoped<IMediaConnectorService, MediaConnectorService>();
 builder.Services.AddScoped<IPlatformPortalService, PlatformPortalService>();
 builder.Services.AddScoped<IPimExportService, PimExportService>();
+builder.Services.AddHostedService<MediaGarbageCollectorService>();
 builder.Services.AddMiniPimVinaPlatform(conn);
 builder.Services.AddHttpClient();
 // SSO chung: tin token do MiniSSO cấp (OIDC RS256). Authority tự nạp discovery + JWKS.

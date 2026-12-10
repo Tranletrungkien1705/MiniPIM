@@ -106,12 +106,18 @@ public class ApiV1Wave5Controller(IMediaConnectorService mediaSvc, IPlatformPort
     public async Task<IActionResult> UploadJson([FromBody] MediaUploadJsonReq req)
     {
         byte[] bytes;
-        if (!string.IsNullOrWhiteSpace(req.DataBase64))
+        var b64 = string.IsNullOrWhiteSpace(req.DataBase64) ? req.DataUrl : req.DataBase64;
+        if (!string.IsNullOrWhiteSpace(b64))
         {
-            var raw = req.DataBase64.Trim();
+            var raw = b64.Trim();
             var commaIdx = raw.IndexOf(',');
             if (raw.StartsWith("data:", StringComparison.OrdinalIgnoreCase) && commaIdx >= 0)
+            {
+                // MIME thật nằm ở header data URL (uploader nén về webp dù tên tệp là .png)
+                if (string.IsNullOrWhiteSpace(req.ContentType))
+                    req.ContentType = raw[5..commaIdx].Split(';')[0];
                 raw = raw[(commaIdx + 1)..];
+            }
             try
             {
                 bytes = Convert.FromBase64String(raw);
@@ -133,10 +139,12 @@ public class ApiV1Wave5Controller(IMediaConnectorService mediaSvc, IPlatformPort
         var actor = User?.Identity?.Name ?? req.CreateBy ?? "system";
         var res = await mediaSvc.SaveUploadAsync(
             req.ResourceType, req.FolderPath, req.FileName, req.ContentType, bytes, req.Description, actor,
-            req.Tags, req.AssetCategory, req.WidthPx, req.HeightPx, req.ProductCode);
+            req.Tags, req.AssetCategory, req.WidthPx, req.HeightPx,
+            req.ProductCode ?? (string.Equals(req.OwnerType, "product", StringComparison.OrdinalIgnoreCase) ? req.OwnerId : null));
         if (!res.Success)
             return BadRequest(new { errorCode = res.ErrorCode, error = res.ErrorMessage });
-        return Ok(new { asset = res.Payload, message = "Lưu tài nguyên Media thành công!" });
+        var dto = (MediaAssetDto)res.Payload!;
+        return Ok(new { id = dto.Id, url = $"/api/v1/media/{dto.Id}", asset = dto, message = "Lưu tài nguyên Media thành công!" });
     }
 
     [HttpPost("media/{id:int}/tag")]

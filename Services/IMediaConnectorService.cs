@@ -42,6 +42,11 @@ public sealed class MediaUploadJsonReq
     public string? ContentType { get; set; }
     /// <summary>Dữ liệu Base64 hoặc Data URL (data:...;base64,...).</summary>
     public string? DataBase64 { get; set; }
+    /// <summary>Alias của DataBase64 cho VinaImageUploader (data:image/...;base64,...).</summary>
+    public string? DataUrl { get; set; }
+    /// <summary>Loại chủ sở hữu ('product' → OwnerId là mã SKU, lưu vào ProductCode).</summary>
+    public string? OwnerType { get; set; }
+    public string? OwnerId { get; set; }
     /// <summary>Nội dung văn bản/SVG thuần (tùy chọn khi tạo nhanh tài nguyên vector/text).</summary>
     public string? TextContent { get; set; }
     /// <summary>Mô tả / ghi chú tài nguyên.</summary>

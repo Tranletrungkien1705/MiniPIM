@@ -1131,6 +1131,27 @@ public static class Seeder
             }
             if (pubs.Count > 0) await db.SaveChangesAsync();
         }
+
+        // 13. Sinh ảnh SVG rõ nét lưu bền trong DB cho sản phẩm chưa có ImageUrl
+        string[] palette = ["#0f766e", "#1d4ed8", "#b45309", "#7c3aed", "#be123c", "#047857", "#0369a1", "#a16207"];
+        var noImg = await db.Products.Where(p => p.ImageUrl == null || p.ImageUrl == "").OrderBy(p => p.Id).ToListAsync();
+        foreach (var pr in noImg)
+        {
+            var fn = $"{pr.Code}.svg";
+            var asset = await db.MediaAssets.FirstOrDefaultAsync(m => !m.IsFolder && m.ResourceType == "Images" && m.FolderPath == "/Products/" && m.FileName == fn);
+            if (asset == null)
+            {
+                asset = CreateSeedSvgMedia("Images", "/Products/", fn, pr.Name, palette[pr.Id % palette.Length], pr.Name.Length > 22 ? pr.Name[..22] : pr.Name, pr.Code);
+                asset.ProductCode = pr.Code;
+                asset.AssetCategory = "ProductHero";
+                asset.Tags = "hero,product";
+                db.MediaAssets.Add(asset);
+                await db.SaveChangesAsync();
+                asset.UrlPath = asset.ThumbUrl = $"/api/v1/media/content/{asset.Id}";
+            }
+            pr.ImageUrl = $"/api/v1/media/{asset.Id}";
+        }
+        if (noImg.Count > 0) await db.SaveChangesAsync();
     }
 
     private static MediaAsset CreateSeedSvgMedia(string resourceType, string folder, string fileName, string desc, string hex, string title, string subtitle)

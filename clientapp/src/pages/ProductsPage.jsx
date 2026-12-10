@@ -4,7 +4,7 @@ import {
   ApprovalStatusBadge, CompletenessBadge, DetailDrawer, Field, Flash, Modal, Pagination, PopupPickerModal, ProductStatusBadge, ProductTypeBadge, StatusBadge
 } from '../components/UiKit'
 import MediaPickerModal from '../components/MediaPickerModal'
-import { useVinaPageExport } from '../vinacore-ui/index.js'
+import { useVinaPageExport, VinaAvatar, VinaImageUploader } from '../vinacore-ui/index.js'
 
 const EMPTY_PRODUCT = () => ({
   id: 0,
@@ -350,6 +350,7 @@ export default function ProductsPage() {
             <thead>
               <tr>
                 <th style={{ width: 36 }}><input type="checkbox" checked={allOnPageSelected} onChange={toggleAllOnPage} /></th>
+                <th style={{ width: 56 }}>Ảnh</th>
                 <th>Mã hàng (SKU)</th>
                 <th>Tên hàng hóa</th>
                 <th>Loại / Cấp</th>
@@ -366,10 +367,11 @@ export default function ProductsPage() {
               </tr>
             </thead>
             <tbody>
-              {loading && <tr><td colSpan={14} className="muted center" style={{ padding: 24 }}>Đang tải danh sách hàng hóa…</td></tr>}
+              {loading && <tr><td colSpan={15} className="muted center" style={{ padding: 24 }}>Đang tải danh sách hàng hóa…</td></tr>}
               {!loading && pagedRows.map(p => (
                 <tr key={p.id} className="tr-click" onClick={() => openQuickDetail(p)}>
                   <td onClick={e => e.stopPropagation()}><input type="checkbox" checked={selectedIds.includes(p.id)} onChange={() => toggleRow(p.id)} /></td>
+                  <td><VinaAvatar src={p.imageUrl} name={p.name} size={40} shape="rounded" /></td>
                   <td className="mono">
                     <span style={{ fontWeight: 700, color: 'var(--brand)' }}>{p.productCodeUser || p.code}</span>
                     {p.barcode && <div className="muted" style={{ fontSize: 11 }}>{p.barcode}</div>}
@@ -397,7 +399,7 @@ export default function ProductsPage() {
                 </tr>
               ))}
               {!loading && pagedRows.length === 0 && (
-                <tr><td colSpan={14} className="muted center" style={{ padding: 28 }}>Không tìm thấy hàng hóa phù hợp.</td></tr>
+                <tr><td colSpan={15} className="muted center" style={{ padding: 28 }}>Không tìm thấy hàng hóa phù hợp.</td></tr>
               )}
             </tbody>
           </table>
@@ -1183,6 +1185,14 @@ export function ProductEditorModal({ id, groups, allProducts, customFieldMap = {
                     <button type="button" className="btn ghost sm" disabled={imageList.length >= 5} onClick={() => setPicker('media_images')}>+ Chọn từ Media (Popups)</button>
                     <button type="button" className="btn gray sm" disabled={imageList.length >= 5} onClick={() => setImageList([...imageList, ''])}>+ URL</button>
                   </div>
+                  <VinaImageUploader
+                    label="Tải ảnh đại diện (lưu trong DB)"
+                    value={p.imageUrl || ''}
+                    onChange={url => up('imageUrl', url)}
+                    uploadEndpoint="/api/v1/media/upload"
+                    ownerType="product"
+                    ownerId={p.code || ''}
+                  />
                   <Field label="Ảnh đại diện chính (ImageUrl)">
                     <div className="input-group">
                       <input value={p.imageUrl || ''} onChange={e => up('imageUrl', e.target.value)} placeholder="URL ảnh đại diện sản phẩm…" />

@@ -9,6 +9,7 @@ import { Link, Outlet, Route, Routes, useLocation, useNavigate } from 'react-rou
 import { api, getOrgName } from './api'
 import { CommandPalette, Icon } from './components/EnterprisePrimitives'
 import { Modal } from './components/UiKit'
+import { envSsoAuthority } from './vinacore-ui/config/ssoAuthority.js'
 import { VinaAppRail, VinaLanguageSwitcher, VinaCopilotDrawer,VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui/index.js'
 import DashboardPage from './pages/DashboardPage'
 import ProductsPage from './pages/ProductsPage'
@@ -291,10 +292,10 @@ function Layout({ orgTick }) {
     email: null,
     tenant: null,
     roles: [],
-    ssoAuthority: 'https://minisso.onrender.com',
+    ssoAuthority: envSsoAuthority(),
     ssoLoginUrl: '/api/auth/sso/login',
-    ssoRegisterUrl: 'https://minisso.onrender.com/register',
-    ssoPortalUrl: 'https://minisso.onrender.com/portal'
+    ssoRegisterUrl: envSsoAuthority() ? `${envSsoAuthority()}/register` : '',
+    ssoPortalUrl: envSsoAuthority() ? `${envSsoAuthority()}/portal` : ''
   })
   const [ssoError, setSsoError] = useState('')
   const [sessionModalOpen, setSessionModalOpen] = useState(false)
@@ -472,7 +473,7 @@ function Layout({ orgTick }) {
   }
 
   const orgName = getOrgName()
-  const ssoAuthority = session?.ssoAuthority || 'https://minisso.onrender.com'
+  const ssoAuthority = session?.ssoAuthority || envSsoAuthority()
   const ssoPortalUrl = session?.ssoPortalUrl || `${ssoAuthority}/portal`
   const copilotRoleLabel = (session?.authenticated && session?.roles?.length) ? session.roles.join(', ') : pimRole
 
@@ -497,7 +498,7 @@ function Layout({ orgTick }) {
           <p className="muted">Đăng nhập tập trung MiniSSO chưa hoàn tất ({ssoError}). Vui lòng thử lại.</p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 14 }}>
             <button type="button" className="btn" onClick={startSsoLogin}>Đăng nhập tập trung qua MiniSSO</button>
-            <a href="https://minisso.onrender.com/register" target="_blank" rel="noreferrer">Đăng ký tài khoản mới</a>
+            <a href={`${ssoAuthority}/register`} target="_blank" rel="noreferrer">Đăng ký tài khoản mới</a>
           </div>
         </div>
       </div>

@@ -38,7 +38,13 @@ builder.Services.AddHostedService<MediaGarbageCollectorService>();
 builder.Services.AddMiniPimVinaPlatform(conn);
 builder.Services.AddHttpClient();
 // SSO chung: tin token do MiniSSO cấp (OIDC RS256). Authority tự nạp discovery + JWKS.
-var ssoAuthority = Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? "https://minisso.onrender.com";
+var ssoAuthority = Environment.GetEnvironmentVariable("SSO_AUTHORITY");
+if (string.IsNullOrWhiteSpace(ssoAuthority))
+{
+    if (builder.Environment.IsDevelopment()) ssoAuthority = "http://localhost:5099";
+    else throw new InvalidOperationException("Thiếu biến môi trường SSO_AUTHORITY (bắt buộc ở Production).");
+}
+ssoAuthority = ssoAuthority.TrimEnd('/');
 var ssoClientSecret = Environment.GetEnvironmentVariable("SSO_CLIENT_SECRET") ?? string.Empty;   // bắt buộc cấu hình qua biến môi trường SSO_CLIENT_SECRET
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
 {

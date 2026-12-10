@@ -45,7 +45,7 @@ public sealed class PlatformPortalService(AppDbContext db, ICache cache) : IPlat
                 "ASP.NET Core 8.0 Minimal & Web API",
                 "Entity Framework Core 8 (Neon PostgreSQL & SQLite Auto-Migration)",
                 "React 18 + Vite Pure Enterprise SPA (Emerald Catalog Design System)",
-                "MiniSSO OIDC RS256 + Multi-Tenant X-Api-Key",
+                "Đăng nhập một lần qua MiniSSO + X-Api-Key theo Tổ chức / Đơn vị",
                 "ClosedXML (.xlsx) + PdfSharpCore (.pdf DejaVu Sans) + Serilog + Redis"
             ],
             Modules: modules,
@@ -72,7 +72,7 @@ public sealed class PlatformPortalService(AppDbContext db, ICache cache) : IPlat
     public BizPortalIndexDto GetBizPortalIndex() => new(
         ServiceName: "MiniPIM.Biz.Gateway — Enterprise PIM RESTful Gateway",
         BaseUrlHint: "/api/v1 & /api",
-        AuthScheme: "MiniSSO OIDC Bearer JWT hoặc Header X-Api-Key (Multi-Tenant)",
+        AuthScheme: "Đăng nhập một lần qua MiniSSO (Bearer) hoặc Header X-Api-Key (theo Tổ chức / Đơn vị)",
         SwaggerUrl: "/swagger",
         EndpointGroups:
         [

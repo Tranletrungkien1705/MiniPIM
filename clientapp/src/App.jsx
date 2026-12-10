@@ -9,7 +9,7 @@ import { Link, Outlet, Route, Routes, useLocation, useNavigate } from 'react-rou
 import { api, getOrgName } from './api'
 import { CommandPalette, Icon } from './components/EnterprisePrimitives'
 import { Modal } from './components/UiKit'
-import { VinaAppRail, VinaCopilotDrawer, VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui/index.js'
+import { VinaAppRail, VinaLanguageSwitcher, VinaCopilotDrawer,VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui/index.js'
 import DashboardPage from './pages/DashboardPage'
 import ProductsPage from './pages/ProductsPage'
 import ProductHierarchyPage from './pages/ProductHierarchyPage'
@@ -549,6 +549,7 @@ function Layout({ orgTick }) {
           <button type="button" className="pim-top-btn" onClick={() => setSessionModalOpen(true)}>
             {session.tenant ? `[${session.tenant}] ` : ''}{session.name || session.email || 'Tài khoản'}
           </button>
+          <VinaLanguageSwitcher />
           <button type="button" className="pim-top-btn" onClick={handleLogout}>
             Đăng xuất
           </button>

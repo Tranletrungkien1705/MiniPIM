@@ -6,7 +6,7 @@ import { useVinaPageExport } from '../vinacore-ui/index.js'
 
 const SCREEN_GROUPS = [
   {
-    module: 'Khách hàng & Đối tác (Mst_Customer)',
+    module: 'Khách hàng & Đối tác',
     spaRoute: '/customers',
     apiEndpoint: '/api/v1/customers',
     screens: [
@@ -30,7 +30,7 @@ const SCREEN_GROUPS = [
     ]
   },
   {
-    module: 'Sản phẩm, Phân cấp L2PRD & BOM (Mst_Product)',
+    module: 'Sản phẩm, Phân cấp L2PRD & BOM',
     spaRoute: '/products',
     apiEndpoint: '/api/v1/products',
     screens: [
@@ -57,7 +57,7 @@ const SCREEN_GROUPS = [
     ]
   },
   {
-    module: 'Đơn đặt hàng đại lý (Ord_Ord_OrderPO) & Bảng giá',
+    module: 'Đơn đặt hàng đại lý & Bảng giá',
     spaRoute: '/orders',
     apiEndpoint: '/api/v1/order-pos',
     screens: [
@@ -87,13 +87,13 @@ const SCREEN_GROUPS = [
     spaRoute: '/master-data?tab=areas',
     apiEndpoint: '/api/v1/areas',
     screens: [
-      { file: 'Mst_Area', desc: 'Cây địa bàn / khu vực thị trường (Mst_Area)', spaRoute: '/master-data?tab=areas', apiEndpoint: '/api/v1/areas', fields: ['AreaCode', 'AreaName', 'AreaCodeParent', 'AreaLevel', 'AreaBUPattern'] },
-      { file: 'Mst_CustomerGroup', desc: 'Danh mục nhóm khách hàng (Mst_CustomerGroup)', spaRoute: '/master-data?tab=cgroups', apiEndpoint: '/api/v1/customer-groups', fields: ['CustomerGrpCode', 'CustomerGrpName', 'CustomerGrpLevel'] },
-      { file: 'Mst_CustomerSource', desc: 'Danh mục nguồn khách hàng (Mst_CustomerSource)', spaRoute: '/master-data?tab=csources', apiEndpoint: '/api/v1/customer-sources', fields: ['CustomerSourceCode', 'CustomerSourceName', 'CustomerSourceLevel'] },
-      { file: 'Mst_Province', desc: 'Danh mục Tỉnh / Thành phố (Mst_Province)', spaRoute: '/master-data?tab=provinces', apiEndpoint: '/api/v1/provinces', fields: ['ProvinceCode', 'ProvinceName', 'DistrictCount'] },
-      { file: 'Mst_District', desc: 'Danh mục Quận / Huyện (Mst_District)', spaRoute: '/master-data?tab=districts', apiEndpoint: '/api/v1/districts', fields: ['DistrictCode', 'ProvinceCode', 'DistrictName'] },
-      { file: 'Mst_Ward', desc: 'Danh mục Phường / Xã (Mst_Ward)', spaRoute: '/master-data?tab=wards', apiEndpoint: '/api/v1/wards', fields: ['WardCode', 'ProvinceCode', 'DistrictCode', 'WardName'] },
-      { file: 'Mst_GovIDType', desc: 'Danh mục loại giấy tờ pháp lý (Mst_GovIDType)', spaRoute: '/master-data?tab=gov', apiEndpoint: '/api/v1/gov-id-types', fields: ['GovIdType', 'GovIdTypeName', 'Remark'] }
+      { file: 'Mst_Area', desc: 'Cây địa bàn / khu vực thị trường', spaRoute: '/master-data?tab=areas', apiEndpoint: '/api/v1/areas', fields: ['AreaCode', 'AreaName', 'AreaCodeParent', 'AreaLevel', 'AreaBUPattern'] },
+      { file: 'Mst_CustomerGroup', desc: 'Danh mục nhóm khách hàng', spaRoute: '/master-data?tab=cgroups', apiEndpoint: '/api/v1/customer-groups', fields: ['CustomerGrpCode', 'CustomerGrpName', 'CustomerGrpLevel'] },
+      { file: 'Mst_CustomerSource', desc: 'Danh mục nguồn khách hàng', spaRoute: '/master-data?tab=csources', apiEndpoint: '/api/v1/customer-sources', fields: ['CustomerSourceCode', 'CustomerSourceName', 'CustomerSourceLevel'] },
+      { file: 'Mst_Province', desc: 'Danh mục Tỉnh / Thành phố', spaRoute: '/master-data?tab=provinces', apiEndpoint: '/api/v1/provinces', fields: ['ProvinceCode', 'ProvinceName', 'DistrictCount'] },
+      { file: 'Mst_District', desc: 'Danh mục Quận / Huyện', spaRoute: '/master-data?tab=districts', apiEndpoint: '/api/v1/districts', fields: ['DistrictCode', 'ProvinceCode', 'DistrictName'] },
+      { file: 'Mst_Ward', desc: 'Danh mục Phường / Xã', spaRoute: '/master-data?tab=wards', apiEndpoint: '/api/v1/wards', fields: ['WardCode', 'ProvinceCode', 'DistrictCode', 'WardName'] },
+      { file: 'Mst_GovIDType', desc: 'Danh mục loại giấy tờ pháp lý', spaRoute: '/master-data?tab=gov', apiEndpoint: '/api/v1/gov-id-types', fields: ['GovIdType', 'GovIdTypeName', 'Remark'] }
     ]
   },
   {

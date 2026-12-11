@@ -161,7 +161,7 @@ export default function MediaManagerPage() {
   const damFiles = useMemo(() => allAssets.filter(x => !x.isFolder), [allAssets])
 
   useVinaPageExport({
-    title: 'Kho ảnh & Tài nguyên Số DAM (MiniPIM)',
+    title: 'Kho ảnh & Tài nguyên Số DAM',
     onExportExcel: () => api.exportTableExcel({
       title: 'Danh mục Tài nguyên DAM MiniPIM',
       fileName: 'MiniPIM-DAM-Assets.xlsx',

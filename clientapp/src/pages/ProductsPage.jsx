@@ -137,9 +137,9 @@ export default function ProductsPage() {
   }, [])
 
   useVinaPageExport({
-    title: 'Danh mục Hàng hóa (Mst_Product)',
+    title: 'Danh mục Hàng hóa',
     onExportExcel: () => api.exportTableExcel({
-      title: 'Danh mục Hàng hóa & BOM (Mst_Product)',
+      title: 'Danh mục Hàng hóa & BOM',
       subtitle: `Tổng SKU đang hiển thị: ${rows.length}`,
       fileName: 'MiniPIM-Products.xlsx',
       headers: ['Mã SKU', 'Mã NB', 'Tên hàng hóa', 'Loại', 'Nhóm', 'Hãng', 'ĐVT', 'VAT', 'Giá mua', 'Giá bán', 'Hoàn thiện %', 'Phê duyệt', 'Trạng thái'],
@@ -151,7 +151,7 @@ export default function ProductsPage() {
       ])
     }),
     onExportPdf: () => api.exportTablePdf({
-      title: 'DANH MỤC HÀNG HÓA & ĐỊNH MỨC BOM (Mst_Product)',
+      title: 'DANH MỤC HÀNG HÓA & ĐỊNH MỨC BOM',
       subtitle: `Tổng SKU theo bộ lọc: ${rows.length}`,
       fileName: 'MiniPIM-Products.pdf',
       headers: ['Mã SKU', 'Tên hàng hóa', 'Loại', 'ĐVT', 'Giá mua', 'Giá bán', 'Duyệt', 'Hoàn thiện'],
@@ -820,7 +820,7 @@ export function ProductEditorModal({ id, groups, allProducts, customFieldMap = {
 
   return (
     <Modal
-      title={isNew ? 'Tạo mới hàng hóa (ProductInformation)' : `Cập nhật hàng hóa: ${p.productCodeUser || p.code} — ${p.name}`}
+      title={isNew ? 'Tạo mới hàng hóa' : `Cập nhật hàng hóa: ${p.productCodeUser || p.code} — ${p.name}`}
       onClose={onClose}
       xl
       footer={
@@ -854,7 +854,7 @@ export function ProductEditorModal({ id, groups, allProducts, customFieldMap = {
           {tab === 'general' && (
             <>
               <div className="form-grid-3">
-                <Field label="Mã hàng hóa (ProductCodeUser) *">
+                <Field label="Mã hàng hóa *">
                   <input
                     value={p.productCodeUser || ''}
                     onChange={e => {
@@ -871,7 +871,7 @@ export function ProductEditorModal({ id, groups, allProducts, customFieldMap = {
                 <Field label="Mã hệ thống (Code)">
                   <input value={p.code || ''} onChange={e => up('code', e.target.value)} disabled={!isNew} placeholder="Tự khớp mã hàng" />
                 </Field>
-                <Field label="Loại hàng hóa (ProductType) *">
+                <Field label="Loại hàng hóa *">
                   <select value={p.productType} onChange={e => up('productType', e.target.value)}>
                     <option value="PRODUCT">Hàng hóa (PRODUCT)</option>
                     <option value="SERVICE">Dịch vụ (SERVICE)</option>
@@ -891,13 +891,13 @@ export function ProductEditorModal({ id, groups, allProducts, customFieldMap = {
                 <Field label="Tên hàng hóa *">
                   <input value={p.name || ''} onChange={e => up('name', e.target.value)} placeholder="Nhập tên sản phẩm…" />
                 </Field>
-                <Field label="Tên tiếng Anh (ProductNameEN)">
+                <Field label="Tên tiếng Anh">
                   <input value={p.productNameEn || ''} onChange={e => up('productNameEn', e.target.value)} placeholder="English product name…" />
                 </Field>
               </div>
 
               <div className="form-grid-3" style={{ marginTop: 10 }}>
-                <Field label="Nhóm hàng hóa (ProductGrpCode) *">
+                <Field label="Nhóm hàng hóa *">
                   <div className="input-group">
                     <select value={p.groupId || ''} onChange={e => {
                       const g = groups.find(x => String(x.id) === e.target.value)
@@ -911,7 +911,7 @@ export function ProductEditorModal({ id, groups, allProducts, customFieldMap = {
                   </div>
                 </Field>
 
-                <Field label="Nhãn hiệu (BrandCode)">
+                <Field label="Nhãn hiệu">
                   <div className="input-group">
                     <input
                       value={p.brandCode ? `${p.brandCode}${p.brandName ? ` — ${p.brandName}` : ''}` : ''}
@@ -922,7 +922,7 @@ export function ProductEditorModal({ id, groups, allProducts, customFieldMap = {
                   </div>
                 </Field>
 
-                <Field label="ĐVT cơ bản (UnitCode) *">
+                <Field label="ĐVT cơ bản *">
                   <div className="input-group">
                     <input value={p.uom || ''} onChange={e => up('uom', e.target.value)} placeholder="cái / bộ / lít…" />
                     <button type="button" className="btn ghost sm" onClick={() => setPicker('uom')}>Chọn…</button>
@@ -943,10 +943,10 @@ export function ProductEditorModal({ id, groups, allProducts, customFieldMap = {
               )}
 
               <div className="form-grid" style={{ marginTop: 10 }}>
-                <Field label="Giá mua (UPBuy)">
+                <Field label="Giá mua">
                   <input type="number" min="0" value={p.costPrice} onChange={e => up('costPrice', e.target.value)} />
                 </Field>
-                <Field label="Giá bán (UPSell)">
+                <Field label="Giá bán">
                   <input type="number" min="0" value={p.salePrice} onChange={e => up('salePrice', e.target.value)} />
                 </Field>
                 <Field label="Thuế suất VAT">
@@ -971,32 +971,32 @@ export function ProductEditorModal({ id, groups, allProducts, customFieldMap = {
                     <option value="L2PRD">L2PRD (ĐVT quy đổi)</option>
                   </select>
                 </Field>
-                <Field label="Mã gốc (ProductCodeRoot)">
+                <Field label="Mã gốc">
                   <div className="input-group">
                     <input value={p.productCodeRoot || ''} onChange={e => up('productCodeRoot', e.target.value)} placeholder="Mặc định = mã SP" />
                     <button type="button" className="btn ghost sm" onClick={() => setPicker('root')}>Chọn…</button>
                   </div>
                 </Field>
-                <Field label="Tồn nhỏ nhất (QtyMinSt)">
+                <Field label="Tồn nhỏ nhất">
                   <input type="number" min="0" value={p.qtyMinSt} onChange={e => up('qtyMinSt', e.target.value)} />
                 </Field>
-                <Field label="Tồn tối ưu (QtyEffSt)">
+                <Field label="Tồn tối ưu">
                   <input type="number" min="0" value={p.qtyEffSt} onChange={e => up('qtyEffSt', e.target.value)} />
                 </Field>
-                <Field label="Tồn lớn nhất (QtyMaxSt)">
+                <Field label="Tồn lớn nhất">
                   <input type="number" min="0" value={p.qtyMaxSt} onChange={e => up('qtyMaxSt', e.target.value)} />
                 </Field>
               </div>
 
               <div className="toolbar" style={{ marginTop: 12, marginBottom: 4 }}>
                 <label className={`check-chip ${p.flagSell === '1' ? 'on' : ''}`}>
-                  <input type="checkbox" checked={p.flagSell === '1'} onChange={e => up('flagSell', e.target.checked ? '1' : '0')} /> Được bán (FlagSell)
+                  <input type="checkbox" checked={p.flagSell === '1'} onChange={e => up('flagSell', e.target.checked ? '1' : '0')} /> Được bán
                 </label>
                 <label className={`check-chip ${p.flagBuy === '1' ? 'on' : ''}`}>
-                  <input type="checkbox" checked={p.flagBuy === '1'} onChange={e => up('flagBuy', e.target.checked ? '1' : '0')} /> Được mua (FlagBuy)
+                  <input type="checkbox" checked={p.flagBuy === '1'} onChange={e => up('flagBuy', e.target.checked ? '1' : '0')} /> Được mua
                 </label>
                 <label className={`check-chip ${p.flagFg === '1' ? 'on' : ''}`}>
-                  <input type="checkbox" checked={p.flagFg === '1'} onChange={e => up('flagFg', e.target.checked ? '1' : '0')} /> Thành phẩm (FlagFG)
+                  <input type="checkbox" checked={p.flagFg === '1'} onChange={e => up('flagFg', e.target.checked ? '1' : '0')} /> Thành phẩm
                 </label>
                 <label className={`check-chip ${p.flagActive !== '0' ? 'on' : ''}`}>
                   <input type="checkbox" checked={p.flagActive !== '0'} onChange={e => up('flagActive', e.target.checked ? '1' : '0')} /> Đang kinh doanh
@@ -1052,7 +1052,7 @@ export function ProductEditorModal({ id, groups, allProducts, customFieldMap = {
 
               <div>
                 <div className="toolbar" style={{ marginBottom: 8 }}>
-                  <h3 style={{ margin: 0 }}>Thuộc tính kỹ thuật (Prd_Attribute)</h3>
+                  <h3 style={{ margin: 0 }}>Thuộc tính kỹ thuật</h3>
                   <div className="sp" />
                   <button type="button" className="btn ghost sm" onClick={() => up('attributes', [...p.attributes, { name: '', value: '' }])}>+ Thêm thuộc tính</button>
                 </div>
@@ -1079,7 +1079,7 @@ export function ProductEditorModal({ id, groups, allProducts, customFieldMap = {
             <>
               <div className="toolbar">
                 <div>
-                  <h3 style={{ margin: 0 }}>Thành phần nguyên vật liệu / Combo (Prd_BOM)</h3>
+                  <h3 style={{ margin: 0 }}>Thành phần nguyên vật liệu / Combo</h3>
                   <span className="muted" style={{ fontSize: 12 }}>Combo bắt buộc có ít nhất 1 thành phần và không chứa Combo khác hoặc hàng Serial/LOT.</span>
                 </div>
                 <div className="sp" />
@@ -1140,24 +1140,24 @@ export function ProductEditorModal({ id, groups, allProducts, customFieldMap = {
                   <input type="checkbox" checked={p.flagSerial === '1'} onChange={e => {
                     const on = e.target.checked
                     setP(prev => ({ ...prev, flagSerial: on ? '1' : '0', flagLot: on ? '0' : prev.flagLot }))
-                  }} /> Quản lý theo Serial (FlagSerial)
+                  }} /> Quản lý theo Serial
                 </label>
                 <label className={`check-chip ${p.flagLot === '1' ? 'on' : ''}`}>
                   <input type="checkbox" checked={p.flagLot === '1'} onChange={e => {
                     const on = e.target.checked
                     setP(prev => ({ ...prev, flagLot: on ? '1' : '0', flagSerial: on ? '0' : prev.flagSerial }))
-                  }} /> Quản lý theo Lô LOT (FlagLot)
+                  }} /> Quản lý theo Lô LOT
                 </label>
                 <span className="muted" style={{ fontSize: 12 }}>(Serial và LOT loại trừ lẫn nhau theo quy chuẩn quản lý kho)</span>
               </div>
 
               <div className="form-grid-3">
-                <Field label="Xuất xứ (ProductOrigin)"><input value={p.productOrigin || ''} onChange={e => up('productOrigin', e.target.value)} /></Field>
-                <Field label="Tiêu chuẩn (ProductStd)"><input value={p.productStd || ''} onChange={e => up('productStd', e.target.value)} /></Field>
-                <Field label="Hạn sử dụng (ProductExpiry)"><input value={p.productExpiry || ''} onChange={e => up('productExpiry', e.target.value)} /></Field>
-                <Field label="Quy cách đóng gói (ProductQuyCach)"><input value={p.productQuyCach || ''} onChange={e => up('productQuyCach', e.target.value)} /></Field>
-                <Field label="Link quy trình SX (ProductMnfUrl)"><input value={p.productMnfUrl || ''} onChange={e => up('productMnfUrl', e.target.value)} /></Field>
-                <Field label="Bản vẽ kỹ thuật (ProductDrawing)">
+                <Field label="Xuất xứ"><input value={p.productOrigin || ''} onChange={e => up('productOrigin', e.target.value)} /></Field>
+                <Field label="Tiêu chuẩn"><input value={p.productStd || ''} onChange={e => up('productStd', e.target.value)} /></Field>
+                <Field label="Hạn sử dụng"><input value={p.productExpiry || ''} onChange={e => up('productExpiry', e.target.value)} /></Field>
+                <Field label="Quy cách đóng gói"><input value={p.productQuyCach || ''} onChange={e => up('productQuyCach', e.target.value)} /></Field>
+                <Field label="Link quy trình SX"><input value={p.productMnfUrl || ''} onChange={e => up('productMnfUrl', e.target.value)} /></Field>
+                <Field label="Bản vẽ kỹ thuật">
                   <div className="input-group">
                     <input value={p.productDrawing || ''} onChange={e => up('productDrawing', e.target.value)} />
                     <button type="button" className="btn ghost sm" onClick={() => setPicker('media_drawing')}>Media…</button>
@@ -1173,8 +1173,8 @@ export function ProductEditorModal({ id, groups, allProducts, customFieldMap = {
               </div>
 
               <div className="form-grid-2" style={{ marginTop: 10 }}>
-                <Field label="Giới thiệu sản phẩm (ProductIntro)"><textarea rows={2} value={p.productIntro || ''} onChange={e => up('productIntro', e.target.value)} /></Field>
-                <Field label="Hướng dẫn sử dụng (ProductUserGuide)"><textarea rows={2} value={p.productUserGuide || ''} onChange={e => up('productUserGuide', e.target.value)} /></Field>
+                <Field label="Giới thiệu sản phẩm"><textarea rows={2} value={p.productIntro || ''} onChange={e => up('productIntro', e.target.value)} /></Field>
+                <Field label="Hướng dẫn sử dụng"><textarea rows={2} value={p.productUserGuide || ''} onChange={e => up('productUserGuide', e.target.value)} /></Field>
               </div>
 
               <div className="split-2" style={{ marginTop: 12 }}>
@@ -1193,7 +1193,7 @@ export function ProductEditorModal({ id, groups, allProducts, customFieldMap = {
                     ownerType="product"
                     ownerId={p.code || ''}
                   />
-                  <Field label="Ảnh đại diện chính (ImageUrl)">
+                  <Field label="Ảnh đại diện chính">
                     <div className="input-group">
                       <input value={p.imageUrl || ''} onChange={e => up('imageUrl', e.target.value)} placeholder="URL ảnh đại diện sản phẩm…" />
                       <button type="button" className="btn ghost sm" onClick={() => setPicker('media_thumb')}>Chọn Media…</button>
@@ -1240,7 +1240,7 @@ export function ProductEditorModal({ id, groups, allProducts, customFieldMap = {
 
       {picker === 'group' && (
         <PopupPickerModal
-          title="Chọn Nhóm hàng hóa (ProductGroup)"
+          title="Chọn Nhóm hàng hóa"
           rows={groups}
           rowKey={r => r.id}
           columns={[
@@ -1274,7 +1274,7 @@ export function ProductEditorModal({ id, groups, allProducts, customFieldMap = {
 
       {picker === 'uom' && (
         <PopupPickerModal
-          title="Chọn Đơn vị tính (UnitCode)"
+          title="Chọn Đơn vị tính"
           rows={MASTER_UOMS}
           rowKey={r => r.code}
           columns={[
@@ -1291,7 +1291,7 @@ export function ProductEditorModal({ id, groups, allProducts, customFieldMap = {
 
       {picker === 'vat' && (
         <PopupPickerModal
-          title="Chọn Thuế suất VAT (VATRateCode)"
+          title="Chọn Thuế suất VAT"
           rows={MASTER_VAT_RATES}
           rowKey={r => r.code}
           columns={[
@@ -1308,7 +1308,7 @@ export function ProductEditorModal({ id, groups, allProducts, customFieldMap = {
 
       {picker === 'root' && (
         <PopupPickerModal
-          title="Chọn Sản phẩm gốc (ProductCodeRoot)"
+          title="Chọn Sản phẩm gốc"
           rows={allProducts}
           rowKey={r => r.code}
           columns={[
@@ -1326,7 +1326,7 @@ export function ProductEditorModal({ id, groups, allProducts, customFieldMap = {
 
       {picker === 'ingredient' && (
         <PopupPickerModal
-          title="Tìm & Chọn hàng hóa thành phần (SearchProduct)"
+          title="Tìm & Chọn hàng hóa thành phần"
           rows={ingredientRows}
           loading={ingredientLoading}
           multi

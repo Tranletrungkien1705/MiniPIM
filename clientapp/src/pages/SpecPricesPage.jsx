@@ -126,15 +126,15 @@ export default function SpecPricesPage() {
   const netSell = (r) => Math.max(0, (Number(r.sellPrice) || 0) - (Number(r.discountVnd) || 0))
 
   useVinaPageExport({
-    title: 'Bảng giá theo Phiên bản & Quy cách (SpecPrice)',
+    title: 'Bảng giá theo Phiên bản & Quy cách',
     onExportExcel: () => api.exportTableExcel({
-      title: 'Bảng giá theo Quy cách & Phiên bản (Mst_SpecPrice)',
+      title: 'Bảng giá theo Quy cách & Phiên bản',
       fileName: 'MiniPIM-SpecPrices.xlsx',
       headers: ['Mã SKU', 'Tên hàng hóa', 'ĐVT', 'Khu vực', 'Nhóm KH', 'Giá mua', 'Giá bán', 'Chiết khấu', 'Sau CK', 'Hiệu lực'],
       rows: items.map(r => [r.specCode, r.specName || '', r.unitCode, r.areaCode || 'ALL', r.customerGrpCode || 'ALL', r.buyPrice, r.sellPrice, r.discountVnd, netSell(r), `${r.effectDTimeStart || '—'} → ${r.effectDTimeEnd || '—'}`])
     }),
     onExportPdf: () => api.exportTablePdf({
-      title: 'BẢNG GIÁ QUY CÁCH (Mst_SpecPrice)',
+      title: 'BẢNG GIÁ QUY CÁCH',
       fileName: 'MiniPIM-SpecPrices.pdf',
       headers: ['Mã SKU', 'ĐVT', 'Khu vực', 'Nhóm KH', 'Giá mua', 'Giá bán', 'Sau CK', 'Hiệu lực'],
       rows: items.map(r => [r.specCode, r.unitCode, r.areaCode || 'ALL', r.customerGrpCode || 'ALL', fmtMoney(r.buyPrice), fmtMoney(r.sellPrice), fmtMoney(netSell(r)), `${r.effectDTimeStart || '—'} → ${r.effectDTimeEnd || '—'}`])

@@ -121,7 +121,7 @@ export default function CustomersPage() {
   }
 
   const buildCustomerExportPayload = () => ({
-    title: 'DANH MỤC KHÁCH HÀNG (Mst_Customer)',
+    title: 'DANH MỤC KHÁCH HÀNG',
     subtitle: `Tổng số: ${rows.length} khách hàng`,
     fileName: 'MiniPIM-Mst_Customer',
     headers: ['Mã KH', 'Tên khách hàng', 'Loại', 'SĐT', 'Email', 'Địa chỉ', 'MST', 'Giấy tờ', 'Nhóm KH', 'Nguồn KH', 'Khu vực', 'Tỉnh/TP', 'Trạng thái'],
@@ -144,7 +144,7 @@ export default function CustomersPage() {
   })
 
   useVinaPageExport({
-    title: 'Danh mục Khách hàng & Đối tác (Mst_Customer)',
+    title: 'Danh mục Khách hàng & Đối tác',
     onExportExcel: () => api.exportTableExcel(buildCustomerExportPayload()),
     onExportPdf: () => api.exportTablePdf(buildCustomerExportPayload())
   }, [rows])
@@ -153,7 +153,7 @@ export default function CustomersPage() {
     <>
       <div className="toolbar">
         <div>
-          <h1 style={{ margin: 0 }}>Danh mục Khách hàng &amp; Đối tác (Mst_Customer)</h1>
+          <h1 style={{ margin: 0 }}>Danh mục Khách hàng &amp; Đối tác</h1>
           <div className="muted" style={{ fontSize: 12 }}>Quản lý hồ sơ khách hàng, đại lý, nhà cung cấp, địa bàn và thông tin xuất hóa đơn</div>
         </div>
         <div className="sp" />
@@ -409,7 +409,7 @@ function CustomerEditorModal({ id, onClose, onSaved }) {
 
   return (
     <Modal
-      title={isNew ? 'Thêm mới Khách hàng (MainInformation)' : `Cập nhật Khách hàng: ${c.customerCode} — ${c.customerName}`}
+      title={isNew ? 'Thêm mới Khách hàng' : `Cập nhật Khách hàng: ${c.customerCode} — ${c.customerName}`}
       onClose={onClose}
       xl
       footer={
@@ -434,7 +434,7 @@ function CustomerEditorModal({ id, onClose, onSaved }) {
           {tab === 'main' && (
             <>
               <div className="form-grid-3">
-                <Field label="Mã khách hàng (CustomerCode) *"><input value={c.customerCode} onChange={e => up('customerCode', e.target.value)} placeholder="VD: KH-TEST-01" /></Field>
+                <Field label="Mã khách hàng *"><input value={c.customerCode} onChange={e => up('customerCode', e.target.value)} placeholder="VD: KH-TEST-01" /></Field>
                 <Field label="Loại khách hàng *">
                   <select value={c.customerType} onChange={e => up('customerType', e.target.value)}>
                     <option value="CANHAN">Cá nhân (CANHAN)</option>
@@ -459,13 +459,13 @@ function CustomerEditorModal({ id, onClose, onSaved }) {
                 <Field label="SĐT di động"><input value={c.customerMobilePhone || ''} onChange={e => up('customerMobilePhone', e.target.value)} placeholder="09xxxxxxxx" /></Field>
                 <Field label="SĐT cố định"><input value={c.customerPhoneNo || ''} onChange={e => up('customerPhoneNo', e.target.value)} /></Field>
                 <Field label="Email khách hàng"><input value={c.customerEmail || ''} onChange={e => up('customerEmail', e.target.value)} /></Field>
-                <Field label="Nhóm khách hàng (CustomerGrpCode)">
+                <Field label="Nhóm khách hàng">
                   <div className="input-group">
                     <input value={c.customerGrpName || c.customerGrpCode || ''} readOnly placeholder="Chọn nhóm KH…" />
                     <button type="button" className="btn ghost sm" onClick={() => setPicker('cgrp')}>Chọn…</button>
                   </div>
                 </Field>
-                <Field label="Nguồn khách hàng (CustomerSourceCode)">
+                <Field label="Nguồn khách hàng">
                   <div className="input-group">
                     <input value={c.customerSourceName || c.customerSourceCode || ''} readOnly placeholder="Chọn nguồn KH…" />
                     <button type="button" className="btn ghost sm" onClick={() => setPicker('csrc')}>Chọn…</button>
@@ -503,7 +503,7 @@ function CustomerEditorModal({ id, onClose, onSaved }) {
           {tab === 'address' && (
             <>
               <div className="form-grid-2">
-                <Field label="Địa bàn / Khu vực (AreaCode)">
+                <Field label="Địa bàn / Khu vực">
                   <div className="input-group">
                     <input value={c.areaCode ? `${c.areaCode} — ${c.areaName || ''}` : ''} readOnly placeholder="Chọn khu vực…" />
                     <button type="button" className="btn ghost sm" onClick={() => setPicker('area')}>Chọn…</button>
@@ -564,7 +564,7 @@ function CustomerEditorModal({ id, onClose, onSaved }) {
           {tab === 'legal_dyn' && (
             <>
               <div className="form-grid-3">
-                <Field label="Loại giấy tờ (GovIDType)">
+                <Field label="Loại giấy tờ">
                   <div className="input-group">
                     <input value={c.govIdType ? `${c.govIdType} — ${c.govIdTypeName || ''}` : ''} readOnly />
                     <button type="button" className="btn ghost sm" onClick={() => setPicker('gov')}>Chọn…</button>
@@ -591,7 +591,7 @@ function CustomerEditorModal({ id, onClose, onSaved }) {
                 <Field label="Email nhận HĐ"><input value={c.invoiceEmailSend || ''} onChange={e => up('invoiceEmailSend', e.target.value)} /></Field>
               </div>
 
-              <div className="section-t">Trường động bổ sung (Customer_DynamicField)</div>
+              <div className="section-t">Trường động bổ sung</div>
               <div className="form-grid-2">
                 {dynFields.map(df => (
                   <Field key={df.code} label={`${df.title} (${df.code})`}>

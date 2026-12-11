@@ -99,7 +99,7 @@ export default function MasterDataPage() {
     switch (tab) {
       case 'areas':
         return {
-          title: 'DANH MỤC KHU VỰC / ĐỊA BÀN (Mst_Area)',
+          title: 'DANH MỤC KHU VỰC / ĐỊA BÀN',
           subtitle: `Tổng số: ${filteredAreas.length} bản ghi`,
           fileName: 'MiniPIM-Mst_Area',
           headers: ['Mã khu vực', 'Tên khu vực', 'Cấu trúc cây', 'Cấp', 'Khu vực cha', 'Mô tả', 'Trạng thái'],
@@ -107,7 +107,7 @@ export default function MasterDataPage() {
         }
       case 'cgroups':
         return {
-          title: 'DANH MỤC NHÓM KHÁCH HÀNG (Mst_CustomerGroup)',
+          title: 'DANH MỤC NHÓM KHÁCH HÀNG',
           subtitle: `Tổng số: ${filteredCgroups.length} bản ghi`,
           fileName: 'MiniPIM-Mst_CustomerGroup',
           headers: ['Mã nhóm KH', 'Tên nhóm KH', 'Cấp', 'Mô tả', 'Trạng thái'],
@@ -115,7 +115,7 @@ export default function MasterDataPage() {
         }
       case 'csources':
         return {
-          title: 'DANH MỤC NGUỒN KHÁCH HÀNG (Mst_CustomerSource)',
+          title: 'DANH MỤC NGUỒN KHÁCH HÀNG',
           subtitle: `Tổng số: ${filteredCsources.length} bản ghi`,
           fileName: 'MiniPIM-Mst_CustomerSource',
           headers: ['Mã nguồn KH', 'Tên nguồn KH', 'Cấp', 'Mô tả', 'Trạng thái'],
@@ -123,7 +123,7 @@ export default function MasterDataPage() {
         }
       case 'provinces':
         return {
-          title: 'DANH MỤC TỈNH / THÀNH PHỐ (Mst_Province)',
+          title: 'DANH MỤC TỈNH / THÀNH PHỐ',
           subtitle: `Tổng số: ${filteredProvinces.length} bản ghi`,
           fileName: 'MiniPIM-Mst_Province',
           headers: ['Mã Tỉnh/TP', 'Tên Tỉnh/Thành phố', 'Số Quận/Huyện', 'Trạng thái'],
@@ -131,7 +131,7 @@ export default function MasterDataPage() {
         }
       case 'districts':
         return {
-          title: 'DANH MỤC QUẬN / HUYỆN (Mst_District)',
+          title: 'DANH MỤC QUẬN / HUYỆN',
           subtitle: `Tổng số: ${filteredDistricts.length} bản ghi`,
           fileName: 'MiniPIM-Mst_District',
           headers: ['Mã Quận/Huyện', 'Mã Tỉnh/TP', 'Tên Tỉnh/TP', 'Tên Quận/Huyện', 'Trạng thái'],
@@ -139,7 +139,7 @@ export default function MasterDataPage() {
         }
       case 'wards':
         return {
-          title: 'DANH MỤC PHƯỜNG / XÃ (Mst_Ward)',
+          title: 'DANH MỤC PHƯỜNG / XÃ',
           subtitle: `Tổng số: ${filteredWards.length} bản ghi`,
           fileName: 'MiniPIM-Mst_Ward',
           headers: ['Mã Phường/Xã', 'Mã Tỉnh/TP', 'Mã Quận/Huyện', 'Tên Phường/Xã', 'Trạng thái'],
@@ -147,7 +147,7 @@ export default function MasterDataPage() {
         }
       case 'gov':
         return {
-          title: 'DANH MỤC LOẠI GIẤY TỜ (Mst_GovIDType)',
+          title: 'DANH MỤC LOẠI GIẤY TỜ',
           subtitle: `Tổng số: ${filteredGov.length} bản ghi`,
           fileName: 'MiniPIM-Mst_GovIDType',
           headers: ['Mã loại giấy tờ', 'Tên loại giấy tờ', 'Ghi chú', 'Số KH dùng', 'Trạng thái'],
@@ -167,7 +167,7 @@ export default function MasterDataPage() {
         }
       default:
         return {
-          title: 'TRƯỜNG ĐỘNG KHÁCH HÀNG (Customer_DynamicField)',
+          title: 'TRƯỜNG ĐỘNG KHÁCH HÀNG',
           subtitle: `Tổng số: ${filteredDfields.length} bản ghi`,
           fileName: 'MiniPIM-Customer_DynamicField',
           headers: ['Mã trường', 'Tiêu đề', 'Kiểu dữ liệu', 'Control', 'Giá trị mặc định', 'Trạng thái'],
@@ -250,7 +250,7 @@ export default function MasterDataPage() {
       <div className="toolbar">
         <div>
           <h1 style={{ margin: 0 }}>Danh mục Master &amp; Địa giới hành chính</h1>
-          <div className="muted" style={{ fontSize: 12 }}>Quản lý Khu vực (Mst_Area), Nhóm KH, Nguồn KH, Tỉnh/Thành, Quận/Huyện, Phường/Xã, Loại giấy tờ &amp; Trường động</div>
+          <div className="muted" style={{ fontSize: 12 }}>Quản lý Khu vực, Nhóm KH, Nguồn KH, Tỉnh/Thành, Quận/Huyện, Phường/Xã, Loại giấy tờ &amp; Trường động</div>
         </div>
       </div>
 
@@ -278,7 +278,7 @@ export default function MasterDataPage() {
                 <tbody>
                   {slicePage(filteredAreas).map(a => (
                     <tr key={a.areaCode} className="tr-click" onClick={() => setDetailItem({
-                      kind: 'area', code: a.areaCode, title: `${a.areaCode} — ${a.areaName}`, subtitle: 'Chi tiết khu vực / địa bàn (Mst_Area)', active: a.flagActive === '1', data: a,
+                      kind: 'area', code: a.areaCode, title: `${a.areaCode} — ${a.areaName}`, subtitle: 'Chi tiết khu vực / địa bàn', active: a.flagActive === '1', data: a,
                       fields: [['Mã khu vực', a.areaCode], ['Tên khu vực', a.areaName], ['Cấp độ', `Cấp ${a.areaLevel}`], ['Khu vực cha', a.areaCodeParent || 'Cấp gốc'], ['Mô tả', a.areaDesc || '—']]
                     })}>
                       <td className="mono">{a.areaCode}</td>
@@ -312,7 +312,7 @@ export default function MasterDataPage() {
                 <tbody>
                   {slicePage(filteredCgroups).map(g => (
                     <tr key={g.customerGrpCode} className="tr-click" onClick={() => setDetailItem({
-                      kind: 'cgroup', code: g.customerGrpCode, title: `${g.customerGrpCode} — ${g.customerGrpName}`, subtitle: 'Chi tiết nhóm khách hàng (Mst_CustomerGroup)', active: g.flagActive === '1', data: g,
+                      kind: 'cgroup', code: g.customerGrpCode, title: `${g.customerGrpCode} — ${g.customerGrpName}`, subtitle: 'Chi tiết nhóm khách hàng', active: g.flagActive === '1', data: g,
                       fields: [['Mã nhóm KH', g.customerGrpCode], ['Tên nhóm KH', g.customerGrpName], ['Cấp nhóm', `Cấp ${g.customerGrpLevel}`], ['Mô tả', g.customerGrpDesc || '—']]
                     })}>
                       <td className="mono">{g.customerGrpCode}</td>
@@ -345,7 +345,7 @@ export default function MasterDataPage() {
                 <tbody>
                   {slicePage(filteredCsources).map(s => (
                     <tr key={s.customerSourceCode} className="tr-click" onClick={() => setDetailItem({
-                      kind: 'csource', code: s.customerSourceCode, title: `${s.customerSourceCode} — ${s.customerSourceName}`, subtitle: 'Chi tiết nguồn khách hàng (Mst_CustomerSource)', active: s.flagActive === '1', data: s,
+                      kind: 'csource', code: s.customerSourceCode, title: `${s.customerSourceCode} — ${s.customerSourceName}`, subtitle: 'Chi tiết nguồn khách hàng', active: s.flagActive === '1', data: s,
                       fields: [['Mã nguồn KH', s.customerSourceCode], ['Tên nguồn KH', s.customerSourceName], ['Cấp nguồn', `Cấp ${s.customerSourceLevel}`], ['Mô tả', s.customerSourceDesc || '—']]
                     })}>
                       <td className="mono">{s.customerSourceCode}</td>
@@ -378,7 +378,7 @@ export default function MasterDataPage() {
                 <tbody>
                   {slicePage(filteredProvinces).map(p => (
                     <tr key={p.provinceCode} className="tr-click" onClick={() => setDetailItem({
-                      kind: 'province', code: p.provinceCode, title: `${p.provinceCode} — ${p.provinceName}`, subtitle: 'Danh mục Tỉnh/Thành phố (Mst_Province)', active: p.flagActive === '1', data: p,
+                      kind: 'province', code: p.provinceCode, title: `${p.provinceCode} — ${p.provinceName}`, subtitle: 'Danh mục Tỉnh/Thành phố', active: p.flagActive === '1', data: p,
                       fields: [['Mã Tỉnh/TP', p.provinceCode], ['Tên Tỉnh/TP', p.provinceName], ['Số Quận/Huyện', String(p.districtCount ?? 0)]]
                     })}>
                       <td className="mono">{p.provinceCode}</td>
@@ -417,7 +417,7 @@ export default function MasterDataPage() {
                 <tbody>
                   {slicePage(filteredDistricts).map(d => (
                     <tr key={d.districtCode} className="tr-click" onClick={() => setDetailItem({
-                      kind: 'district', code: d.districtCode, title: `${d.districtCode} — ${d.districtName}`, subtitle: 'Danh mục Quận/Huyện (Mst_District)', active: d.flagActive === '1', data: d,
+                      kind: 'district', code: d.districtCode, title: `${d.districtCode} — ${d.districtName}`, subtitle: 'Danh mục Quận/Huyện', active: d.flagActive === '1', data: d,
                       fields: [['Mã Quận/Huyện', d.districtCode], ['Tên Quận/Huyện', d.districtName], ['Thuộc Tỉnh/TP', `${d.provinceCode} (${provinceMap.get(d.provinceCode) || ''})`]]
                     })}>
                       <td className="mono">{d.districtCode}</td>
@@ -463,7 +463,7 @@ export default function MasterDataPage() {
                 <tbody>
                   {slicePage(filteredWards).map(w => (
                     <tr key={w.wardCode} className="tr-click" onClick={() => setDetailItem({
-                      kind: 'ward', code: w.wardCode, title: `${w.wardCode} — ${w.wardName}`, subtitle: 'Danh mục Phường/Xã (Mst_Ward)', active: w.flagActive === '1', data: w,
+                      kind: 'ward', code: w.wardCode, title: `${w.wardCode} — ${w.wardName}`, subtitle: 'Danh mục Phường/Xã', active: w.flagActive === '1', data: w,
                       fields: [['Mã Phường/Xã', w.wardCode], ['Tên Phường/Xã', w.wardName], ['Quận/Huyện', `${w.districtCode} (${districtMap.get(w.districtCode) || ''})`], ['Tỉnh/TP', `${w.provinceCode} (${provinceMap.get(w.provinceCode) || ''})`]]
                     })}>
                       <td className="mono">{w.wardCode}</td>
@@ -496,7 +496,7 @@ export default function MasterDataPage() {
                 <tbody>
                   {slicePage(filteredGov).map(g => (
                     <tr key={g.govIdType} className="tr-click" onClick={() => setDetailItem({
-                      kind: 'gov', code: g.govIdType, title: `${g.govIdType} — ${g.govIdTypeName}`, subtitle: 'Loại giấy tờ pháp lý khách hàng (Mst_GovIDType)', active: g.flagActive === '1', data: g,
+                      kind: 'gov', code: g.govIdType, title: `${g.govIdType} — ${g.govIdTypeName}`, subtitle: 'Loại giấy tờ pháp lý khách hàng', active: g.flagActive === '1', data: g,
                       fields: [['Mã loại giấy tờ', g.govIdType], ['Tên loại giấy tờ', g.govIdTypeName], ['Số KH sử dụng', String(g.customerCount ?? 0)], ['Ghi chú', g.remark || '—']]
                     })}>
                       <td className="mono">{g.govIdType}</td>

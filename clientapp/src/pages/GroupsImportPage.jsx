@@ -394,7 +394,7 @@ export default function GroupsImportPage({ onOrgChanged }) {
           </div>
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Mã SKU *</th><th>Tên hàng hóa *</th><th>Mã nhóm (GroupCode)</th><th>ĐVT</th><th className="right">Giá mua</th><th className="right">Giá bán</th><th></th></tr></thead>
+              <thead><tr><th>Mã SKU *</th><th>Tên hàng hóa *</th><th>Mã nhóm</th><th>ĐVT</th><th className="right">Giá mua</th><th className="right">Giá bán</th><th></th></tr></thead>
               <tbody>
                 {prodRows.map((r, i) => (
                   <tr key={i}>

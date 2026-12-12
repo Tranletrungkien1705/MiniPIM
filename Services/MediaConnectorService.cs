@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using MiniPIM.Data;
 using MiniPIM.Models;
+using VinaCore.Core.Media;
 
 namespace MiniPIM.Services;
 
@@ -332,6 +333,9 @@ public sealed class MediaConnectorService(AppDbContext db) : IMediaConnectorServ
             : assetCategory.Trim();
 
         var mime = string.IsNullOrWhiteSpace(contentType) ? InferContentType(ext) : contentType.Trim();
+        var r2 = await CloudflareR2EdgeUploader.TryUploadAsync(
+            bytes, finalName, mime, "minipim", string.IsNullOrWhiteSpace(productCode) ? rType : productCode.Trim());
+
         var entity = new MediaAsset
         {
             ResourceType = rType,
@@ -341,7 +345,7 @@ public sealed class MediaConnectorService(AppDbContext db) : IMediaConnectorServ
             ContentType = mime,
             SizeBytes = bytes.LongLength,
             IsFolder = false,
-            DataBase64 = Convert.ToBase64String(bytes),
+            DataBase64 = r2.Ok ? null : Convert.ToBase64String(bytes),
             Description = description?.Trim(),
             Tags = NormalizeTags(tags),
             AssetCategory = category,
@@ -357,7 +361,7 @@ public sealed class MediaConnectorService(AppDbContext db) : IMediaConnectorServ
         db.MediaAssets.Add(entity);
         await db.SaveChangesAsync();
 
-        entity.UrlPath = $"/api/v1/media/content/{entity.Id}";
+        entity.UrlPath = r2.Ok && !string.IsNullOrWhiteSpace(r2.Url) ? r2.Url : $"/api/v1/media/content/{entity.Id}";
         entity.ThumbUrl = ImageExtensions.Contains(ext) ? entity.UrlPath : null;
         await db.SaveChangesAsync();
 
@@ -430,6 +434,9 @@ public sealed class MediaConnectorService(AppDbContext db) : IMediaConnectorServ
                 return new MediaOpResult(false, "CKFinder_FolderNotEmpty", $"Thư mục \"{entity.FileName}\" đang chứa tệp hoặc thư mục con, không thể xóa!");
         }
 
+        if (CloudflareR2EdgeUploader.IsCloudflareR2Url(entity.UrlPath))
+            await CloudflareR2EdgeUploader.TryDeleteAsync(entity.UrlPath);
+
         db.MediaAssets.Remove(entity);
         await db.SaveChangesAsync();
         return new MediaOpResult(true, Payload: new { deleted = 1 });
@@ -451,6 +458,12 @@ public sealed class MediaConnectorService(AppDbContext db) : IMediaConnectorServ
             {
                 // Fallback bên dưới nếu chuỗi base64 bị lỗi định dạng
             }
+        }
+        if (CloudflareR2EdgeUploader.IsCloudflareR2Url(entity.UrlPath))
+        {
+            var r2Bytes = await CloudflareR2EdgeUploader.TryDownloadAsync(entity.UrlPath);
+            if (r2Bytes != null && r2Bytes.Length > 0)
+                return (true, entity.ContentType, entity.FileName, r2Bytes);
         }
 
         var fallbackSvg = BuildPlaceholderSvg(entity.FileName, entity.ResourceType);

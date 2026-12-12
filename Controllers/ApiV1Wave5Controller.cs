@@ -144,7 +144,15 @@ public class ApiV1Wave5Controller(IMediaConnectorService mediaSvc, IPlatformPort
         if (!res.Success)
             return BadRequest(new { errorCode = res.ErrorCode, error = res.ErrorMessage });
         var dto = (MediaAssetDto)res.Payload!;
-        return Ok(new { id = dto.Id, url = $"/api/v1/media/{dto.Id}", asset = dto, message = "Lưu tài nguyên Media thành công!" });
+        var resolvedUrl = !string.IsNullOrWhiteSpace(dto.UrlPath) ? dto.UrlPath : $"/api/v1/media/{dto.Id}";
+        return Ok(new
+        {
+            id = dto.Id,
+            url = resolvedUrl,
+            storage = resolvedUrl.Contains("/edge/media/", StringComparison.OrdinalIgnoreCase) ? "cloudflare-r2" : "db",
+            asset = dto,
+            message = "Lưu tài nguyên Media thành công!"
+        });
     }
 
     [HttpPost("media/{id:int}/tag")]

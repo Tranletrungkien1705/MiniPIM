@@ -1,17 +1,14 @@
 /**
- * App.jsx — Khung ứng dụng MiniPIM theo chuẩn VinaCore UI/UX Pro Max (1-Sidebar + Topbar Hub).
- * - Topbar trắng sạch (#ffffff, sticky) gồm nút thu gọn Sidebar + App Switcher + Brand + Breadcrumb + NotifBell + LanguageSwitcher + Tài khoản.
- * - Single Left Sidebar trắng sạch, mặc định thu gọn các nhóm quy trình 4 bước & danh mục dùng chung.
+ * App.jsx — Khung ứng dụng MiniPIM theo chuẩn SkyCS Horizontal Priority+ Topbar (VinaSkyTopbar) & Full-Width 100%.
  * - Giữ nguyên 100% route, API, CRUD và màn hình 2019.4.ProductCenter.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { api, getOrgName } from './api'
+import { Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { getOrgName } from './api'
 import { CommandPalette, Icon } from './components/EnterprisePrimitives'
 import { Modal } from './components/UiKit'
 import { envSsoAuthority } from './vinacore-ui/config/ssoAuthority.js'
 import {
-  VinaAppSwitcherButton,
   VinaNotifBell,
   VinaRowDetailHost,
   VinaLanguageSwitcher,
@@ -19,6 +16,7 @@ import {
   VinaPageExportProvider,
   useVinaPageExportContext
 } from './vinacore-ui/index.js'
+import { VinaSkyTopbar } from './vinacore-ui/components/VinaSkyTopbar.jsx'
 import DashboardPage from './pages/DashboardPage'
 import ProductsPage from './pages/ProductsPage'
 import ProductDetailPage from './pages/ProductDetailPage'
@@ -302,9 +300,6 @@ function findRouteMatch(pathname, search) {
 function Layout({ orgTick }) {
   const loc = useLocation()
   const navigate = useNavigate()
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
-  const [mobileNavOpen, setMobileNavOpen] = useState(false)
-  const [navQuery, setNavQuery] = useState('')
   const [cmdOpen, setCmdOpen] = useState(false)
   const [pimRole, setPimRole] = useState('Product Manager')
   const [session, setSession] = useState({
@@ -425,17 +420,6 @@ function Layout({ orgTick }) {
 
   const tabParam = useMemo(() => new URLSearchParams(loc.search).get('tab') || '', [loc.search])
   const routeMatch = useMemo(() => findRouteMatch(loc.pathname, loc.search), [loc.pathname, loc.search])
-  const [activeModuleKey, setActiveModuleKey] = useState(() => routeMatch.mod.key)
-
-  const [openGroups, setOpenGroups] = useState({})
-  const toggleGroup = useCallback((key) => {
-    setOpenGroups(prev => ({ ...prev, [key]: !prev[key] }))
-  }, [])
-
-  useEffect(() => {
-    setActiveModuleKey(routeMatch.mod.key)
-    setMobileNavOpen(false)
-  }, [routeMatch.mod.key, loc.pathname, loc.search])
 
   useEffect(() => {
     const onKeyDown = (e) => {
@@ -448,29 +432,37 @@ function Layout({ orgTick }) {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
-  const activeModule = useMemo(
-    () => MODULES.find(m => m.key === activeModuleKey) || MODULES[0],
-    [activeModuleKey]
-  )
-
-  const filteredTiers = useMemo(() => {
-    const q = navQuery.trim().toLowerCase()
-    if (!q) return MODULES
-    return MODULES.map(m => ({
-      ...m,
-      items: m.items.filter(
-        it => it.label.toLowerCase().includes(q) || it.keywords.includes(q) || m.tierTitle.toLowerCase().includes(q)
-      )
-    })).filter(m => m.items.length > 0)
-  }, [navQuery])
-
-  const filteredMasterItems = useMemo(() => {
-    const q = navQuery.trim().toLowerCase()
-    if (!q) return MASTER_SIDEBAR_ITEMS
-    return MASTER_SIDEBAR_ITEMS.filter(
-      it => it.label.toLowerCase().includes(q) || it.keywords.includes(q)
-    )
-  }, [navQuery])
+  const skyGroups = useMemo(() => {
+    const isPimItemActive = (it) => {
+      if (it.path === '/products' && loc.pathname.startsWith('/products/')) return true
+      if (it.path === '/orders' && loc.pathname.startsWith('/order-pos/')) return true
+      return isItemActive(it, loc.pathname, tabParam)
+    }
+    return [
+      ...MODULES.map(m => ({
+        id: m.key,
+        label: m.label,
+        items: m.items.map(it => ({
+          id: it.to,
+          label: it.label,
+          to: it.to,
+          end: it.end,
+          active: isPimItemActive(it)
+        }))
+      })),
+      {
+        id: 'master',
+        label: 'Danh mục Master',
+        items: MASTER_SIDEBAR_ITEMS.map(it => ({
+          id: `master-${it.to}`,
+          label: it.label,
+          to: it.to,
+          end: it.end,
+          active: isPimItemActive(it)
+        }))
+      }
+    ]
+  }, [loc.pathname, tabParam])
 
   const flatCommands = useMemo(() => {
     const list = []
@@ -524,8 +516,6 @@ function Layout({ orgTick }) {
   const ssoPortalUrl = session?.ssoPortalUrl || (ssoAuthority ? `${ssoAuthority}/portal` : '')
   const copilotRoleLabel = (session?.authenticated && session?.roles?.length) ? session.roles.join(', ') : pimRole
 
-  const searching = navQuery.trim().length > 0
-  const masterOpen = searching || !!openGroups.master
   const showExportBar =
     (EXPORT_ROUTES.includes(loc.pathname) || loc.pathname.startsWith('/products/') || loc.pathname.startsWith('/order-pos/')) &&
     !!(exportConfig?.onExportExcel || exportConfig?.onExportPdf)
@@ -552,223 +542,93 @@ function Layout({ orgTick }) {
     )
   }
 
-  return (
-    <div className={`pim-shell${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
-      <VinaRowDetailHost />
-      <header className="pim-topbar">
-        <div className="pim-top-left">
-          <button
-            type="button"
-            className="mobile-menu-btn"
-            aria-label="Mở menu"
-            aria-expanded={mobileNavOpen}
-            onClick={() => setMobileNavOpen(o => !o)}
-          >
-            <Icon name="menu" size={18} />
-          </button>
-          <button
-            type="button"
-            className="pim-collapse-top"
-            title={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
-            aria-label={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
-            onClick={() => setSidebarCollapsed(c => !c)}
-          >
-            <Icon name={sidebarCollapsed ? 'panelLeftOpen' : 'panelLeftClose'} size={18} />
-          </button>
-          <VinaAppSwitcherButton />
-          <Link to="/" className="pim-brand" onClick={() => setActiveModuleKey('tier4')}>
-            <div className="pim-brand-mark">P</div>
-            <div style={{ minWidth: 0 }}>
-              <div className="pim-brand-name">MiniPIM</div>
-              <div className="pim-brand-sub">Quản trị Danh mục Sản phẩm</div>
-            </div>
-          </Link>
+  const rightSlot = (
+    <>
+      <button type="button" className="pim-top-btn pim-top-search-btn" onClick={() => setCmdOpen(true)} title="Tìm nhanh (Ctrl+K)" aria-label="Tìm nhanh">
+        <Icon name="search" size={14} />
+        <span className="pim-top-btn-text">Tìm nhanh</span>
+        <span className="pim-kbd">Ctrl+K</span>
+      </button>
+      <VinaNotifBell />
+      <VinaLanguageSwitcher />
+      <button
+        type="button"
+        className="pim-top-btn pim-top-user-btn"
+        title={`${session.tenant ? `[${session.tenant}] ` : ''}${session.name || session.email || 'Tài khoản'}`}
+        onClick={() => setSessionModalOpen(true)}
+      >
+        {session.tenant ? `[${session.tenant}] ` : ''}{session.name || session.email || 'Tài khoản'}
+      </button>
+      <button type="button" className="pim-top-btn" onClick={handleLogout} title="Đăng xuất" aria-label="Đăng xuất">
+        <Icon name="logout" size={15} />
+        <span className="pim-top-btn-text">Đăng xuất</span>
+      </button>
+    </>
+  )
 
-          <div className="pim-top-context">
-            <span className="pim-top-context-group">{routeMatch.mod.label}</span>
-            <span style={{ color: '#94a3b8' }}>/</span>
+  return (
+    <div className="vsky-shell">
+      <VinaRowDetailHost />
+      <VinaSkyTopbar
+        brandName="MiniPIM"
+        brandMark="P"
+        onBrandClick={() => navigate('/')}
+        groups={skyGroups}
+        activePath={loc.pathname}
+        onNavigate={(item) => {
+          if (item?.to) navigate(item.to)
+        }}
+        showAppSwitcher={true}
+        rightSlot={rightSlot}
+      />
+
+      <main className="vsky-main" onDoubleClick={onTableDoubleClick} onMouseOver={onTableHover}>
+        <div className="pim-subbar" key={orgTick}>
+          <div className="breadcrumb">
+            <span>MiniPIM</span>
+            <span>›</span>
+            <span>{routeMatch.mod.label}</span>
+            <span>›</span>
             <strong>{routeMatch.item.label}</strong>
           </div>
-        </div>
-
-        <div className="pim-top-right">
-          <button type="button" className="pim-top-btn pim-top-search-btn" onClick={() => setCmdOpen(true)}>
-            <Icon name="search" size={14} />
-            <span className="pim-top-btn-text">Tìm nhanh</span>
-            <span className="pim-kbd">Ctrl+K</span>
-          </button>
-          <VinaNotifBell />
-          <VinaLanguageSwitcher />
-          <button
-            type="button"
-            className="pim-top-btn pim-top-user-btn"
-            title={`${session.tenant ? `[${session.tenant}] ` : ''}${session.name || session.email || 'Tài khoản'}`}
-            onClick={() => setSessionModalOpen(true)}
-          >
-            {session.tenant ? `[${session.tenant}] ` : ''}{session.name || session.email || 'Tài khoản'}
-          </button>
-          <button type="button" className="pim-top-btn" onClick={handleLogout}>
-            <Icon name="logout" size={15} />
-            <span>Đăng xuất</span>
-          </button>
-        </div>
-      </header>
-
-      <div className="pim-body">
-        {mobileNavOpen && <div className="mobile-nav-backdrop" onClick={() => setMobileNavOpen(false)} />}
-        <aside className={`pim-sidebar${sidebarCollapsed ? ' collapsed' : ''}${mobileNavOpen ? ' mobile-open' : ''}`}>
-          <div className="pim-sidebar-head">
-            <span className="pim-sidebar-title">Quy trình 4 bước</span>
-            <button
-              type="button"
-              className="pim-sidebar-close"
-              aria-label="Đóng menu"
-              onClick={() => setMobileNavOpen(false)}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            {showExportBar && exportConfig?.onExportExcel && (
+              <button type="button" className="btn ghost sm no-print" disabled={!!exportBusy} onClick={() => handleScreenExport('xlsx')}>
+                <Icon name="file" size={14} />
+                <span>{exportBusy === 'xlsx' ? 'Đang xuất...' : 'Xuất Excel (.xlsx)'}</span>
+              </button>
+            )}
+            {showExportBar && exportConfig?.onExportPdf && (
+              <button type="button" className="btn ghost sm no-print" disabled={!!exportBusy} onClick={() => handleScreenExport('pdf')}>
+                <Icon name="printer" size={14} />
+                <span>{exportBusy === 'pdf' ? 'Đang tạo...' : 'In / Tải PDF'}</span>
+              </button>
+            )}
+            <select
+              aria-label="Vai trò phiên làm việc"
+              value={pimRole}
+              onChange={e => syncWorkspaceRole(e.target.value)}
+              style={{ width: 'auto', padding: '4px 8px', fontSize: 12, fontWeight: 600 }}
             >
-              <Icon name="x" size={16} />
-            </button>
+              <option value="Product Manager">Vai trò: Quản lý sản phẩm</option>
+              <option value="Merchandising">Vai trò: Quản lý ngành hàng</option>
+              <option value="Admin">Vai trò: Quản trị viên</option>
+              <option value="Guest">Vai trò: Khách xem</option>
+            </select>
+            <span className="pill">Tổ chức: {orgName}</span>
           </div>
-
-          <div className="pim-sidebar-search">
-            <input
-              placeholder="Lọc chức năng…"
-              value={navQuery}
-              onChange={e => setNavQuery(e.target.value)}
-            />
-          </div>
-
-          <nav className="pim-subnav" aria-label="Quy trình 4 bước MiniPIM">
-            {filteredTiers.map((tier, tIdx) => {
-              const isOpen = searching || !!openGroups[tier.key]
-              return (
-                <React.Fragment key={tier.key}>
-                  <button
-                    type="button"
-                    className="pim-group-btn"
-                    aria-expanded={isOpen}
-                    style={tIdx === 0 ? { marginTop: 0, borderTop: 'none' } : undefined}
-                    onClick={() => toggleGroup(tier.key)}
-                  >
-                    <span className="pim-group-label">{tier.tierTitle}</span>
-                    <span className="pim-group-chev" aria-hidden="true">
-                      <Icon name={isOpen ? 'chevronDown' : 'chevronRight'} size={15} />
-                    </span>
-                  </button>
-                  {isOpen && tier.items.map(it => {
-                    const active = isItemActive(it, loc.pathname, tabParam)
-                    return (
-                      <Link
-                        key={it.to}
-                        to={it.to}
-                        className={`pim-sublink${active ? ' active' : ''}`}
-                      >
-                        <Icon name={it.icon} size={16} />
-                        <span>{it.label}</span>
-                      </Link>
-                    )
-                  })}
-                </React.Fragment>
-              )
-            })}
-            {filteredTiers.length === 0 && (
-              <div className="muted" style={{ padding: '10px 8px', fontSize: 12 }}>
-                Không có mục khớp từ khóa.
-              </div>
-            )}
-
-            <button
-              type="button"
-              className="pim-group-btn"
-              aria-expanded={masterOpen}
-              onClick={() => toggleGroup('master')}
-            >
-              <span className="pim-group-label">Danh mục dùng chung</span>
-              <span className="pim-group-chev" aria-hidden="true">
-                <Icon name={masterOpen ? 'chevronDown' : 'chevronRight'} size={15} />
-              </span>
-            </button>
-            {masterOpen && filteredMasterItems.map(it => {
-              const active = isItemActive(it, loc.pathname, tabParam)
-              return (
-                <Link
-                  key={`master-${it.to}`}
-                  to={it.to}
-                  className={`pim-sublink${active ? ' active' : ''}`}
-                >
-                  <Icon name={it.icon} size={15} />
-                  <span>{it.label}</span>
-                </Link>
-              )
-            })}
-          </nav>
-
-          <div className="pim-sidebar-foot" key={orgTick}>
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontWeight: 600, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {orgName}
-              </div>
-              {ssoPortalUrl && (
-                <a href={ssoPortalUrl} target="_blank" rel="noreferrer" style={{ fontSize: 11, fontWeight: 600 }}>
-                  ← Cổng 39 App
-                </a>
-              )}
-            </div>
-            <span className="badge primary" style={{ fontSize: 10 }}>PIM</span>
-          </div>
-        </aside>
-
-        <div className="pim-main">
-          <div className="pim-subbar">
-            <div className="breadcrumb">
-              <span>MiniPIM</span>
-              <span>›</span>
-              <span>{routeMatch.mod.label}</span>
-              <span>›</span>
-              <strong>{routeMatch.item.label}</strong>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <select
-                aria-label="Vai trò phiên làm việc"
-                value={pimRole}
-                onChange={e => syncWorkspaceRole(e.target.value)}
-                style={{ width: 'auto', padding: '4px 8px', fontSize: 12, fontWeight: 600 }}
-              >
-                <option value="Product Manager">Vai trò: Quản lý sản phẩm</option>
-                <option value="Merchandising">Vai trò: Quản lý ngành hàng</option>
-                <option value="Admin">Vai trò: Quản trị viên</option>
-                <option value="Guest">Vai trò: Khách xem</option>
-              </select>
-              <span className="pill">Tổ chức: {orgName}</span>
-            </div>
-          </div>
-
-          <main className="content-body" onDoubleClick={onTableDoubleClick} onMouseOver={onTableHover}>
-            {showExportBar && (
-              <div className="pim-page-export no-print" style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
-                {exportConfig?.onExportExcel && (
-                  <button type="button" className="btn ghost sm" disabled={!!exportBusy} onClick={() => handleScreenExport('xlsx')}>
-                    <Icon name="file" size={14} />
-                    <span>{exportBusy === 'xlsx' ? 'Đang xuất...' : 'Xuất Excel (.xlsx)'}</span>
-                  </button>
-                )}
-                {exportConfig?.onExportPdf && (
-                  <button type="button" className="btn ghost sm" disabled={!!exportBusy} onClick={() => handleScreenExport('pdf')}>
-                    <Icon name="printer" size={14} />
-                    <span>{exportBusy === 'pdf' ? 'Đang tạo...' : 'In / Tải PDF'}</span>
-                  </button>
-                )}
-              </div>
-            )}
-            {flashMsg && (
-              <div className={`flash ${flashMsg.ok ? 'ok' : 'err'}`} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ flex: 1 }}>{flashMsg.text}</span>
-                <button type="button" className="btn gray sm" onClick={() => setFlashMsg(null)}>Đóng</button>
-              </div>
-            )}
-            <Outlet context={{ flash }} />
-          </main>
         </div>
-      </div>
+
+        <div className="content-body">
+          {flashMsg && (
+            <div className={`flash ${flashMsg.ok ? 'ok' : 'err'}`} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <span style={{ flex: 1 }}>{flashMsg.text}</span>
+              <button type="button" className="btn gray sm" onClick={() => setFlashMsg(null)}>Đóng</button>
+            </div>
+          )}
+          <Outlet context={{ flash }} />
+        </div>
+      </main>
 
       <CommandPalette
         open={cmdOpen}
@@ -818,12 +678,19 @@ function Layout({ orgTick }) {
             </>
           }
         >
-          <div className="dl" style={{ marginBottom: 0 }}>
+          <div className="dl" style={{ marginBottom: 10 }}>
             <div className="dl-item"><span className="k">Tổ chức</span><span className="v"><b>{session?.tenant || 'VinaCore'}</b></span></div>
             <div className="dl-item"><span className="k">Người dùng</span><span className="v">{session?.name || '—'}</span></div>
             <div className="dl-item"><span className="k">Email</span><span className="v">{session?.email || '—'}</span></div>
             <div className="dl-item"><span className="k">Vai trò</span><span className="v mono">{(session?.roles || []).join(', ') || 'User'}</span></div>
           </div>
+          {ssoPortalUrl && (
+            <div className="row" style={{ marginBottom: 0 }}>
+              <a href={ssoPortalUrl} target="_blank" rel="noreferrer" className="btn ghost xs" style={{ textDecoration: 'none', flex: 'none' }}>
+                ← Cổng Ứng dụng VinaCore
+              </a>
+            </div>
+          )}
         </Modal>
       )}
 

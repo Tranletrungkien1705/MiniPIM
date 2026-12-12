@@ -21,10 +21,12 @@ import {
 } from './vinacore-ui/index.js'
 import DashboardPage from './pages/DashboardPage'
 import ProductsPage from './pages/ProductsPage'
+import ProductDetailPage from './pages/ProductDetailPage'
 import ProductHierarchyPage from './pages/ProductHierarchyPage'
 import GroupsImportPage from './pages/GroupsImportPage'
 import CustomersPage from './pages/CustomersPage'
 import OrderPosPage from './pages/OrderPosPage'
+import OrderPoDetailPage from './pages/OrderPoDetailPage'
 import MasterDataPage from './pages/MasterDataPage'
 import MediaManagerPage from './pages/MediaManagerPage'
 import SpecPricesPage from './pages/SpecPricesPage'
@@ -273,6 +275,18 @@ function isItemActive(item, pathname, tabParam) {
 }
 
 function findRouteMatch(pathname, search) {
+  if (pathname.startsWith('/products/')) {
+    return {
+      mod: MODULES[0],
+      item: { label: pathname === '/products/new' ? 'Tạo mới hàng hóa (SKU)' : 'Hồ sơ chi tiết Sản phẩm (SKU)' }
+    }
+  }
+  if (pathname.startsWith('/order-pos/')) {
+    return {
+      mod: MODULES[2],
+      item: { label: pathname === '/order-pos/new' ? 'Lập Đơn đặt hàng Đại lý (PO)' : 'Chi tiết Đơn đặt hàng (PO)' }
+    }
+  }
   const tabParam = new URLSearchParams(search).get('tab') || ''
   for (const mod of MODULES) {
     const hit = mod.items.find(it => isItemActive(it, pathname, tabParam))
@@ -473,9 +487,9 @@ function Layout({ orgTick }) {
 
   // Nhấp đúp 1 dòng bảng: mở form Sửa sẵn có của dòng; không có thì mở hộp xem chi tiết chung.
   const onTableDoubleClick = (e) => {
-    if (e.target.closest('input,button,a,select,textarea,label')) return
+    if (e.target.closest('input,button,a,select,textarea,label,[data-no-row-detail="true"]')) return
     const tr = dataRowOf(e.target)
-    if (!tr) return
+    if (!tr || !tr.isConnected || tr.closest('[data-no-row-detail="true"]')) return
     const editBtn = Array.from(tr.querySelectorAll('button')).find(b => /^(Sửa|Chi tiết|Xem)/.test(b.innerText.trim()))
     if (editBtn) return editBtn.click()
     if (tr.classList.contains('tr-click')) return // click đầu của nhấp đúp đã mở chi tiết
@@ -513,7 +527,8 @@ function Layout({ orgTick }) {
   const searching = navQuery.trim().length > 0
   const masterOpen = searching || !!openGroups.master
   const showExportBar =
-    EXPORT_ROUTES.includes(loc.pathname) && !!(exportConfig?.onExportExcel || exportConfig?.onExportPdf)
+    (EXPORT_ROUTES.includes(loc.pathname) || loc.pathname.startsWith('/products/') || loc.pathname.startsWith('/order-pos/')) &&
+    !!(exportConfig?.onExportExcel || exportConfig?.onExportPdf)
 
   if (!session.checked || (!session.authenticated && (!ssoError || ssoRetrying))) {
     return (
@@ -841,10 +856,14 @@ export default function App() {
         <Route path="/" element={<Layout orgTick={orgTick} />}>
           <Route index element={<DashboardPage />} />
           <Route path="products" element={<ProductsPage />} />
+          <Route path="products/new" element={<ProductDetailPage />} />
+          <Route path="products/:id" element={<ProductDetailPage />} />
           <Route path="hierarchy" element={<ProductHierarchyPage />} />
           <Route path="groups" element={<GroupsImportPage onOrgChanged={() => setOrgTick(t => t + 1)} />} />
           <Route path="customers" element={<CustomersPage />} />
           <Route path="orders" element={<OrderPosPage />} />
+          <Route path="order-pos/new" element={<OrderPoDetailPage />} />
+          <Route path="order-pos/:id" element={<OrderPoDetailPage />} />
           <Route path="spec-prices" element={<SpecPricesPage />} />
           <Route path="master-data" element={<MasterDataPage />} />
           <Route path="media" element={<MediaManagerPage />} />

@@ -377,12 +377,37 @@ function Layout({ orgTick }) {
     }
   }, [])
 
+  const ssoRetrying = Boolean(
+    ssoError &&
+      (() => {
+        try {
+          return sessionStorage.getItem('vc_sso_retried') !== '1'
+        } catch {
+          return false
+        }
+      })()
+  )
+
   useEffect(() => {
-    if (session.checked && !session.authenticated && !ssoError) {
-      const base = session?.ssoLoginUrl || '/api/auth/sso/login'
-      window.location.assign(`${base}?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`)
+    if (session.authenticated) {
+      try { sessionStorage.removeItem('vc_sso_retried') } catch {}
+      return
     }
-  }, [session.checked, session.authenticated, session.ssoLoginUrl, ssoError])
+    if (!session.checked) return
+    if (!ssoError) {
+      startSsoLogin()
+      return
+    }
+    try {
+      if (sessionStorage.getItem('vc_sso_retried') !== '1') {
+        const t = setTimeout(() => {
+          try { sessionStorage.setItem('vc_sso_retried', '1') } catch {}
+          startSsoLogin()
+        }, 1200)
+        return () => clearTimeout(t)
+      }
+    } catch {}
+  }, [session.checked, session.authenticated, ssoError, startSsoLogin])
 
   const tabParam = useMemo(() => new URLSearchParams(loc.search).get('tab') || '', [loc.search])
   const routeMatch = useMemo(() => findRouteMatch(loc.pathname, loc.search), [loc.pathname, loc.search])
@@ -490,7 +515,7 @@ function Layout({ orgTick }) {
   const showExportBar =
     EXPORT_ROUTES.includes(loc.pathname) && !!(exportConfig?.onExportExcel || exportConfig?.onExportPdf)
 
-  if (!session.checked || (!session.authenticated && !ssoError)) {
+  if (!session.checked || (!session.authenticated && (!ssoError || ssoRetrying))) {
     return (
       <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', background: '#0f172a', color: '#e2e8f0', padding: 24, textAlign: 'center' }}>
         <div>Đang đồng bộ phiên đăng nhập tập trung MiniSSO...</div>
@@ -505,8 +530,7 @@ function Layout({ orgTick }) {
           <h2>MiniPIM</h2>
           <p className="muted">Đăng nhập tập trung MiniSSO chưa hoàn tất ({ssoError}). Vui lòng thử lại.</p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 14 }}>
-            <button type="button" className="btn" onClick={startSsoLogin}>Đăng nhập tập trung qua MiniSSO</button>
-            <a href={`${ssoAuthority}/register`} target="_blank" rel="noreferrer">Đăng ký tài khoản mới</a>
+            <button type="button" className="btn" onClick={startSsoLogin}>Đăng nhập qua MiniSSO</button>
           </div>
         </div>
       </div>

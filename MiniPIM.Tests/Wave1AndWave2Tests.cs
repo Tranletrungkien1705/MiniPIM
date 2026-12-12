@@ -162,7 +162,7 @@ public class Wave1AndWave2Tests
         var (_, api1, _, conn) = await NewEnvAsync();
         using (conn)
         {
-            var prodRes = await api1.Products(null, null, null, null, null, null, null, null, null, "Mobis");
+            var prodRes = await api1.Products(null, null, null, null, null, null, null, null, null, "VinaCore");
             var okProd = Assert.IsType<OkObjectResult>(prodRes);
             var prodJson = JsonSerializer.Serialize(okProd.Value);
             Assert.Contains("PT-LOC-DAU", prodJson);

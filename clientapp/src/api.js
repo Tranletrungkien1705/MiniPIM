@@ -274,7 +274,7 @@ export function parseJsonSafe(s, fallback) {
 }
 
 export const MASTER_BRANDS = [
-  { code: 'MOBIS', name: 'Hyundai Mobis' },
+  { code: 'VINACORE', name: 'VinaCore AutoParts' },
   { code: 'CASTROL', name: 'Castrol' },
   { code: 'DENSO', name: 'Denso' },
   { code: 'GS', name: 'GS Battery' },

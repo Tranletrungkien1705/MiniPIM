@@ -135,7 +135,7 @@ public class Wave3Tests
         using (conn)
         {
             var combo = await db.Products.FirstAsync(p => p.Code == "COMBO-BD1");
-            var res = Assert.IsType<OkObjectResult>(await api3.SearchIngredients("Lọc", "BDG", "1", null, null, "Mobis", combo.Id));
+            var res = Assert.IsType<OkObjectResult>(await api3.SearchIngredients("Lọc", "BDG", "1", null, null, "VinaCore", combo.Id));
             var json = JsonSerializer.Serialize(res.Value, JsonOpts);
             Assert.Contains("PT-LOC-DAU", json);
             Assert.DoesNotContain("COMBO-BD1", json);

@@ -58,9 +58,9 @@ public static class Seeder
 
         var rootItems = new (string code, string name, string nameEn, string grp, string brandCode, string brandName, string uom, decimal cost, decimal sale, string origin, string prodType, string flagSerial, string flagLot, (string k, string v)[] attrs)[]
         {
-            ("PT-LOC-DAU", "Lọc dầu động cơ", "Engine Oil Filter", "BDG", "MOBIS", "Hyundai Mobis", "cái", 85_000, 150_000, "Hàn Quốc", "PRODUCT", "0", "0", new[]{("Hãng","Hyundai Mobis"),("Mã OEM","26300-35505"),("Xuất xứ","Hàn Quốc")}),
-            ("PT-LOC-GIO", "Lọc gió động cơ", "Engine Air Filter", "BDG", "MOBIS", "Hyundai Mobis", "cái", 120_000, 220_000, "Hàn Quốc", "PRODUCT", "0", "0", new[]{("Hãng","Hyundai Mobis"),("Mã OEM","28113-2S000")}),
-            ("PT-LOC-DIEUHOA", "Lọc gió điều hòa than hoạt tính", "Cabin Air Filter Carbon", "BDG", "MOBIS", "Hyundai Mobis", "cái", 145_000, 260_000, "Hàn Quốc", "PRODUCT", "0", "0", new[]{("Chất liệu","Than hoạt tính"),("Mã OEM","97133-F2000")}),
+            ("PT-LOC-DAU", "Lọc dầu động cơ", "Engine Oil Filter", "BDG", "VINACORE", "VinaCore AutoParts", "cái", 85_000, 150_000, "Hàn Quốc", "PRODUCT", "0", "0", new[]{("Hãng","VinaCore AutoParts"),("Mã OEM","26300-35505"),("Xuất xứ","Hàn Quốc")}),
+            ("PT-LOC-GIO", "Lọc gió động cơ", "Engine Air Filter", "BDG", "VINACORE", "VinaCore AutoParts", "cái", 120_000, 220_000, "Hàn Quốc", "PRODUCT", "0", "0", new[]{("Hãng","VinaCore AutoParts"),("Mã OEM","28113-2S000")}),
+            ("PT-LOC-DIEUHOA", "Lọc gió điều hòa than hoạt tính", "Cabin Air Filter Carbon", "BDG", "VINACORE", "VinaCore AutoParts", "cái", 145_000, 260_000, "Hàn Quốc", "PRODUCT", "0", "0", new[]{("Chất liệu","Than hoạt tính"),("Mã OEM","97133-F2000")}),
             ("PT-DAU-NHOT", "Dầu nhớt 5W-30 (1L)", "Engine Oil 5W-30 1L", "BDG", "CASTROL", "Castrol", "lít", 130_000, 210_000, "Singapore", "PRODUCT", "0", "0", new[]{("Cấp","API SN"),("Độ nhớt","5W-30")}),
             ("PT-BUGI", "Bugi đánh lửa Iridium", "Iridium Spark Plug", "DIEN", "DENSO", "Denso", "cái", 90_000, 160_000, "Nhật Bản", "PRODUCT", "0", "0", new[]{("Loại","Iridium"),("Khe hở","1.0mm")}),
             ("PT-ACQUY", "Ắc quy 12V-60Ah", "Battery 12V-60Ah", "DIEN", "GS", "GS Battery", "cái", 1_350_000, 1_950_000, "Việt Nam", "PRODUCT", "1", "0", new[]{("Điện áp","12V"),("Dung lượng","60Ah")}),
@@ -72,13 +72,13 @@ public static class Seeder
             ("PT-DAY-CUROA", "Dây curoa tổng 6PK", "Serpentine Belt 6PK", "DONGCO", "GATES", "Gates", "cái", 380_000, 620_000, "Mỹ", "PRODUCT", "0", "1", new[]{("Số rãnh","6PK"),("Chiều dài","2145mm")}),
             ("PT-BOM-XANG", "Bơm nhiên liệu cao áp", "High Pressure Fuel Pump", "DONGCO", "DENSO", "Denso", "cái", 2_450_000, 3_600_000, "Nhật Bản", "PRODUCT", "0", "1", new[]{("Áp suất","180 bar"),("Bảo hành","12 tháng")}),
             ("PT-LOP", "Lốp Michelin 215/60R17", "Tire 215/60R17", "LOP", "MICHELIN", "Michelin", "cái", 1_850_000, 2_650_000, "Thái Lan", "PRODUCT", "0", "0", new[]{("Kích thước","215/60R17"),("Hãng","Michelin")}),
-            ("PT-GIAM-XOC-TR", "Giảm xóc trước thủy lực", "Front Shock Absorber", "GAM", "MOBIS", "Hyundai Mobis", "cái", 1_150_000, 1_790_000, "Hàn Quốc", "PRODUCT", "0", "0", new[]{("Vị trí","Cầu trước"),("Loại","Khí nén + dầu")}),
-            ("PT-ROTUYN-LAI", "Rotuyn lái ngoài OEM", "Outer Tie Rod End", "GAM", "MOBIS", "Hyundai Mobis", "cái", 340_000, 560_000, "Hàn Quốc", "PRODUCT", "0", "0", new[]{("Vị trí","Thước lái"),("Ren","M14x1.5")}),
-            ("PT-THAM-SAN-5D", "Thảm lót sàn TPE 5D", "TPE 5D Floor Mat Set", "NOITHAT", "MOBIS", "Hyundai Mobis", "bộ", 720_000, 1_250_000, "Việt Nam", "PRODUCT", "0", "0", new[]{("Chất liệu","TPE nguyên sinh"),("Màu","Đen")}),
+            ("PT-GIAM-XOC-TR", "Giảm xóc trước thủy lực", "Front Shock Absorber", "GAM", "VINACORE", "VinaCore AutoParts", "cái", 1_150_000, 1_790_000, "Hàn Quốc", "PRODUCT", "0", "0", new[]{("Vị trí","Cầu trước"),("Loại","Khí nén + dầu")}),
+            ("PT-ROTUYN-LAI", "Rotuyn lái ngoài OEM", "Outer Tie Rod End", "GAM", "VINACORE", "VinaCore AutoParts", "cái", 340_000, 560_000, "Hàn Quốc", "PRODUCT", "0", "0", new[]{("Vị trí","Thước lái"),("Ren","M14x1.5")}),
+            ("PT-THAM-SAN-5D", "Thảm lót sàn TPE 5D", "TPE 5D Floor Mat Set", "NOITHAT", "VINACORE", "VinaCore AutoParts", "bộ", 720_000, 1_250_000, "Việt Nam", "PRODUCT", "0", "0", new[]{("Chất liệu","TPE nguyên sinh"),("Màu","Đen")}),
             ("PT-CAM-HANH-TRINH", "Camera hành trình 4K GPS", "Dashcam 4K Dual GPS", "NOITHAT", "BOSCH", "Bosch", "bộ", 2_100_000, 3_250_000, "Đức", "PRODUCT", "1", "0", new[]{("Độ phân giải","4K UHD"),("Kết nối","WiFi + GPS")}),
             ("PT-GAT-MUA-24", "Cần gạt mưa Silicon 24\"", "Silicone Wiper Blade 24\"", "NGOAITHAT", "BOSCH", "Bosch", "cái", 125_000, 220_000, "Đức", "PRODUCT", "0", "0", new[]{("Chiều dài","600mm / 24 inch")}),
-            ("PT-CAN-TRUOC-SF", "Cản trước khí động học OEM", "Front Bumper Cover OEM", "NGOAITHAT", "MOBIS", "Hyundai Mobis", "cái", 3_400_000, 4_950_000, "Hàn Quốc", "PRODUCT", "0", "0", new[]{("Vật liệu","Nhựa PP"),("Sơn lót","Có")}),
-            ("DV-BAO-DUONG-5K", "Dịch vụ bảo dưỡng định kỳ 5.000km", "5.000km Periodic Maintenance Service", "DICHVU", "MOBIS", "Hyundai Mobis", "lần", 180_000, 350_000, "Việt Nam", "SERVICE", "0", "0", new[]{("Thời gian","45 phút"),("Tiêu chuẩn","32 hạng mục")})
+            ("PT-CAN-TRUOC-SF", "Cản trước khí động học OEM", "Front Bumper Cover OEM", "NGOAITHAT", "VINACORE", "VinaCore AutoParts", "cái", 3_400_000, 4_950_000, "Hàn Quốc", "PRODUCT", "0", "0", new[]{("Vật liệu","Nhựa PP"),("Sơn lót","Có")}),
+            ("DV-BAO-DUONG-5K", "Dịch vụ bảo dưỡng định kỳ 5.000km", "5.000km Periodic Maintenance Service", "DICHVU", "VINACORE", "VinaCore AutoParts", "lần", 180_000, 350_000, "Việt Nam", "SERVICE", "0", "0", new[]{("Thời gian","45 phút"),("Tiêu chuẩn","32 hạng mục")})
         };
 
         var addedProducts = false;
@@ -151,7 +151,7 @@ public static class Seeder
                 ProductCodeRoot = "PT-LOC-DAU", ProductCodeBase = "PT-LOC-DAU-OEM",
                 ProductType = "PRODUCT", ProductLevelSys = "BASEPRD",
                 Name = "Lọc dầu động cơ (bản OEM hộp giấy)", ProductNameEn = "Engine Oil Filter OEM Box",
-                GroupId = GId("BDG"), BrandCode = "MOBIS", BrandName = "Hyundai Mobis",
+                GroupId = GId("BDG"), BrandCode = "VINACORE", BrandName = "VinaCore AutoParts",
                 Uom = "cái", ValConvert = 1, VatRateCode = "VAT10",
                 CostPrice = 78_000, SalePrice = 138_000,
                 FlagSell = "1", FlagBuy = "1", QtyMinSt = 5, QtyEffSt = 15, QtyMaxSt = 80,
@@ -200,7 +200,7 @@ public static class Seeder
                 Code = "SUB-BO-LOC", ProductCodeUser = "SUB-BO-LOC", ProductCodeRoot = "SUB-BO-LOC", ProductCodeBase = "SUB-BO-LOC",
                 ProductType = "PRODUCT", ProductLevelSys = "ROOTPRD",
                 Name = "Cụm bộ lọc động cơ (Bán thành phẩm)", ProductNameEn = "Engine Filter Sub-Assembly", GroupId = GId("BDG"),
-                BrandCode = "MOBIS", BrandName = "Hyundai Mobis",
+                BrandCode = "VINACORE", BrandName = "VinaCore AutoParts",
                 Uom = "bộ", ValConvert = 1, VatRateCode = "VAT10",
                 CostPrice = 210_000, SalePrice = 350_000,
                 FlagSell = "1", FlagBuy = "1", ApprovalStatus = "Published",
@@ -208,7 +208,7 @@ public static class Seeder
                 ProductOrigin = "Hàn Quốc", ProductStd = "OEM-ISO9001", ImageUrl = "/api/v1/media/content/4",
                 Description = "Bán thành phẩm cấp 2 gồm lọc dầu + lọc gió động cơ",
                 CreateBy = "system", CreateDTimeUtc = DateTime.UtcNow, UpdatedAt = DateTime.Now,
-                Attributes = [new() { Name = "Cấp BOM", Value = "Cụm bán thành phẩm" }, new() { Name = "Hãng", Value = "Hyundai Mobis" }],
+                Attributes = [new() { Name = "Cấp BOM", Value = "Cụm bán thành phẩm" }, new() { Name = "Hãng", Value = "VinaCore AutoParts" }],
                 Bom =
                 [
                     new() { ProductCodeParent = "SUB-BO-LOC", ComponentCode = "PT-LOC-DAU", ComponentCodeUser = "PT-LOC-DAU", ComponentName = "Lọc dầu động cơ", Quantity = 1, ScrapPct = 2, Uom = "cái", UpBuy = 85_000, UpSell = 150_000, FlagActive = "1", LogLUBy = "system" },
@@ -225,7 +225,7 @@ public static class Seeder
                 Code = "KIT-BD-PRO", ProductCodeUser = "KIT-BD-PRO", ProductCodeRoot = "KIT-BD-PRO", ProductCodeBase = "KIT-BD-PRO",
                 ProductType = "COMBO", ProductLevelSys = "ROOTPRD",
                 Name = "Bộ Kit bảo dưỡng Pro (BOM đa cấp)", ProductNameEn = "Pro Maintenance Kit Multi-Level", GroupId = GId("BDG"),
-                BrandCode = "MOBIS", BrandName = "Hyundai Mobis",
+                BrandCode = "VINACORE", BrandName = "VinaCore AutoParts",
                 Uom = "bộ", ValConvert = 1, VatRateCode = "VAT10",
                 CostPrice = 690_000, SalePrice = 1_190_000,
                 FlagSell = "1", FlagBuy = "0", ApprovalStatus = "Published",
@@ -250,7 +250,7 @@ public static class Seeder
                 Code = "COMBO-BD1", ProductCodeUser = "COMBO-BD1", ProductCodeRoot = "COMBO-BD1", ProductCodeBase = "COMBO-BD1",
                 ProductType = "COMBO", ProductLevelSys = "ROOTPRD",
                 Name = "Gói bảo dưỡng cấp 1 (5.000km)", ProductNameEn = "Level 1 Maintenance Combo", GroupId = GId("BDG"),
-                BrandCode = "MOBIS", BrandName = "Hyundai Mobis",
+                BrandCode = "VINACORE", BrandName = "VinaCore AutoParts",
                 Uom = "gói", ValConvert = 1, VatRateCode = "VAT10",
                 CostPrice = 725_000, SalePrice = 1_150_000,
                 FlagSell = "1", FlagBuy = "0",
@@ -274,7 +274,7 @@ public static class Seeder
                 Code = "COMBO-BD2", ProductCodeUser = "COMBO-BD2", ProductCodeRoot = "COMBO-BD2", ProductCodeBase = "COMBO-BD2",
                 ProductType = "COMBO", ProductLevelSys = "ROOTPRD",
                 Name = "Gói bảo dưỡng toàn diện (20.000km)", ProductNameEn = "Comprehensive 20k Maintenance Combo", GroupId = GId("BDG"),
-                BrandCode = "MOBIS", BrandName = "Hyundai Mobis",
+                BrandCode = "VINACORE", BrandName = "VinaCore AutoParts",
                 Uom = "gói", ValConvert = 1, VatRateCode = "VAT10",
                 CostPrice = 1_230_000, SalePrice = 1_990_000,
                 FlagSell = "1", FlagBuy = "0",
@@ -375,7 +375,7 @@ public static class Seeder
             db.CustomerGroups.AddRange(
                 new CustomerGroup { CustomerGrpCode = "VIP", CustomerGrpCodeParent = "ALL", CustomerGrpBUCode = "VIP", CustomerGrpBUPattern = "ALL/VIP", CustomerGrpLevel = 1, CustomerGrpName = "Khách VIP", CustomerGrpDesc = "Khách hàng doanh số cao", FlagActive = "1", LogLUBy = "system" },
                 new CustomerGroup { CustomerGrpCode = "DAILY", CustomerGrpCodeParent = "ALL", CustomerGrpBUCode = "DAILY", CustomerGrpBUPattern = "ALL/DAILY", CustomerGrpLevel = 1, CustomerGrpName = "Đại lý cấp 1", CustomerGrpDesc = "Hệ thống đại lý phân phối phụ tùng", FlagActive = "1", LogLUBy = "system" },
-                new CustomerGroup { CustomerGrpCode = "NCC", CustomerGrpCodeParent = "ALL", CustomerGrpBUCode = "NCC", CustomerGrpBUPattern = "ALL/NCC", CustomerGrpLevel = 1, CustomerGrpName = "Nhà cung cấp chính hãng", CustomerGrpDesc = "Đối tác cung ứng OEM/Mobis", FlagActive = "1", LogLUBy = "system" },
+                new CustomerGroup { CustomerGrpCode = "NCC", CustomerGrpCodeParent = "ALL", CustomerGrpBUCode = "NCC", CustomerGrpBUPattern = "ALL/NCC", CustomerGrpLevel = 1, CustomerGrpName = "Nhà cung cấp chính hãng", CustomerGrpDesc = "Đối tác cung ứng OEM/VinaCore", FlagActive = "1", LogLUBy = "system" },
                 new CustomerGroup { CustomerGrpCode = "LE", CustomerGrpCodeParent = "ALL", CustomerGrpBUCode = "LE", CustomerGrpBUPattern = "ALL/LE", CustomerGrpLevel = 1, CustomerGrpName = "Khách hàng lẻ", CustomerGrpDesc = "Chủ xe mua trực tiếp", FlagActive = "1", LogLUBy = "system" },
                 new CustomerGroup { CustomerGrpCode = "DOITAC", CustomerGrpCodeParent = "ALL", CustomerGrpBUCode = "DOITAC", CustomerGrpBUPattern = "ALL/DOITAC", CustomerGrpLevel = 1, CustomerGrpName = "Đối tác vận chuyển", CustomerGrpDesc = "Đơn vị logistics & giao nhận", FlagActive = "1", LogLUBy = "system" },
                 new CustomerGroup { CustomerGrpCode = "BAOHIEM", CustomerGrpCodeParent = "ALL", CustomerGrpBUCode = "BAOHIEM", CustomerGrpBUPattern = "ALL/BAOHIEM", CustomerGrpLevel = 1, CustomerGrpName = "Đối tác Bảo hiểm", CustomerGrpDesc = "Công ty bảo hiểm xe cơ giới", FlagActive = "1", LogLUBy = "system" });
@@ -397,7 +397,7 @@ public static class Seeder
         {
             db.CustomerDynamicFields.AddRange(
                 new CustomerDynamicField { Code = "BIENSO", Title = "Biển số xe", DataType = 1, ControlType = 1, DefaultValue = "", FlagActive = "1", LogLUBy = "system" },
-                new CustomerDynamicField { Code = "DONGXE", Title = "Dòng xe sở hữu", DataType = 1, ControlType = 1, DefaultValue = "Hyundai SantaFe", FlagActive = "1", LogLUBy = "system" },
+                new CustomerDynamicField { Code = "DONGXE", Title = "Dòng xe sở hữu", DataType = 1, ControlType = 1, DefaultValue = "VinaCore SUV", FlagActive = "1", LogLUBy = "system" },
                 new CustomerDynamicField { Code = "HANMUC_CN", Title = "Hạn mức công nợ (VNĐ)", DataType = 3, ControlType = 1, DefaultValue = "50000000", FlagActive = "1", LogLUBy = "system" },
                 new CustomerDynamicField { Code = "KENH_ZALO", Title = "Kênh Zalo OA", DataType = 1, ControlType = 1, DefaultValue = "", FlagActive = "1", LogLUBy = "system" });
             await db.SaveChangesAsync();
@@ -479,7 +479,7 @@ public static class Seeder
             new()
             {
                 CustomerCodeSys = "CTMSYS0002", CustomerCode = "KH-NCC-001", CustomerType = "TOCHUC",
-                CustomerName = "Công ty CP Phụ tùng Hyundai Thành Công", CustomerNameEn = "HTC Auto Parts JSC",
+                CustomerName = "Công ty CP Phụ tùng VinaCore Auto", CustomerNameEn = "VinaCore Auto Parts JSC",
                 CustomerGrpCode = "NCC", CustomerGrpName = "Nhà cung cấp chính hãng",
                 CustomerSourceCode = "DOITAC", CustomerSourceName = "Đối tác chiến lược",
                 CustomerGender = "OTHER", CustomerPhoneNo = "02439998888", CustomerMobilePhone = "0988776655",
@@ -492,10 +492,10 @@ public static class Seeder
                 RepresentName = "Lê Hoàng Nam", RepresentPosition = "Phó Tổng Giám đốc", UserCodeOwner = "admin",
                 ContactName = "Phạm Thị Hoa", ContactPhone = "0988776600", ContactEmail = "hoa.pt@htcparts.vn",
                 CustomerDateOfBirth = "2012-03-15",
-                InvoiceCustomerName = "Phạm Thị Hoa", InvoiceOrgName = "Công ty CP Phụ tùng Hyundai Thành Công",
+                InvoiceCustomerName = "Phạm Thị Hoa", InvoiceOrgName = "Công ty CP Phụ tùng VinaCore Auto",
                 InvoiceCustomerAddress = "Cầu Giấy, Hà Nội", InvoiceEmailSend = "hoadon@htcparts.vn",
                 FlagDealer = "0", FlagSupplier = "1", FlagShipper = "0", FlagEndUser = "0", FlagBank = "0", FlagInsurrance = "0",
-                FlagActive = "1", NetworkNntFullName = "Trụ sở chính", Remark = "Nhà cung cấp phụ tùng Mobis"
+                FlagActive = "1", NetworkNntFullName = "Trụ sở chính", Remark = "Nhà cung cấp phụ tùng VinaCore AutoParts"
             },
             new()
             {
@@ -871,7 +871,7 @@ public static class Seeder
             foreach (var pr in prodsNeedCf)
             {
                 pr.CustomField1 = $"OEM-{pr.Code}";
-                pr.CustomField2 = pr.ProductType == "SERVICE" ? "Tất cả dòng xe du lịch" : "Hyundai / Kia / Toyota / Mazda";
+                pr.CustomField2 = pr.ProductType == "SERVICE" ? "Tất cả dòng xe du lịch" : "VinaCore / Toyota / Mazda / Kia";
                 pr.CustomField3 = pr.ProductOrigin ?? "Việt Nam";
                 pr.CustomField4 = pr.ProductType == "SERVICE" ? "Bảo hành dịch vụ 3 tháng / 5.000km" : "12 tháng chính hãng 1 đổi 1";
                 pr.CustomField5 = $"ĐVT chuẩn: {pr.Uom} ({pr.ProductStd ?? "OEM"})";
@@ -909,7 +909,7 @@ public static class Seeder
                 new() { ResourceType = "Images", FolderPath = "/", FileName = "PhuTung", IsFolder = true, ContentType = "inode/directory", UrlPath = "/PhuTung/", CreateBy = "system", Description = "Thư mục ảnh phụ tùng OEM" },
                 new() { ResourceType = "Images", FolderPath = "/", FileName = "BanVe", IsFolder = true, ContentType = "inode/directory", UrlPath = "/BanVe/", CreateBy = "system", Description = "Thư mục bản vẽ kỹ thuật CAD" },
                 new() { ResourceType = "Files", FolderPath = "/", FileName = "Catalogue", IsFolder = true, ContentType = "inode/directory", UrlPath = "/Catalogue/", CreateBy = "system", Description = "Tài liệu kỹ thuật & Catalogue" },
-                CreateSeedSvgMedia("Images", "/PhuTung/", "loc-dau-mobis.svg", "Ảnh đại diện Lọc dầu Hyundai Mobis 26300-35505", "#059669", "MOBIS OIL FILTER", "26300-35505 · OEM"),
+                CreateSeedSvgMedia("Images", "/PhuTung/", "loc-dau-vinacore.svg", "Ảnh đại diện Lọc dầu VinaCore AutoParts 26300-35505", "#059669", "VINACORE OIL FILTER", "26300-35505 · OEM"),
                 CreateSeedSvgMedia("Images", "/PhuTung/", "ma-phanh-brembo.svg", "Ảnh bộ má phanh trước Brembo Ceramic", "#0284c7", "BREMBO CERAMIC", "Front Brake Pad Set"),
                 CreateSeedSvgMedia("Images", "/PhuTung/", "lop-michelin-r17.svg", "Ảnh lốp Michelin 215/60R17", "#0f766e", "MICHELIN 215/60R17", "Primacy SUV+"),
                 CreateSeedSvgMedia("Images", "/BanVe/", "so-do-bom-combo-bd1.svg", "Bản vẽ sơ đồ gói bảo dưỡng COMBO-BD1", "#047857", "BOM COMBO-BD1", "Oil + Filter + Air"),

@@ -26,7 +26,7 @@ public class ProductServiceTests
         {
             var id = await svc.SaveProductAsync(
                 new Product { Code = "P1", Name = "Combo BD", SalePrice = 500 },
-                new() { new() { Name = "Hãng", Value = "Mobis" } },
+                new() { new() { Name = "Hãng", Value = "VinaCore AutoParts" } },
                 new() { new() { ComponentName = "Lọc dầu", Quantity = 1 }, new() { ComponentName = "Nhớt", Quantity = 4 } });
             var p = await svc.GetAsync(id);
             Assert.Single(p!.Attributes);

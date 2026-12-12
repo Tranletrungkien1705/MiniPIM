@@ -62,7 +62,7 @@ public class Wave5Tests
             Assert.Contains("PhuTung", JsonSerializer.Serialize(foldersOk.Value));
 
             var filesOk = Assert.IsType<OkObjectResult>(await api5.Connector("GetFiles", "Images", "/PhuTung/", null, null, null));
-            Assert.Contains("loc-dau-mobis.svg", JsonSerializer.Serialize(filesOk.Value));
+            Assert.Contains("loc-dau-vinacore.svg", JsonSerializer.Serialize(filesOk.Value));
 
             // CreateFolder -> Upload -> RenameFile -> DeleteFiles -> DeleteFolder
             Assert.IsType<OkObjectResult>(await api5.Connector("CreateFolder", "Images", "/", "TestDir", null, null));

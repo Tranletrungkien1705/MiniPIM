@@ -125,21 +125,25 @@ public sealed class CopilotAndConsentTests
     {
         await using var host = await PlatformTestHost.CreateAsync();
 
-        // 1. Guest can check meta and get_dam_and_catalog_kpi, but is blocked on syndication & create_product_draft
+        // 1. Unauthenticated Guest receives 0 tools in meta and 401 Unauthorized on chat
         var meta = await host.Client.GetFromJsonAsync<JsonElement>("/api/v1/copilot/meta");
         Assert.Equal("PimCopilot", meta.GetProperty("persona").GetProperty("botName").GetString());
+        Assert.Equal(0, meta.GetProperty("allowedTools").GetArrayLength());
 
+        var guestKpiBlocked = await host.Client.PostAsJsonAsync("/api/v1/copilot/chat", new { message = "Thống kê DAM và KPI Catalog hiện tại" });
+        Assert.Equal(HttpStatusCode.Unauthorized, guestKpiBlocked.StatusCode);
+
+        var guestSyndBlocked = await host.Client.PostAsJsonAsync("/api/v1/copilot/chat", new { message = "Kiểm tra độ sẵn sàng phân phối đa kênh Shopee" });
+        Assert.Equal(HttpStatusCode.Unauthorized, guestSyndBlocked.StatusCode);
+
+        // 2. Merchandising can run get_dam_and_catalog_kpi, check_sku_syndication_readiness & search_products_and_bom, but blocked on create_product_draft!
+        await host.Client.PostAsJsonAsync("/api/v1/auth/workspace-session", new WorkspaceReq("merch-01", "Merchandising"));
         var kpi = await host.Client.PostAsJsonAsync("/api/v1/copilot/chat", new { message = "Thống kê DAM và KPI Catalog hiện tại" });
         Assert.Equal(HttpStatusCode.OK, kpi.StatusCode);
         var kpiJson = await kpi.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("get_dam_and_catalog_kpi", kpiJson.GetProperty("toolExecuted").GetString());
         Assert.True(kpiJson.GetProperty("table").GetProperty("rows").GetArrayLength() >= 4);
 
-        var guestSyndBlocked = await host.Client.PostAsJsonAsync("/api/v1/copilot/chat", new { message = "Kiểm tra độ sẵn sàng phân phối đa kênh Shopee" });
-        Assert.Equal(HttpStatusCode.Forbidden, guestSyndBlocked.StatusCode);
-
-        // 2. Merchandising can run check_sku_syndication_readiness & search_products_and_bom, but blocked on create_product_draft!
-        await host.Client.PostAsJsonAsync("/api/v1/auth/workspace-session", new WorkspaceReq("merch-01", "Merchandising"));
         var synd = await host.Client.PostAsJsonAsync("/api/v1/copilot/chat", new { message = "Kiểm tra độ sẵn sàng phân phối đa kênh Shopee" });
         Assert.Equal(HttpStatusCode.OK, synd.StatusCode);
         Assert.Equal("check_sku_syndication_readiness", (await synd.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("toolExecuted").GetString());

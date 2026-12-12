@@ -46,7 +46,7 @@ export default function GroupsImportPage({ onOrgChanged }) {
 
   // Bulk Attribute / Price Preview & Diff
   const [bulkText, setBulkText] = useState(
-    'PT-LOC-DAU,Lọc dầu động cơ,BDG,MOBIS,cái,VAT10,85000,165000,850,Bảo hành=12 tháng|Xuất xứ=Hàn Quốc\n' +
+    'PT-LOC-DAU,Lọc dầu động cơ,BDG,VINACORE,cái,VAT10,85000,165000,850,Bảo hành=12 tháng|Xuất xứ=Hàn Quốc\n' +
     'PT-BUGI,Bugi đánh lửa Iridium,DIEN,DENSO,cái,VAT10,90000,175000,120,Loại=Iridium TT|Khe hở=1.0mm\n' +
     'PT-NEW-TPMS,Cảm biến áp suất lốp TPMS,DIEN,BOSCH,bộ,VAT8,680000,990000,350,Tần số=433.92MHz'
   )

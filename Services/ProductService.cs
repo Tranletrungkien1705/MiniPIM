@@ -53,7 +53,7 @@ public class ProductService(AppDbContext db) : IProductService
             .Include(p => p.Variants)
             .FirstOrDefaultAsync(p => p.Code == code);
 
-    public Task<List<ProductGroup>> GroupsAsync() => db.Groups.OrderBy(g => g.Name).ToListAsync();
+    public Task<List<ProductGroup>> GroupsAsync() => db.Groups.AsNoTracking().OrderBy(g => g.Name).ToListAsync();
 
     public async Task<int> SaveProductAsync(Product p, List<ProductAttribute> attrs, List<BomLine> bom, List<ProductUnit>? units = null)
     {

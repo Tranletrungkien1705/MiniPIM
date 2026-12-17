@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MiniPIM.Data;
@@ -12,6 +13,7 @@ namespace MiniPIM.Controllers;
 /// Đủ 4 tầng: bảng/cột (Const.Main.cs), nghiệp vụ &amp; guard (ProductCenter.Biz + Mst_Product.js/Mst_Customer.js),
 /// POST/PUT lưu đủ cột và GET projection trả đủ cột (tránh lỗi câm §12).
 /// </summary>
+[Authorize]
 [ApiController]
 [Route("api/v1")]
 [Produces("application/json")]
@@ -264,7 +266,7 @@ public class ApiV1Controller(IProductService svc, AppDbContext db, ICache cache,
         var compCodes = bomInput.Where(b => !string.IsNullOrWhiteSpace(b.ComponentCode)).Select(b => b.ComponentCode!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (compCodes.Count > 0)
         {
-            var compProducts = await db.Products.Where(x => compCodes.Contains(x.Code)).ToListAsync();
+            var compProducts = await db.Products.AsNoTracking().Where(x => compCodes.Contains(x.Code)).ToListAsync();
             foreach (var cp in compProducts) compProductMap[cp.Code] = cp;
         }
         if (prodType == "COMBO")
@@ -575,7 +577,7 @@ public class ApiV1Controller(IProductService svc, AppDbContext db, ICache cache,
             }
         }
         await db.SaveChangesAsync();
-        var all = await db.ProductVariants.Where(v => v.ProductId == id).OrderBy(v => v.SkuCode).ToListAsync();
+        var all = await db.ProductVariants.AsNoTracking().Where(v => v.ProductId == id).OrderBy(v => v.SkuCode).ToListAsync();
         return Ok(new { added = created.Count, total = all.Count, items = all.Select(ToVariantDto) });
     }
 
@@ -849,7 +851,7 @@ public class ApiV1Controller(IProductService svc, AppDbContext db, ICache cache,
         if (!string.IsNullOrWhiteSpace(r.CustomerCodeSys))
             query = query.Where(x => x.CustomerCodeSys != r.CustomerCodeSys.Trim());
 
-        var candidates = await query.Where(x =>
+        var candidates = await query.AsNoTracking().Where(x =>
             (!string.IsNullOrEmpty(mobile) && x.CustomerMobilePhone == mobile) ||
             (!string.IsNullOrEmpty(email) && x.ContactEmail == email) ||
             (!string.IsNullOrEmpty(mst) && x.Mst == mst)).ToListAsync();

@@ -351,7 +351,9 @@ function Layout({ orgTick }) {
         setSession(prev => ({ ...prev, ...data, checked: true }))
         return data
       }
-    } catch {}
+    } catch (err) {
+      console.warn('[MiniPIM] Không kiểm tra được phiên SSO:', err)
+    }
     setSession(prev => ({ ...prev, authenticated: false, checked: true }))
     return null
   }, [])
@@ -362,7 +364,10 @@ function Layout({ orgTick }) {
       const res = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' })
       const data = await res.json().catch(() => ({}))
       ssoLogoutUrl = data?.ssoLogoutUrl || null
-    } catch {}
+    } catch (err) {
+      console.warn('[MiniPIM] Lỗi đăng xuất SSO:', err)
+      flash(false, 'Đăng xuất SSO gặp sự cố, vui lòng thử lại.')
+    }
     setSession(prev => ({ ...prev, authenticated: false, checked: true, name: null, email: null, tenant: null, roles: [] }))
     if (ssoLogoutUrl) {
       window.location.assign(ssoLogoutUrl)
@@ -408,7 +413,7 @@ function Layout({ orgTick }) {
 
   useEffect(() => {
     if (session.authenticated) {
-      try { sessionStorage.removeItem('vc_sso_retried') } catch {}
+      try { sessionStorage.removeItem('vc_sso_retried') } catch (err) { console.warn('[MiniPIM] sessionStorage unavailable:', err) }
       return
     }
     if (!session.checked) return
@@ -419,12 +424,14 @@ function Layout({ orgTick }) {
     try {
       if (sessionStorage.getItem('vc_sso_retried') !== '1') {
         const t = setTimeout(() => {
-          try { sessionStorage.setItem('vc_sso_retried', '1') } catch {}
+          try { sessionStorage.setItem('vc_sso_retried', '1') } catch (err) { console.warn('[MiniPIM] sessionStorage unavailable:', err) }
           startSsoLogin()
         }, 1200)
         return () => clearTimeout(t)
       }
-    } catch {}
+    } catch (err) {
+      console.warn('[MiniPIM] sessionStorage unavailable:', err)
+    }
   }, [session.checked, session.authenticated, ssoError, startSsoLogin])
 
   const tabParam = useMemo(() => new URLSearchParams(loc.search).get('tab') || '', [loc.search])

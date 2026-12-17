@@ -764,7 +764,8 @@ export default function MasterDataPage() {
           {modal.kind === 'district' && (
             <div className="form-grid-2">
               <Field label="Tỉnh/TP *">
-                <select value={modal.data.provinceCode} onChange={e => setModal({ ...modal, data: { ...modal.data, provinceCode: e.target.value } })}>
+                <select value={modal.data.provinceCode || ''} onChange={e => setModal({ ...modal, data: { ...modal.data, provinceCode: e.target.value } })}>
+                  <option value="">— Chọn Tỉnh/TP —</option>
                   {provinces.map(p => <option key={p.provinceCode} value={p.provinceCode}>{p.provinceName}</option>)}
                 </select>
               </Field>
@@ -781,12 +782,14 @@ export default function MasterDataPage() {
           {modal.kind === 'ward' && (
             <div className="form-grid-2">
               <Field label="Tỉnh/TP *">
-                <select value={modal.data.provinceCode} onChange={e => setModal({ ...modal, data: { ...modal.data, provinceCode: e.target.value } })}>
+                <select value={modal.data.provinceCode || ''} onChange={e => setModal({ ...modal, data: { ...modal.data, provinceCode: e.target.value } })}>
+                  <option value="">— Chọn Tỉnh/TP —</option>
                   {provinces.map(p => <option key={p.provinceCode} value={p.provinceCode}>{p.provinceName}</option>)}
                 </select>
               </Field>
               <Field label="Quận/Huyện *">
-                <select value={modal.data.districtCode} onChange={e => setModal({ ...modal, data: { ...modal.data, districtCode: e.target.value } })}>
+                <select value={modal.data.districtCode || ''} onChange={e => setModal({ ...modal, data: { ...modal.data, districtCode: e.target.value } })}>
+                  <option value="">— Chọn Quận/Huyện —</option>
                   {districts.map(d => <option key={d.districtCode} value={d.districtCode}>{d.districtName}</option>)}
                 </select>
               </Field>

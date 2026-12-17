@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MiniPIM.Data;
@@ -10,6 +11,7 @@ namespace MiniPIM.Controllers;
 /// <summary>
 /// API Phân phối Đa kênh (Channel Syndication Readiness &amp; Outbox) và Báo cáo Quản trị BI (Catalog Completeness, BOM Cost Roll-up &amp; Pricing Governance).
 /// </summary>
+[Authorize]
 [ApiController]
 [Route("api/v1")]
 [Produces("application/json")]
@@ -53,15 +55,16 @@ public class ApiV1EnterpriseController(AppDbContext db) : ControllerBase
             .AsNoTracking().ToListAsync();
 
         var latestLogs = await db.ChannelSyncLogs
+            .AsNoTracking()
             .OrderByDescending(l => l.SyncedAtUtc)
             .ToListAsync();
         var latestByKey = latestLogs
             .GroupBy(l => $"{l.ProductCode}::{l.ChannelCode}", StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
-        var channelConfigs = (await db.MstChannels.ToListAsync())
+        var channelConfigs = (await db.MstChannels.AsNoTracking().ToListAsync())
             .ToDictionary(c => c.ChannelCode, c => c, StringComparer.OrdinalIgnoreCase);
-        var mediaByProduct = (await db.MediaAssets.Where(m => !m.IsFolder && m.ProductCode != null).ToListAsync())
+        var mediaByProduct = (await db.MediaAssets.AsNoTracking().Where(m => !m.IsFolder && m.ProductCode != null).ToListAsync())
             .GroupBy(m => m.ProductCode!, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
 
@@ -144,13 +147,13 @@ public class ApiV1EnterpriseController(AppDbContext db) : ControllerBase
         else
             query = query.Where(p => p.ApprovalStatus == "Published");
 
-        var targets = await query.OrderBy(p => p.Code).ToListAsync();
+        var targets = await query.AsNoTracking().OrderBy(p => p.Code).ToListAsync();
         if (targets.Count == 0)
             return BadRequest(new { errorCode = "Syndication_NoTargetProducts", error = "Không có sản phẩm nào phù hợp để đồng bộ (cần trạng thái Published)." });
 
-        var channelConfigs = (await db.MstChannels.ToListAsync())
+        var channelConfigs = (await db.MstChannels.AsNoTracking().ToListAsync())
             .ToDictionary(c => c.ChannelCode, c => c, StringComparer.OrdinalIgnoreCase);
-        var mediaByProduct = (await db.MediaAssets.Where(m => !m.IsFolder && m.ProductCode != null).ToListAsync())
+        var mediaByProduct = (await db.MediaAssets.AsNoTracking().Where(m => !m.IsFolder && m.ProductCode != null).ToListAsync())
             .GroupBy(m => m.ProductCode!, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
 
@@ -221,7 +224,7 @@ public class ApiV1EnterpriseController(AppDbContext db) : ControllerBase
         if (p == null) return NotFound(new { error = "Không tìm thấy sản phẩm liên kết." });
 
         var cfg = await db.MstChannels.FirstOrDefaultAsync(c => c.ChannelCode == oldLog.ChannelCode);
-        var skuMedia = await db.MediaAssets.Where(m => !m.IsFolder && m.ProductCode == p.Code).ToListAsync();
+        var skuMedia = await db.MediaAssets.AsNoTracking().Where(m => !m.IsFolder && m.ProductCode == p.Code).ToListAsync();
         var comp = ProductCenterBiz.ComputeProductCompleteness(p);
         var eval = ProductCenterBiz.EvaluateChannelReadiness(p, comp, oldLog.ChannelCode, null, cfg, skuMedia);
 
@@ -262,8 +265,8 @@ public class ApiV1EnterpriseController(AppDbContext db) : ControllerBase
             .AsNoTracking().ToListAsync();
 
         var prodByCode = products.ToDictionary(p => p.Code, p => p, StringComparer.OrdinalIgnoreCase);
-        var specPrices = await db.SpecPrices.ToListAsync();
-        var syncLogs = await db.ChannelSyncLogs.ToListAsync();
+        var specPrices = await db.SpecPrices.AsNoTracking().ToListAsync();
+        var syncLogs = await db.ChannelSyncLogs.AsNoTracking().ToListAsync();
         var today = DateTime.UtcNow.ToString("yyyy-MM-dd");
         var soon = DateTime.UtcNow.AddDays(14).ToString("yyyy-MM-dd");
 
@@ -762,7 +765,7 @@ public class ApiV1EnterpriseController(AppDbContext db) : ControllerBase
             })
             .AsNoTracking().ToListAsync();
 
-        var priceAlerts = (await db.SpecPrices.Where(s => s.FlagActive == "1").ToListAsync())
+        var priceAlerts = (await db.SpecPrices.AsNoTracking().Where(s => s.FlagActive == "1").ToListAsync())
             .Where(s => s.AllowBelowCostOverride || (s.BuyPrice > 0 && (s.SellPrice - s.DiscountVnd) < s.BuyPrice))
             .Select(s => new
             {

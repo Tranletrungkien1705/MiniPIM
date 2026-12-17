@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MiniPIM.Data;
@@ -15,6 +16,7 @@ namespace MiniPIM.Controllers;
 /// - LoadMst_Ward.cshtml (CRUD đầy đủ Mst_Ward + guard FK Province/District/Customer)
 /// - GetBOM.cshtml (Tra cứu BOM sản phẩm theo mã/tên hàng hóa — Mst_ProductController.GetBOM)
 /// </summary>
+[Authorize]
 [ApiController]
 [Route("api/v1")]
 [Produces("application/json")]

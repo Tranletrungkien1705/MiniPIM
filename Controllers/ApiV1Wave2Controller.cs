@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MiniPIM.Data;
@@ -13,6 +14,7 @@ namespace MiniPIM.Controllers;
 /// - Ord_Ord_OrderPO (BindDataOrd_Ord_OrderPO.cshtml)
 /// Đủ 4 tầng: lưu/trả đủ cột (§12), guard mã lỗi từ ProductCenter.Biz/Customer.cs, lọc EF.Functions.Like (#18/#31).
 /// </summary>
+[Authorize]
 [ApiController]
 [Route("api/v1")]
 [Produces("application/json")]

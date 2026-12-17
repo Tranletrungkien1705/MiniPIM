@@ -1,4 +1,5 @@
 using System.Text;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MiniPIM.Services;
 
@@ -9,6 +10,7 @@ namespace MiniPIM.Controllers;
 /// - CKFinder Connector (connector.aspx) + Media Repository (standalone.aspx, popup.aspx, popups.aspx)
 /// - Cổng hệ thống About (Home/About.cshtml), Contact (Home/Contact.cshtml) &amp; Biz API Explorer (ProductCenter.Biz.Web/Home/Index.cshtml).
 /// </summary>
+[Authorize]
 [ApiController]
 [Route("api/v1")]
 [Produces("application/json")]

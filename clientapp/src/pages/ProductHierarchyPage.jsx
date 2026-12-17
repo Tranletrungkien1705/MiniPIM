@@ -518,7 +518,9 @@ export default function ProductHierarchyPage() {
                         try {
                           const dataUrl = await readFileAsDataUrl(file)
                           setOtherInfo(prev => ({ ...prev, productMnfUrl: dataUrl }))
-                        } catch {}
+                        } catch (err) {
+                          setMsg({ ok: false, text: err?.message || 'Không thể đọc tệp video đã chọn.' })
+                        }
                         e.target.value = ''
                       }}
                     />
@@ -540,7 +542,9 @@ export default function ProductHierarchyPage() {
                         try {
                           const dataUrl = await readFileAsDataUrl(file)
                           setOtherInfo(prev => ({ ...prev, productDrawing: dataUrl }))
-                        } catch {}
+                        } catch (err) {
+                          setMsg({ ok: false, text: err?.message || 'Không thể đọc tệp tài liệu đã chọn.' })
+                        }
                         e.target.value = ''
                       }}
                     />

@@ -480,13 +480,14 @@ export default function OrderPoDetailPage() {
                           <td><input value={ln.productName} onChange={e => updateLine(idx, { productName: e.target.value })} placeholder="Tên hàng hóa" /></td>
                           <td>
                             <select
-                              value={ln.unitCode}
+                              value={ln.unitCode || ''}
                               onChange={e => {
                                 const nextUnit = e.target.value
                                 updateLine(idx, { unitCode: nextUnit })
                                 if (ln.productCode) resolveLinePricing(idx, ln.productCode, nextUnit, po.areaCode || 'ALL', po.customerGrpCode || 'ALL')
                               }}
                             >
+                              {!ln.unitCode && unitChoices.length === 0 && <option value="">— ĐVT —</option>}
                               {Array.from(new Set([ln.unitCode, ...unitChoices].filter(Boolean))).map(u => <option key={u} value={u}>{u}</option>)}
                             </select>
                           </td>

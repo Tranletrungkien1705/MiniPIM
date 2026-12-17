@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MiniPIM.Data;
@@ -14,6 +15,7 @@ namespace MiniPIM.Controllers;
 /// - Mst_Customer/Create.cshtml &amp; Mst_Customer/Update.cshtml (bổ sung endpoint tỉnh/quận/phường DB + check mã ký tự đặc biệt)
 /// - LoadMst_Province.cshtml (Quản trị &amp; tra cứu Tỉnh/Thành phố, Quận/Huyện, Phường/Xã)
 /// </summary>
+[Authorize]
 [ApiController]
 [Route("api/v1")]
 [Produces("application/json")]

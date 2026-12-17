@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MiniPIM.Data;
@@ -10,6 +11,7 @@ namespace MiniPIM.Controllers;
 /// API JSON mở rộng quản trị Bảng giá theo phiên bản/quy cách (Mst_SpecPrice)
 /// và Nhãn trường mở rộng sản phẩm (Product_CustomField).
 /// </summary>
+[Authorize]
 [ApiController]
 [Route("api/v1")]
 [Produces("application/json")]
@@ -174,6 +176,7 @@ public class ApiV1Wave6Controller(AppDbContext db) : ControllerBase
         if (targetFlag == "1")
         {
             var sameKeyRows = await db.SpecPrices
+                .AsNoTracking()
                 .Where(x => x.Id != r.Id && x.FlagActive == "1" && x.SpecCode == (prd != null ? prd.Code : specCode)
                     && x.UnitCode == targetUnit && (x.AreaCode ?? "ALL") == targetArea && (x.CustomerGrpCode ?? "ALL") == targetGrp)
                 .ToListAsync();

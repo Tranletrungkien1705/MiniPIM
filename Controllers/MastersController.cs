@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MiniPIM.Data;
@@ -12,6 +13,7 @@ namespace MiniPIM.Controllers;
 /// Supports: mst_customer, mst_product, mst_area, mst_customergroup, mst_customersource,
 /// mst_province, mst_district, mst_ward, mst_govidtype.
 /// </summary>
+[Authorize]
 [ApiController]
 [Route("api/v1/masters")]
 [Produces("application/json")]

@@ -90,8 +90,8 @@ public sealed class MediaConnectorService(AppDbContext db) : IMediaConnectorServ
     /// <inheritdoc />
     public async Task<object> GetDamStatsAsync()
     {
-        var files = await db.MediaAssets.Where(x => x.FlagActive == "1" && !x.IsFolder).ToListAsync();
-        var products = await db.Products.Where(p => p.Status == ProductStatus.Active).ToListAsync();
+        var files = await db.MediaAssets.AsNoTracking().Where(x => x.FlagActive == "1" && !x.IsFolder).ToListAsync();
+        var products = await db.Products.AsNoTracking().Where(p => p.Status == ProductStatus.Active).ToListAsync();
         var hashGroups = files.Where(f => !string.IsNullOrWhiteSpace(f.Sha256Hash))
             .GroupBy(f => f.Sha256Hash!, StringComparer.OrdinalIgnoreCase)
             .Where(g => g.Count() > 1)

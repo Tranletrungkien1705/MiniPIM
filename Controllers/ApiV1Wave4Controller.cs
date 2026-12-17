@@ -287,7 +287,7 @@ public class ApiV1Wave4Controller(AppDbContext db) : ControllerBase
                 EF.Functions.Like(g.GovIdTypeName, pat) ||
                 (g.Remark != null && EF.Functions.Like(g.Remark, pat)));
         }
-        var rows = await query.OrderBy(g => g.GovIdType).ToListAsync();
+        var rows = await query.OrderBy(g => g.GovIdType).AsNoTracking().ToListAsync();
         var custCounts = await db.Customers
             .Where(c => c.GovIdType != null && c.GovIdType != "")
             .GroupBy(c => c.GovIdType!)
@@ -396,7 +396,7 @@ public class ApiV1Wave4Controller(AppDbContext db) : ControllerBase
                 (p.ProductCodeUser != null && EF.Functions.Like(p.ProductCodeUser, pat)));
         }
 
-        var products = await query.OrderBy(p => p.Code).Take(20).ToListAsync();
+        var products = await query.OrderBy(p => p.Code).Take(20).AsNoTracking().ToListAsync();
         var allComps = await db.Products.ToDictionaryAsync(p => p.Code, p => p, StringComparer.OrdinalIgnoreCase);
 
         var data = products.Select(p =>

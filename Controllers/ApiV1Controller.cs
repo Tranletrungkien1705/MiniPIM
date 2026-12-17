@@ -154,7 +154,7 @@ public class ApiV1Controller(IProductService svc, AppDbContext db, ICache cache,
                 (p.Barcode != null && EF.Functions.Like(p.Barcode, pat)));
         }
 
-        var list = await query.OrderBy(p => p.Code).ToListAsync();
+        var list = await query.OrderBy(p => p.Code).AsNoTracking().ToListAsync();
         return Ok(list.Select(ToListDto));
     }
 
@@ -612,7 +612,7 @@ public class ApiV1Controller(IProductService svc, AppDbContext db, ICache cache,
             .Include(p => p.Units)
             .Include(p => p.Attributes)
             .OrderBy(p => p.Code)
-            .ToListAsync();
+            .AsNoTracking().ToListAsync();
 
         var rootCode = prcode?.Trim();
         List<Product> baseList;
@@ -786,7 +786,7 @@ public class ApiV1Controller(IProductService svc, AppDbContext db, ICache cache,
             }
             else if (grps.Length > 1)
             {
-                var allMatched = await query.ToListAsync();
+                var allMatched = await query.AsNoTracking().ToListAsync();
                 allMatched = allMatched.Where(c => !string.IsNullOrWhiteSpace(c.CustomerGrpCode) &&
                     grps.Any(g => c.CustomerGrpCode!.Contains(g, StringComparison.OrdinalIgnoreCase))).ToList();
                 return Ok(ApplyRemainingCustomerFilters(allMatched, customerSourceCode, customerMobilePhone, contactEmail,
@@ -817,7 +817,7 @@ public class ApiV1Controller(IProductService svc, AppDbContext db, ICache cache,
         if (flagInsurrance is "1" or "0") query = query.Where(c => c.FlagInsurrance == flagInsurrance);
         if (flagActive is "1" or "0") query = query.Where(c => c.FlagActive == flagActive);
 
-        var rows = await query.OrderBy(c => c.CustomerCode).ToListAsync();
+        var rows = await query.OrderBy(c => c.CustomerCode).AsNoTracking().ToListAsync();
         return Ok(rows.Select(ToCustomerDto));
     }
 

@@ -1052,7 +1052,10 @@ public static class Seeder
                     m.Sha256Hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(rawBytes)).ToLowerInvariant();
                     mediaUpdated = true;
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    Console.Error.WriteLine($"[MiniPIM] Seeder media hash decode skipped ({ex.GetType().Name})");
+                }
             }
             if (string.IsNullOrWhiteSpace(m.Tags))
             {
@@ -1911,7 +1914,10 @@ public static class Seeder
                     cmd.CommandText = s;
                     await cmd.ExecuteNonQueryAsync();
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    Console.Error.WriteLine($"[MiniPIM] Seeder DDL statement skipped ({ex.GetType().Name})");
+                }
             }
         }
         finally

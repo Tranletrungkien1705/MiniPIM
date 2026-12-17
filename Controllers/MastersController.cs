@@ -81,7 +81,7 @@ public class MastersController(
                         (c.TaxCode != null && EF.Functions.Like(c.TaxCode, pat)));
                 }
                 var total = await query.CountAsync();
-                var rows = await query.OrderBy(c => c.CustomerCode).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+                var rows = await query.OrderBy(c => c.CustomerCode).Skip((page - 1) * pageSize).Take(pageSize).AsNoTracking().ToListAsync();
                 var items = rows.Select(c => new
                 {
                     c.Id,
@@ -148,7 +148,7 @@ public class MastersController(
                         (p.Barcode != null && EF.Functions.Like(p.Barcode, pat)));
                 }
                 var total = await query.CountAsync();
-                var rows = await query.OrderBy(p => p.Code).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+                var rows = await query.OrderBy(p => p.Code).Skip((page - 1) * pageSize).Take(pageSize).AsNoTracking().ToListAsync();
                 var items = rows.Select(p => new
                 {
                     p.Id,
@@ -191,7 +191,7 @@ public class MastersController(
                         EF.Functions.Like(a.AreaName, pat) ||
                         (a.AreaDesc != null && EF.Functions.Like(a.AreaDesc, pat)));
                 }
-                var all = await query.ToListAsync();
+                var all = await query.AsNoTracking().ToListAsync();
                 var tree = ProductCenterBiz.BuildFlatAreaTree(all);
                 var total = tree.Count;
                 var items = tree.Skip((page - 1) * pageSize).Take(pageSize).Select(n => new
@@ -223,7 +223,7 @@ public class MastersController(
                         (g.CustomerGrpDesc != null && EF.Functions.Like(g.CustomerGrpDesc, pat)));
                 }
                 var total = await query.CountAsync();
-                var rows = await query.OrderBy(g => g.CustomerGrpCode).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+                var rows = await query.OrderBy(g => g.CustomerGrpCode).Skip((page - 1) * pageSize).Take(pageSize).AsNoTracking().ToListAsync();
                 return Ok(PagedResult(kind, rows, total, page, pageSize));
             }
             case "mst_customersource":
@@ -239,7 +239,7 @@ public class MastersController(
                         (s.CustomerSourceDesc != null && EF.Functions.Like(s.CustomerSourceDesc, pat)));
                 }
                 var total = await query.CountAsync();
-                var rows = await query.OrderBy(s => s.CustomerSourceCode).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+                var rows = await query.OrderBy(s => s.CustomerSourceCode).Skip((page - 1) * pageSize).Take(pageSize).AsNoTracking().ToListAsync();
                 return Ok(PagedResult(kind, rows, total, page, pageSize));
             }
             case "mst_province":
@@ -252,7 +252,7 @@ public class MastersController(
                     query = query.Where(p => EF.Functions.Like(p.ProvinceCode, pat) || EF.Functions.Like(p.ProvinceName, pat));
                 }
                 var total = await query.CountAsync();
-                var rows = await query.OrderBy(p => p.ProvinceCode).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+                var rows = await query.OrderBy(p => p.ProvinceCode).Skip((page - 1) * pageSize).Take(pageSize).AsNoTracking().ToListAsync();
                 var distCounts = await db.MstDistricts.GroupBy(d => d.ProvinceCode)
                     .ToDictionaryAsync(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
                 var items = rows.Select(p => new
@@ -278,7 +278,7 @@ public class MastersController(
                     query = query.Where(d => EF.Functions.Like(d.DistrictCode, pat) || EF.Functions.Like(d.DistrictName, pat));
                 }
                 var total = await query.CountAsync();
-                var rows = await query.OrderBy(d => d.ProvinceCode).ThenBy(d => d.DistrictCode).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+                var rows = await query.OrderBy(d => d.ProvinceCode).ThenBy(d => d.DistrictCode).Skip((page - 1) * pageSize).Take(pageSize).AsNoTracking().ToListAsync();
                 var wardCounts = await db.MstWards.GroupBy(w => w.DistrictCode)
                     .ToDictionaryAsync(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
                 var items = rows.Select(d => new
@@ -306,7 +306,7 @@ public class MastersController(
                     query = query.Where(w => EF.Functions.Like(w.WardCode, pat) || EF.Functions.Like(w.WardName, pat));
                 }
                 var total = await query.CountAsync();
-                var rows = await query.OrderBy(w => w.ProvinceCode).ThenBy(w => w.DistrictCode).ThenBy(w => w.WardCode).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+                var rows = await query.OrderBy(w => w.ProvinceCode).ThenBy(w => w.DistrictCode).ThenBy(w => w.WardCode).Skip((page - 1) * pageSize).Take(pageSize).AsNoTracking().ToListAsync();
                 return Ok(PagedResult(kind, rows, total, page, pageSize));
             }
             case "mst_govidtype":
@@ -322,7 +322,7 @@ public class MastersController(
                         (g.Remark != null && EF.Functions.Like(g.Remark, pat)));
                 }
                 var total = await query.CountAsync();
-                var rows = await query.OrderBy(g => g.GovIdType).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+                var rows = await query.OrderBy(g => g.GovIdType).Skip((page - 1) * pageSize).Take(pageSize).AsNoTracking().ToListAsync();
                 return Ok(PagedResult(kind, rows, total, page, pageSize));
             }
             default:

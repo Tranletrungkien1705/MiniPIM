@@ -32,7 +32,7 @@ public class ProductService(AppDbContext db) : IProductService
                 (p.ProductCodeUser != null && EF.Functions.Like(p.ProductCodeUser, pat)) ||
                 (p.Barcode != null && EF.Functions.Like(p.Barcode, pat)));
         }
-        return await query.OrderBy(p => p.Code).ToListAsync();
+        return await query.OrderBy(p => p.Code).AsNoTracking().ToListAsync();
     }
 
     public Task<Product?> GetAsync(int id) =>
@@ -180,7 +180,7 @@ public class ProductService(AppDbContext db) : IProductService
 
     public async Task<PimDash> DashboardAsync()
     {
-        var products = await db.Products.Include(p => p.Group).Include(p => p.Bom).ToListAsync();
+        var products = await db.Products.AsNoTracking().Include(p => p.Group).Include(p => p.Bom).ToListAsync();
         var byGroup = products.GroupBy(p => p.Group?.Name ?? "(chưa nhóm)").Select(gr => (gr.Key, gr.Count()))
             .OrderByDescending(x => x.Item2).Take(6).ToList();
         return new PimDash(products.Count, products.Count(p => p.Status == ProductStatus.Active),

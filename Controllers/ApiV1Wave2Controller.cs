@@ -35,7 +35,7 @@ public class ApiV1Wave2Controller(AppDbContext db) : ControllerBase
                 EF.Functions.Like(a.AreaName, pat) ||
                 (a.AreaDesc != null && EF.Functions.Like(a.AreaDesc, pat)));
         }
-        var rows = await query.ToListAsync();
+        var rows = await query.AsNoTracking().ToListAsync();
         var flat = ProductCenterBiz.BuildFlatAreaTree(rows);
         return Ok(flat.Select(ToAreaDto));
     }
@@ -197,7 +197,7 @@ public class ApiV1Wave2Controller(AppDbContext db) : ControllerBase
                 EF.Functions.Like(g.CustomerGrpName, pat) ||
                 (g.CustomerGrpDesc != null && EF.Functions.Like(g.CustomerGrpDesc, pat)));
         }
-        var rows = await query.OrderBy(g => g.CustomerGrpCode).ToListAsync();
+        var rows = await query.OrderBy(g => g.CustomerGrpCode).AsNoTracking().ToListAsync();
         return Ok(rows.Select(ToCustomerGroupDto));
     }
 
@@ -298,7 +298,7 @@ public class ApiV1Wave2Controller(AppDbContext db) : ControllerBase
                 EF.Functions.Like(s.CustomerSourceName, pat) ||
                 (s.CustomerSourceDesc != null && EF.Functions.Like(s.CustomerSourceDesc, pat)));
         }
-        var rows = await query.OrderBy(s => s.CustomerSourceCode).ToListAsync();
+        var rows = await query.OrderBy(s => s.CustomerSourceCode).AsNoTracking().ToListAsync();
         return Ok(rows.Select(ToCustomerSourceDto));
     }
 
@@ -382,7 +382,7 @@ public class ApiV1Wave2Controller(AppDbContext db) : ControllerBase
             var pat = $"%{q.Trim()}%";
             query = query.Where(f => EF.Functions.Like(f.Code, pat) || EF.Functions.Like(f.Title, pat));
         }
-        var rows = await query.OrderBy(f => f.Code).ToListAsync();
+        var rows = await query.OrderBy(f => f.Code).AsNoTracking().ToListAsync();
         return Ok(rows.Select(ToDynamicFieldDto));
     }
 
@@ -470,7 +470,7 @@ public class ApiV1Wave2Controller(AppDbContext db) : ControllerBase
                 (o.ProductName != null && EF.Functions.Like(o.ProductName, pat)));
         }
 
-        var rows = await query.OrderByDescending(o => o.Id).ToListAsync();
+        var rows = await query.OrderByDescending(o => o.Id).AsNoTracking().ToListAsync();
         var totals = new
         {
             ttotalValOrdActual = rows.Sum(x => Math.Round(x.TotalValOrdActual, 0, MidpointRounding.AwayFromZero)),

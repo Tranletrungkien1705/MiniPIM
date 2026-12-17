@@ -20,7 +20,7 @@ public class ApiV1EnterpriseController(AppDbContext db) : ControllerBase
     [HttpGet("syndication/channels")]
     public async Task<IActionResult> ListChannels()
     {
-        var items = await db.MstChannels.OrderBy(c => c.Id).ToListAsync();
+        var items = await db.MstChannels.AsNoTracking().OrderBy(c => c.Id).ToListAsync();
         return Ok(new { items, count = items.Count });
     }
 
@@ -50,7 +50,7 @@ public class ApiV1EnterpriseController(AppDbContext db) : ControllerBase
             .Include(p => p.Bom)
             .Include(p => p.Variants)
             .OrderBy(p => p.Code)
-            .ToListAsync();
+            .AsNoTracking().ToListAsync();
 
         var latestLogs = await db.ChannelSyncLogs
             .OrderByDescending(l => l.SyncedAtUtc)
@@ -246,7 +246,7 @@ public class ApiV1EnterpriseController(AppDbContext db) : ControllerBase
         var query = db.ChannelSyncLogs.AsQueryable();
         if (!string.IsNullOrWhiteSpace(channelCode)) query = query.Where(l => l.ChannelCode == channelCode.Trim());
         if (!string.IsNullOrWhiteSpace(status)) query = query.Where(l => l.ReadinessStatus == status.Trim().ToUpperInvariant());
-        var rows = await query.OrderByDescending(l => l.SyncedAtUtc).Take(Math.Clamp(limit, 1, 500)).ToListAsync();
+        var rows = await query.OrderByDescending(l => l.SyncedAtUtc).Take(Math.Clamp(limit, 1, 500)).AsNoTracking().ToListAsync();
         return Ok(new { count = rows.Count, items = rows.Select(ToSyncLogDto) });
     }
 
@@ -259,7 +259,7 @@ public class ApiV1EnterpriseController(AppDbContext db) : ControllerBase
             .Include(p => p.Bom)
             .Include(p => p.Variants)
             .OrderBy(p => p.Code)
-            .ToListAsync();
+            .AsNoTracking().ToListAsync();
 
         var prodByCode = products.ToDictionary(p => p.Code, p => p, StringComparer.OrdinalIgnoreCase);
         var specPrices = await db.SpecPrices.ToListAsync();
@@ -361,7 +361,7 @@ public class ApiV1EnterpriseController(AppDbContext db) : ControllerBase
         var totalSyncs = syncLogs.Count;
         var okSyncs = syncLogs.Count(l => l.ReadinessStatus == "SYNCED");
 
-        var mediaFiles = await db.MediaAssets.Where(m => m.FlagActive == "1" && !m.IsFolder).ToListAsync();
+        var mediaFiles = await db.MediaAssets.AsNoTracking().Where(m => m.FlagActive == "1" && !m.IsFolder).ToListAsync();
         var images = mediaFiles.Where(m => m.ResourceType == "Images").ToList();
         var damCoverage = new
         {
@@ -656,7 +656,7 @@ public class ApiV1EnterpriseController(AppDbContext db) : ControllerBase
         var versions = await db.ProductVersions
             .Where(v => v.ProductId == id)
             .OrderByDescending(v => v.VersionNo)
-            .ToListAsync();
+            .AsNoTracking().ToListAsync();
         return Ok(new { items = versions, count = versions.Count });
     }
 
@@ -724,7 +724,7 @@ public class ApiV1EnterpriseController(AppDbContext db) : ControllerBase
             .Where(p => p.ApprovalStatus == "Review" || p.ApprovalStatus == "Draft")
             .OrderByDescending(p => p.ApprovalStatus == "Review")
             .ThenBy(p => p.Code)
-            .ToListAsync();
+            .AsNoTracking().ToListAsync();
 
         var pendingProducts = prods.Select(p =>
         {
@@ -760,7 +760,7 @@ public class ApiV1EnterpriseController(AppDbContext db) : ControllerBase
                 o.OrderDate,
                 o.CreateBy
             })
-            .ToListAsync();
+            .AsNoTracking().ToListAsync();
 
         var priceAlerts = (await db.SpecPrices.Where(s => s.FlagActive == "1").ToListAsync())
             .Where(s => s.AllowBelowCostOverride || (s.BuyPrice > 0 && (s.SellPrice - s.DiscountVnd) < s.BuyPrice))

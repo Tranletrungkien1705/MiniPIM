@@ -54,7 +54,7 @@ public class ApiV1Wave6Controller(AppDbContext db) : ControllerBase
                 (x.Remark != null && EF.Functions.Like(x.Remark, pat)));
         }
 
-        var items = await query.OrderBy(x => x.SpecCode).ThenBy(x => x.UnitCode).ThenByDescending(x => x.Id).ToListAsync();
+        var items = await query.OrderBy(x => x.SpecCode).ThenBy(x => x.UnitCode).ThenByDescending(x => x.Id).AsNoTracking().ToListAsync();
         return Ok(new
         {
             items = items.Select(ToSpecPriceDto),
@@ -242,7 +242,7 @@ public class ApiV1Wave6Controller(AppDbContext db) : ControllerBase
     {
         var rows = await db.ProductCustomFields
             .OrderBy(f => f.ProductCustomFieldCode)
-            .ToListAsync();
+            .AsNoTracking().ToListAsync();
         return Ok(rows.Select(f => new
         {
             f.Id,

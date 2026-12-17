@@ -106,9 +106,10 @@ public static partial class PimActorAuth
                         IpAddress: http.Connection.RemoteIpAddress?.ToString());
                 }
             }
-            catch
+            catch (Exception ex)
             {
                 // Ignore invalid or expired session cookie
+                Console.Error.WriteLine($"[MiniPIM] Session cookie parse skipped ({ex.GetType().Name})");
             }
         }
 
@@ -290,7 +291,7 @@ public sealed class PimCheckSkuSyndicationReadinessTool(IServiceScopeFactory sco
                 EF.Functions.Like(p.Name, $"%{kw}%"));
         }
 
-        var products = await productsQuery.OrderBy(p => p.Code).Take(12).ToListAsync(ct);
+        var products = await productsQuery.OrderBy(p => p.Code).Take(12).AsNoTracking().ToListAsync(ct);
         var channelConfigs = (await db.MstChannels.AsNoTracking().ToListAsync(ct))
             .ToDictionary(c => c.ChannelCode, c => c, StringComparer.OrdinalIgnoreCase);
         var mediaByProduct = (await db.MediaAssets.AsNoTracking().Where(m => !m.IsFolder && m.ProductCode != null).ToListAsync(ct))

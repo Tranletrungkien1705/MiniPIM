@@ -32,6 +32,7 @@ import SystemPortalPage from './pages/SystemPortalPage'
 import ScreensCatalogPage from './pages/ScreensCatalogPage'
 import BiReportsPage from './pages/BiReportsPage'
 import ApprovalCenterPage from './pages/ApprovalCenterPage'
+const ApprovalMatrixPage = React.lazy(() => import('./pages/ApprovalMatrixPage'))
 
 const MASTER_SIDEBAR_ITEMS = [
   { to: '/customers', path: '/customers', label: 'Khách hàng', icon: 'users', end: true, keywords: 'khach hang mst_customer' },
@@ -152,6 +153,14 @@ const MODULES = [
         icon: 'shield',
         end: true,
         keywords: 'phe duyet maker checker approval version rollback eco'
+      },
+      {
+        to: '/approval-matrix',
+        path: '/approval-matrix',
+        label: 'Ma trận Duyệt đa cấp',
+        icon: 'shield',
+        end: true,
+        keywords: 'ma tran duyet da cap han muc uy quyen approval matrix sla'
       }
     ]
   },
@@ -242,7 +251,7 @@ const MODULES = [
 ]
 
 // Chỉ các màn hình dạng bảng/báo cáo/chứng từ mới được hiển thị thanh xuất Excel/PDF.
-const EXPORT_ROUTES = ['/products', '/customers', '/orders', '/spec-prices', '/master-data', '/reports', '/approvals', '/groups', '/hierarchy', '/media']
+const EXPORT_ROUTES = ['/products', '/customers', '/orders', '/spec-prices', '/master-data', '/reports', '/approvals', '/approval-matrix', '/groups', '/hierarchy', '/media']
 
 
 const ROW_HINT = 'Nhấp đúp để xem chi tiết'
@@ -738,6 +747,7 @@ export default function App() {
           <Route path="screens-catalog" element={<ScreensCatalogPage />} />
           <Route path="reports" element={<BiReportsPage />} />
           <Route path="approvals" element={<ApprovalCenterPage />} />
+          <Route path="approval-matrix" element={<React.Suspense fallback={<div className="card" style={{ padding: 16 }}>Đang tải Ma trận Duyệt đa cấp...</div>}><ApprovalMatrixPage /></React.Suspense>} />
         </Route>
       </Routes>
     </VinaPageExportProvider>

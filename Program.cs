@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using MiniPIM.Data;
+using MiniPIM.Endpoints;
 using MiniPIM.Models;
 using MiniPIM.Services;
 using Serilog;
@@ -249,6 +250,7 @@ app.MapPost("/api/v1/auth/workspace-session", (
 }).AllowAnonymous();
 
 app.MapControllers();
+app.MapApprovalMatrixEndpoints(conn);
 app.MapVinaConsentEndpoints();
 app.MapVinaCopilotEndpoints("/api/v1/copilot", PimActorAuth.ResolveActor);
 app.MapFallbackToFile("index.html").AllowAnonymous();

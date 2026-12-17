@@ -247,7 +247,7 @@ public class ApiV1Wave3Controller(AppDbContext db) : ControllerBase
                 (p.ProductCodeUser != null && EF.Functions.Like(p.ProductCodeUser, pat)));
         }
 
-        var rows = await query.OrderBy(p => p.Code).Take(100).ToListAsync();
+        var rows = await query.OrderBy(p => p.Code).Take(100).AsNoTracking().ToListAsync();
         return Ok(rows.Select(p => new
         {
             p.Id,
@@ -345,7 +345,7 @@ public class ApiV1Wave3Controller(AppDbContext db) : ControllerBase
             var pat = $"%{q.Trim()}%";
             query = query.Where(p => EF.Functions.Like(p.ProvinceCode, pat) || EF.Functions.Like(p.ProvinceName, pat));
         }
-        var rows = await query.OrderBy(p => p.ProvinceCode).ToListAsync();
+        var rows = await query.OrderBy(p => p.ProvinceCode).AsNoTracking().ToListAsync();
         var distCounts = await db.MstDistricts.GroupBy(d => d.ProvinceCode)
             .Select(g => new { Code = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.Code, x => x.Count, StringComparer.OrdinalIgnoreCase);
@@ -440,7 +440,7 @@ public class ApiV1Wave3Controller(AppDbContext db) : ControllerBase
             var pat = $"%{q.Trim()}%";
             query = query.Where(d => EF.Functions.Like(d.DistrictCode, pat) || EF.Functions.Like(d.DistrictName, pat));
         }
-        var rows = await query.OrderBy(d => d.DistrictCode).ToListAsync();
+        var rows = await query.OrderBy(d => d.DistrictCode).AsNoTracking().ToListAsync();
         return Ok(rows.Select(d => new { d.Id, d.DistrictCode, d.ProvinceCode, d.DistrictName, d.FlagActive, d.LogLUDTimeUtc, d.LogLUBy }));
     }
 
@@ -456,7 +456,7 @@ public class ApiV1Wave3Controller(AppDbContext db) : ControllerBase
             var pat = $"%{q.Trim()}%";
             query = query.Where(w => EF.Functions.Like(w.WardCode, pat) || EF.Functions.Like(w.WardName, pat));
         }
-        var rows = await query.OrderBy(w => w.WardCode).ToListAsync();
+        var rows = await query.OrderBy(w => w.WardCode).AsNoTracking().ToListAsync();
         return Ok(rows.Select(w => new { w.Id, w.WardCode, w.ProvinceCode, w.DistrictCode, w.WardName, w.FlagActive, w.LogLUDTimeUtc, w.LogLUBy }));
     }
 

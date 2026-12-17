@@ -69,7 +69,7 @@ public sealed class MediaConnectorService(AppDbContext db) : IMediaConnectorServ
             .OrderByDescending(x => x.IsFolder)
             .ThenBy(x => x.FolderPath)
             .ThenBy(x => x.FileName)
-            .ToListAsync();
+            .AsNoTracking().ToListAsync();
 
         if (!string.IsNullOrWhiteSpace(tag))
         {
@@ -168,7 +168,7 @@ public sealed class MediaConnectorService(AppDbContext db) : IMediaConnectorServ
                 var folders = await db.MediaAssets
                     .Where(x => x.FlagActive == "1" && x.IsFolder && x.ResourceType == rType && x.FolderPath == folder)
                     .OrderBy(x => x.FileName)
-                    .ToListAsync();
+                    .AsNoTracking().ToListAsync();
                 return new MediaOpResult(true, Payload: new
                 {
                     command = "GetFolders",
@@ -183,7 +183,7 @@ public sealed class MediaConnectorService(AppDbContext db) : IMediaConnectorServ
                 var files = await db.MediaAssets
                     .Where(x => x.FlagActive == "1" && !x.IsFolder && x.ResourceType == rType && x.FolderPath == folder)
                     .OrderBy(x => x.FileName)
-                    .ToListAsync();
+                    .AsNoTracking().ToListAsync();
                 return new MediaOpResult(true, Payload: new
                 {
                     command = "GetFiles",
@@ -454,9 +454,10 @@ public sealed class MediaConnectorService(AppDbContext db) : IMediaConnectorServ
             {
                 return (true, entity.ContentType, entity.FileName, Convert.FromBase64String(entity.DataBase64));
             }
-            catch
+            catch (Exception ex)
             {
                 // Fallback bên dưới nếu chuỗi base64 bị lỗi định dạng
+                Console.Error.WriteLine($"[MiniPIM] Media base64 decode fallback ({ex.GetType().Name})");
             }
         }
         if (CloudflareR2EdgeUploader.IsCloudflareR2Url(entity.UrlPath))

@@ -51,9 +51,10 @@ internal sealed class PimUnicodeFontResolver : IFontResolver
             {
                 GlobalFontSettings.FontResolver = new PimUnicodeFontResolver();
             }
-            catch (InvalidOperationException)
+            catch (InvalidOperationException ex)
             {
                 // FontResolver already settled in process
+                Console.Error.WriteLine($"[MiniPIM] FontResolver already initialized ({ex.GetType().Name})");
             }
             _initialized = true;
         }
@@ -150,7 +151,7 @@ public sealed class PimExportService(AppDbContext db, ITenantContext tenant) : I
             .Include(p => p.Attributes)
             .Include(p => p.Bom)
             .OrderBy(p => p.Code)
-            .ToListAsync();
+            .AsNoTracking().ToListAsync();
 
         var groups = await db.Groups.OrderBy(g => g.Code).ToListAsync();
         var orders = await db.OrderPos.OrderByDescending(o => o.OrderDate).ThenBy(o => o.OrderPoNo).ToListAsync();
@@ -308,7 +309,7 @@ public sealed class PimExportService(AppDbContext db, ITenantContext tenant) : I
             .Include(p => p.Attributes)
             .Include(p => p.Bom)
             .OrderBy(p => p.Code)
-            .ToListAsync();
+            .AsNoTracking().ToListAsync();
         var groupCount = await db.Groups.CountAsync();
         var orderCount = await db.OrderPos.CountAsync();
         var bomRows = products
@@ -372,7 +373,7 @@ public sealed class PimExportService(AppDbContext db, ITenantContext tenant) : I
         var specPrices = await db.SpecPrices
             .Where(s => s.SpecCode == p.Code)
             .OrderBy(s => s.UnitCode)
-            .ToListAsync();
+            .AsNoTracking().ToListAsync();
 
         using var doc = new PdfDocument();
         var ctx = new PdfLayoutHelper(
@@ -487,7 +488,7 @@ public sealed class PimExportService(AppDbContext db, ITenantContext tenant) : I
             case "mst_customer":
             case "customers":
             {
-                var rows = await db.Customers.OrderBy(c => c.CustomerCode).ToListAsync();
+                var rows = await db.Customers.AsNoTracking().OrderBy(c => c.CustomerCode).ToListAsync();
                 return new TableExportRequest(
                     "DANH MỤC KHÁCH HÀNG (Mst_Customer)",
                     $"Tổng số: {rows.Count} khách hàng  |  Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}",
@@ -509,7 +510,7 @@ public sealed class PimExportService(AppDbContext db, ITenantContext tenant) : I
             case "mst_product":
             case "products":
             {
-                var rows = await db.Products.Include(p => p.Group).OrderBy(p => p.Code).ToListAsync();
+                var rows = await db.Products.AsNoTracking().Include(p => p.Group).OrderBy(p => p.Code).ToListAsync();
                 return new TableExportRequest(
                     "DANH MỤC HÀNG HÓA & BOM (Mst_Product)",
                     $"Tổng số: {rows.Count} SKU  |  Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}",
@@ -527,7 +528,7 @@ public sealed class PimExportService(AppDbContext db, ITenantContext tenant) : I
             case "mst_area":
             case "areas":
             {
-                var rows = await db.MstAreas.OrderBy(a => a.AreaLevel).ThenBy(a => a.AreaCode).ToListAsync();
+                var rows = await db.MstAreas.AsNoTracking().OrderBy(a => a.AreaLevel).ThenBy(a => a.AreaCode).ToListAsync();
                 return new TableExportRequest(
                     "DANH MỤC KHU VỰC / ĐỊA BÀN (Mst_Area)",
                     $"Tổng số: {rows.Count} khu vực  |  Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}",
@@ -543,7 +544,7 @@ public sealed class PimExportService(AppDbContext db, ITenantContext tenant) : I
             case "mst_customergroup":
             case "customer-groups":
             {
-                var rows = await db.CustomerGroups.OrderBy(g => g.CustomerGrpCode).ToListAsync();
+                var rows = await db.CustomerGroups.AsNoTracking().OrderBy(g => g.CustomerGrpCode).ToListAsync();
                 return new TableExportRequest(
                     "DANH MỤC NHÓM KHÁCH HÀNG (Mst_CustomerGroup)",
                     $"Tổng số: {rows.Count} nhóm  |  Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}",
@@ -559,7 +560,7 @@ public sealed class PimExportService(AppDbContext db, ITenantContext tenant) : I
             case "mst_customersource":
             case "customer-sources":
             {
-                var rows = await db.CustomerSources.OrderBy(s => s.CustomerSourceCode).ToListAsync();
+                var rows = await db.CustomerSources.AsNoTracking().OrderBy(s => s.CustomerSourceCode).ToListAsync();
                 return new TableExportRequest(
                     "DANH MỤC NGUỒN KHÁCH HÀNG (Mst_CustomerSource)",
                     $"Tổng số: {rows.Count} nguồn  |  Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}",
@@ -575,7 +576,7 @@ public sealed class PimExportService(AppDbContext db, ITenantContext tenant) : I
             case "mst_province":
             case "provinces":
             {
-                var rows = await db.MstProvinces.OrderBy(p => p.ProvinceCode).ToListAsync();
+                var rows = await db.MstProvinces.AsNoTracking().OrderBy(p => p.ProvinceCode).ToListAsync();
                 var distCounts = await db.MstDistricts.GroupBy(d => d.ProvinceCode).ToDictionaryAsync(g => g.Key, g => g.Count());
                 return new TableExportRequest(
                     "DANH MỤC TỈNH / THÀNH PHỐ (Mst_Province)",
@@ -592,7 +593,7 @@ public sealed class PimExportService(AppDbContext db, ITenantContext tenant) : I
             case "mst_district":
             case "districts":
             {
-                var rows = await db.MstDistricts.OrderBy(d => d.ProvinceCode).ThenBy(d => d.DistrictCode).ToListAsync();
+                var rows = await db.MstDistricts.AsNoTracking().OrderBy(d => d.ProvinceCode).ThenBy(d => d.DistrictCode).ToListAsync();
                 var wardCounts = await db.MstWards.GroupBy(w => w.DistrictCode).ToDictionaryAsync(g => g.Key, g => g.Count());
                 return new TableExportRequest(
                     "DANH MỤC QUẬN / HUYỆN (Mst_District)",
@@ -609,7 +610,7 @@ public sealed class PimExportService(AppDbContext db, ITenantContext tenant) : I
             case "mst_ward":
             case "wards":
             {
-                var rows = await db.MstWards.OrderBy(w => w.ProvinceCode).ThenBy(w => w.DistrictCode).ThenBy(w => w.WardCode).ToListAsync();
+                var rows = await db.MstWards.AsNoTracking().OrderBy(w => w.ProvinceCode).ThenBy(w => w.DistrictCode).ThenBy(w => w.WardCode).ToListAsync();
                 return new TableExportRequest(
                     "DANH MỤC PHƯỜNG / XÃ (Mst_Ward)",
                     $"Tổng số: {rows.Count} phường/xã  |  Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}",
@@ -625,7 +626,7 @@ public sealed class PimExportService(AppDbContext db, ITenantContext tenant) : I
             case "mst_govidtype":
             case "gov-id-types":
             {
-                var rows = await db.MstGovIdTypes.OrderBy(g => g.GovIdType).ToListAsync();
+                var rows = await db.MstGovIdTypes.AsNoTracking().OrderBy(g => g.GovIdType).ToListAsync();
                 return new TableExportRequest(
                     "DANH MỤC LOẠI GIẤY TỜ (Mst_GovIDType)",
                     $"Tổng số: {rows.Count} loại giấy tờ  |  Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}",
@@ -641,7 +642,7 @@ public sealed class PimExportService(AppDbContext db, ITenantContext tenant) : I
             case "ord_orderpo":
             case "order-pos":
             {
-                var rows = await db.OrderPos.OrderByDescending(o => o.Id).ToListAsync();
+                var rows = await db.OrderPos.AsNoTracking().OrderByDescending(o => o.Id).ToListAsync();
                 return new TableExportRequest(
                     "DANH SÁCH ĐƠN ĐẶT HÀNG ĐẠI LÝ (Ord_Ord_OrderPO)",
                     $"Tổng số: {rows.Count} đơn PO  |  Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}",

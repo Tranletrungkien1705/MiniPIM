@@ -52,14 +52,19 @@ export default function ProductHierarchyPage() {
   }
 
   const loadAllProds = async () => {
-    const r = await api.products()
-    const list = r.data || []
-    setAllProds(list)
-    if (list.length > 0) {
-      const combo = list.find(x => x.productType === 'COMBO') || list[0]
-      setSelectedBomProdId(String(combo.id))
-      setSelectedOtherProdId(String(list[0].id))
-    }
+    try {
+      const r = await api.products()
+      const raw = r?.data ?? r?.items ?? r
+      const list = Array.isArray(raw)
+        ? raw
+        : (Array.isArray(raw?.items) ? raw.items : (Array.isArray(raw?.data) ? raw.data : []))
+      setAllProds(list)
+      if (list.length > 0) {
+        const combo = list.find(x => x.productType === 'COMBO') || list[0]
+        setSelectedBomProdId(String(combo.id))
+        setSelectedOtherProdId(String(list[0].id))
+      }
+    } catch (e) { setMsg({ ok: false, text: e.message }) }
   }
 
   useEffect(() => { loadHierarchy(''); loadAllProds() }, [])
@@ -344,6 +349,7 @@ export default function ProductHierarchyPage() {
             <div className="toolbar">
               <Field label="Chọn sản phẩm cấu hình BOM">
                 <select value={selectedBomProdId} onChange={e => setSelectedBomProdId(e.target.value)}>
+                  <option value="">-- Chọn sản phẩm --</option>
                   {allProds.map(x => <option key={x.id} value={x.id}>{x.productCodeUser || x.code} — {x.name} ({x.productType})</option>)}
                 </select>
               </Field>
@@ -462,6 +468,7 @@ export default function ProductHierarchyPage() {
           <div className="toolbar">
             <Field label="Chọn hàng hóa">
               <select value={selectedOtherProdId} onChange={e => setSelectedOtherProdId(e.target.value)}>
+                <option value="">-- Chọn sản phẩm --</option>
                 {allProds.map(x => <option key={x.id} value={x.id}>{x.productCodeUser || x.code} — {x.name}</option>)}
               </select>
             </Field>

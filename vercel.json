@@ -15,24 +15,28 @@
   ],
   "rewrites": [
     {
+      "source": "/api/auth/:path*",
+      "destination": "https://minipim-26na.onrender.com/api/auth/:path*?vcOrigin=https%3A%2F%2Fvinacore-minipim.vercel.app"
+    },
+    {
       "source": "/api/:path*",
       "destination": "https://minipim-26na.onrender.com/api/:path*"
     },
     {
       "source": "/sso-signin",
-      "destination": "https://minipim-26na.onrender.com/sso-signin"
+      "destination": "https://minipim-26na.onrender.com/sso-signin?vcOrigin=https%3A%2F%2Fvinacore-minipim.vercel.app"
     },
     {
       "source": "/sso-handoff",
-      "destination": "https://minipim-26na.onrender.com/sso-handoff"
+      "destination": "https://minipim-26na.onrender.com/sso-handoff?vcOrigin=https%3A%2F%2Fvinacore-minipim.vercel.app"
     },
     {
       "source": "/auth/:path*",
-      "destination": "https://minipim-26na.onrender.com/auth/:path*"
+      "destination": "https://minipim-26na.onrender.com/auth/:path*?vcOrigin=https%3A%2F%2Fvinacore-minipim.vercel.app"
     },
     {
       "source": "/oauth/:path*",
-      "destination": "https://minipim-26na.onrender.com/oauth/:path*"
+      "destination": "https://minipim-26na.onrender.com/oauth/:path*?vcOrigin=https%3A%2F%2Fvinacore-minipim.vercel.app"
     },
     {
       "source": "/connect/:path*",

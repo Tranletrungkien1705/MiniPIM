@@ -273,6 +273,38 @@ export function parseJsonSafe(s, fallback) {
   try { return JSON.parse(s) } catch { return fallback }
 }
 
+const MEDIA_SPLIT_RX = /(?:\r?\n|;\s*(?=https?:|data:|\/)|,\s*(?=https?:|data:|\/))/i
+
+export function splitMediaUrls(raw) {
+  if (!raw) return []
+  if (Array.isArray(raw)) return raw.map(x => String(x || '').trim()).filter(Boolean)
+  const s = String(raw).trim()
+  if (!s) return []
+  if (s.startsWith('[')) {
+    try {
+      const arr = JSON.parse(s)
+      if (Array.isArray(arr)) return arr.map(x => String(x || '').trim()).filter(Boolean)
+    } catch { /* fallback to regex split */ }
+  }
+  return s.split(MEDIA_SPLIT_RX).map(x => x.trim()).filter(Boolean)
+}
+
+export function buildProductSvgDataUrl(code = 'SKU', name = 'Sản phẩm', hex = '#059669') {
+  const safeCode = String(code || 'SKU').replace(/[<>&"']/g, '').slice(0, 22)
+  const safeName = String(name || safeCode).replace(/[<>&"']/g, '').slice(0, 24)
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${hex}"/><stop offset="100%" stop-color="#0f172a"/></linearGradient></defs><rect width="320" height="200" rx="14" fill="url(#g)"/><rect x="12" y="12" width="296" height="176" rx="10" fill="none" stroke="rgba(255,255,255,0.24)" stroke-width="1.5"/><text x="24" y="46" font-family="sans-serif" font-size="11" font-weight="700" fill="#a7f3d0">VINACORE PIM</text><text x="24" y="100" font-family="sans-serif" font-size="17" font-weight="800" fill="#ffffff">${safeName}</text><text x="24" y="130" font-family="monospace" font-size="13" fill="#e2e8f0">${safeCode}</text></svg>`
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+}
+
+export function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result || ''))
+    reader.onerror = () => reject(new Error('Không đọc được tệp đã chọn.'))
+    reader.readAsDataURL(file)
+  })
+}
+
 export const MASTER_BRANDS = [
   { code: 'VINACORE', name: 'VinaCore AutoParts' },
   { code: 'CASTROL', name: 'Castrol' },

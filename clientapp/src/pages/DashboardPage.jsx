@@ -187,7 +187,11 @@ export default function DashboardPage() {
       pendingCount: pipeStats.pendingApprovalCount,
       countLabel: 'chờ duyệt',
       status: pipeStats.pendingApprovalCount > 0 ? 'warn' : 'ok',
-      to: '/approvals'
+      to: '/approvals',
+      passLabel: 'Bảng giá SpecPrice',
+      passRoute: '/spec-prices',
+      failLabel: 'Bổ sung SKU / DAM',
+      failRoute: '/products'
     },
     {
       id: 'b5',
@@ -212,7 +216,11 @@ export default function DashboardPage() {
       pendingCount: pipeStats.outboxFailedCount,
       countLabel: pipeStats.outboxFailedCount > 0 ? 'lỗi DLQ' : 'outbox',
       status: pipeStats.outboxFailedCount > 0 ? 'danger' : 'ok',
-      to: '/reports?tab=syndication'
+      to: '/reports?tab=syndication',
+      passLabel: 'Scorecard BI',
+      passRoute: '/reports?tab=completeness',
+      failLabel: 'Xem lỗi Outbox DLQ',
+      failRoute: '/reports?tab=syndication'
     },
     {
       id: 'b7',
@@ -250,7 +258,10 @@ export default function DashboardPage() {
         subtitle="Từ Danh mục nền & Khởi tạo SKU/BOM → Làm giàu DAM → Kiểm định >=90% & ECO → SpecPrice → Outbox Đa kênh & Scorecard BOM."
         steps={workflowSteps}
         activeStepId={pipeStats.outboxFailedCount > 0 ? 'b6' : pipeStats.pendingApprovalCount > 0 ? 'b4' : 'b2'}
-        onSelectStep={(step) => step?.to && nav(step.to)}
+        onSelectStep={(step) => {
+          const target = step?.route || step?.to
+          if (target) nav(target)
+        }}
       />
 
       <div className="kpi-grid">

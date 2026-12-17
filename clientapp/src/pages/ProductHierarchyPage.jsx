@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { api, fmtMoney } from '../api'
+import { api, buildProductSvgDataUrl, fmtMoney, readFileAsDataUrl } from '../api'
 import { DetailDrawer, Field, Flash, Modal, PopupPickerModal, ProductTypeBadge } from '../components/UiKit'
 import { useVinaPageExport } from '../vinacore-ui/index.js'
 
@@ -307,8 +307,21 @@ export default function ProductHierarchyPage() {
                       <tr className="tr-click" style={{ background: '#f8fafc', fontWeight: 600 }} onClick={() => setDetailNode({ kind: 'tree', item: base })}>
                         <td className="mono">{base.productCodeUser}</td>
                         <td>
-                          {base.productName}
-                          <span className="muted" style={{ fontSize: 11.5, marginLeft: 8 }}>Root: {base.productCodeRoot}</span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <img
+                              src={base.imageUrl || buildProductSvgDataUrl(base.productCodeUser, base.productName)}
+                              alt={base.productName}
+                              style={{ width: 38, height: 26, objectFit: 'cover', borderRadius: 5, border: '1px solid var(--border)', flexShrink: 0 }}
+                              onError={e => {
+                                const fb = buildProductSvgDataUrl(base.productCodeUser, base.productName)
+                                if (e.currentTarget.src !== fb) e.currentTarget.src = fb
+                              }}
+                            />
+                            <div>
+                              <span>{base.productName}</span>
+                              <span className="muted" style={{ fontSize: 11.5, marginLeft: 8 }}>Root: {base.productCodeRoot}</span>
+                            </div>
+                          </div>
                         </td>
                         <td><span className="badge primary">{base.productDelType}</span></td>
                         <td>{base.unitCode}</td>
@@ -493,13 +506,75 @@ export default function ProductHierarchyPage() {
                 <Field label="Tiêu chuẩn chất lượng"><input value={otherInfo.productStd || ''} onChange={e => setOtherInfo({ ...otherInfo, productStd: e.target.value })} /></Field>
                 <Field label="Hạn sử dụng"><input value={otherInfo.productExpiry || ''} onChange={e => setOtherInfo({ ...otherInfo, productExpiry: e.target.value })} /></Field>
                 <Field label="Quy cách đóng gói"><input value={otherInfo.productQuyCach || ''} onChange={e => setOtherInfo({ ...otherInfo, productQuyCach: e.target.value })} /></Field>
-                <Field label="Link quy trình SX"><input value={otherInfo.productMnfUrl || ''} onChange={e => setOtherInfo({ ...otherInfo, productMnfUrl: e.target.value })} /></Field>
+                <Field label="Link / Video quy trình SX">
+                  <div style={{ display: 'grid', gap: 6 }}>
+                    <input value={otherInfo.productMnfUrl || ''} onChange={e => setOtherInfo({ ...otherInfo, productMnfUrl: e.target.value })} placeholder="https://... hoặc chọn tệp MP4/WebM" />
+                    <input
+                      type="file"
+                      accept="video/mp4,video/webm,video/*"
+                      onChange={async e => {
+                        const file = e.target.files?.[0]
+                        if (!file) return
+                        try {
+                          const dataUrl = await readFileAsDataUrl(file)
+                          setOtherInfo(prev => ({ ...prev, productMnfUrl: dataUrl }))
+                        } catch {}
+                        e.target.value = ''
+                      }}
+                    />
+                  </div>
+                </Field>
               </div>
               <div className="form-grid-3" style={{ marginTop: 10 }}>
                 <Field label="Giới thiệu chi tiết"><textarea rows={3} value={otherInfo.productIntro || ''} onChange={e => setOtherInfo({ ...otherInfo, productIntro: e.target.value })} /></Field>
                 <Field label="Hướng dẫn sử dụng"><textarea rows={3} value={otherInfo.productUserGuide || ''} onChange={e => setOtherInfo({ ...otherInfo, productUserGuide: e.target.value })} /></Field>
-                <Field label="Bản vẽ kỹ thuật"><textarea rows={3} value={otherInfo.productDrawing || ''} onChange={e => setOtherInfo({ ...otherInfo, productDrawing: e.target.value })} /></Field>
+                <Field label="Bản vẽ kỹ thuật / PDF">
+                  <div style={{ display: 'grid', gap: 6 }}>
+                    <textarea rows={2} value={otherInfo.productDrawing || ''} onChange={e => setOtherInfo({ ...otherInfo, productDrawing: e.target.value })} placeholder="URL bản vẽ CAD hoặc tài liệu PDF…" />
+                    <input
+                      type="file"
+                      accept="application/pdf,.pdf,image/*"
+                      onChange={async e => {
+                        const file = e.target.files?.[0]
+                        if (!file) return
+                        try {
+                          const dataUrl = await readFileAsDataUrl(file)
+                          setOtherInfo(prev => ({ ...prev, productDrawing: dataUrl }))
+                        } catch {}
+                        e.target.value = ''
+                      }}
+                    />
+                  </div>
+                </Field>
               </div>
+              {(() => {
+                const selProd = allProds.find(x => String(x.id) === String(selectedOtherProdId))
+                const thumbSrc = selProd?.imageUrl || buildProductSvgDataUrl(selProd?.code || 'SKU', selProd?.name || 'Sản phẩm')
+                const hasVideo = /\.(mp4|webm|mov)(\?|$)/i.test(String(otherInfo.productMnfUrl || '')) || String(otherInfo.productMnfUrl || '').startsWith('data:video/')
+                const hasPdf = /\.pdf(\?|$)/i.test(String(otherInfo.productDrawing || '')) || String(otherInfo.productDrawing || '').startsWith('data:application/pdf')
+                return (
+                  <div style={{ marginTop: 12, padding: 12, borderRadius: 10, border: '1px solid var(--border)', background: '#f8fafc', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, alignItems: 'center' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <img src={thumbSrc} alt={selProd?.name || 'SKU'} style={{ width: 88, height: 58, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border)' }} />
+                      <div>
+                        <div className="mono" style={{ fontWeight: 700, fontSize: 12 }}>{selProd?.code || '—'}</div>
+                        <div style={{ fontSize: 12.5, fontWeight: 600 }}>{selProd?.name || '—'}</div>
+                        {hasPdf && <a href={otherInfo.productDrawing} target="_blank" rel="noreferrer" className="btn ghost xs" style={{ marginTop: 4 }}>Mở PDF kỹ thuật</a>}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="muted" style={{ fontSize: 11.5, marginBottom: 4 }}>Xem trước Video sản phẩm / quy trình</div>
+                      <video
+                        controls
+                        preload="metadata"
+                        src={hasVideo ? otherInfo.productMnfUrl : undefined}
+                        poster={thumbSrc}
+                        style={{ width: '100%', maxHeight: 150, borderRadius: 8, background: '#0f172a' }}
+                      />
+                    </div>
+                  </div>
+                )
+              })()}
             </>
           )}
         </div>

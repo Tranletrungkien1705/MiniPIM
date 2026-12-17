@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { api, fmtDateTime, fmtMoney, MASTER_BRANDS, MASTER_UOMS, MASTER_VAT_RATES, parseJsonSafe } from '../api'
+import { api, buildProductSvgDataUrl, fmtDateTime, fmtMoney, MASTER_BRANDS, MASTER_UOMS, MASTER_VAT_RATES, parseJsonSafe, readFileAsDataUrl, splitMediaUrls } from '../api'
 import {
   ApprovalStatusBadge,
   CompletenessBadge,
@@ -196,10 +196,48 @@ export default function ProductDetailPage() {
     return m
   }, [customFields])
 
-  const imageList = useMemo(() => parseJsonSafe(p.productImagePathList, []), [p.productImagePathList])
+  const imageList = useMemo(() => {
+    const raw = p.productImagePathList
+    if (Array.isArray(raw)) return raw
+    const parsed = parseJsonSafe(raw, null)
+    return Array.isArray(parsed) ? parsed : splitMediaUrls(raw)
+  }, [p.productImagePathList])
   const fileList = useMemo(() => parseJsonSafe(p.productFilePathList, []), [p.productFilePathList])
   const setImageList = (arr) => up('productImagePathList', JSON.stringify(arr))
   const setFileList = (arr) => up('productFilePathList', JSON.stringify(arr))
+  const [bulkImagesText, setBulkImagesText] = useState('')
+  const isVideoSrc = (src) => /\.(mp4|webm|mov|m4v)(\?|$)/i.test(String(src || '')) || String(src || '').startsWith('data:video/')
+  const isPdfSrc = (src) => /\.pdf(\?|$)/i.test(String(src || '')) || String(src || '').startsWith('data:application/pdf')
+  const videoEntry = fileList.find(f => String(f?.type || '').toUpperCase() === 'VIDEO' || isVideoSrc(f?.path))
+  const activeVideoUrl = (videoEntry?.path || (isVideoSrc(p.productMnfUrl) ? p.productMnfUrl : '') || p.productMnfUrl || '').trim()
+  const setInlineVideoUrl = (url) => {
+    const clean = String(url || '').trim()
+    up('productMnfUrl', clean)
+    const rest = fileList.filter(f => String(f?.type || '').toUpperCase() !== 'VIDEO' && !isVideoSrc(f?.path))
+    if (clean) setFileList([...rest, { name: 'Video giới thiệu SP', path: clean, type: 'VIDEO' }])
+    else setFileList(rest)
+  }
+  const pdfEntry = fileList.find(f => String(f?.type || '').toUpperCase() === 'PDF' || isPdfSrc(f?.path))
+  const activePdfUrl = (p.productDrawing || pdfEntry?.path || '').trim()
+  const setInlinePdfUrl = (url) => {
+    const clean = String(url || '').trim()
+    up('productDrawing', clean)
+    const rest = fileList.filter(f => String(f?.type || '').toUpperCase() !== 'PDF' && !isPdfSrc(f?.path))
+    if (clean) setFileList([...rest, { name: 'Catalogue / Tài liệu PDF', path: clean, type: 'PDF' }])
+    else setFileList(rest)
+  }
+  const handleInlineMediaFile = async (kind, file) => {
+    if (!file) return
+    try {
+      const dataUrl = await readFileAsDataUrl(file)
+      if (kind === 'image') up('imageUrl', dataUrl)
+      else if (kind === 'video') setInlineVideoUrl(dataUrl)
+      else if (kind === 'pdf') setInlinePdfUrl(dataUrl)
+      setMsg({ ok: true, text: `Đã nạp tệp ${file.name} vào hồ sơ sản phẩm.` })
+    } catch (err) {
+      setMsg({ ok: false, text: err.message })
+    }
+  }
 
   const bomBuyTotal = useMemo(
     () => (p.bom || []).reduce((s, b) => s + (Number(b.quantity) || 0) * (1 + (Number(b.scrapPct) || 0) / 100) * (Number(b.upBuy) || 0), 0),
@@ -460,6 +498,17 @@ export default function ProductDetailPage() {
           <button type="button" className="btn ghost sm" onClick={() => navigate('/products')}>
             ← Danh mục Hàng hóa
           </button>
+          <img
+            src={p.imageUrl || buildProductSvgDataUrl(p.productCodeUser || p.code || 'NEW-SKU', p.name || 'Sản phẩm mới')}
+            alt={p.name || p.code || 'SKU'}
+            data-zoomable="1"
+            onClick={() => openVinaMediaZoom({ src: p.imageUrl || buildProductSvgDataUrl(p.productCodeUser || p.code || 'NEW-SKU', p.name || 'Sản phẩm mới'), title: `${p.productCodeUser || p.code || 'SKU'} — ${p.name || ''}`, kind: 'image' })}
+            onError={e => {
+              const fallback = buildProductSvgDataUrl(p.productCodeUser || p.code || 'NEW-SKU', p.name || 'Sản phẩm')
+              if (e.currentTarget.src !== fallback) e.currentTarget.src = fallback
+            }}
+            style={{ width: 64, height: 44, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border)', cursor: 'zoom-in', flexShrink: 0 }}
+          />
           <div style={{ minWidth: 0, flex: '1 1 260px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <h1 style={{ margin: 0, fontSize: 19 }}>
@@ -704,6 +753,57 @@ export default function ProductDetailPage() {
                 <div className="form-grid-2" style={{ marginTop: 10 }}>
                   <Field label="Giới thiệu sản phẩm (Marketing / E-Commerce)"><textarea rows={3} value={p.productIntro || ''} onChange={e => up('productIntro', e.target.value)} /></Field>
                   <Field label="Hướng dẫn sử dụng &amp; Bảo quản"><textarea rows={3} value={p.productUserGuide || ''} onChange={e => up('productUserGuide', e.target.value)} /></Field>
+                </div>
+              </div>
+
+              <div className="card">
+                <div className="toolbar" style={{ marginBottom: 10 }}>
+                  <h2 style={{ margin: 0 }}>Media trực quan sản phẩm (Ảnh, Video &amp; Tài liệu PDF)</h2>
+                  <div className="sp" />
+                  <button type="button" className="btn ghost sm" onClick={() => setTab('media')}>Mở kho DAM &amp; Bộ sưu tập →</button>
+                </div>
+                <div className="form-grid-3">
+                  <Field label="Ảnh đại diện (URL hoặc tải tệp)">
+                    <div style={{ display: 'grid', gap: 6 }}>
+                      <input value={p.imageUrl || ''} onChange={e => up('imageUrl', e.target.value)} placeholder="https://... hoặc data:image/..." />
+                      <input type="file" accept="image/*" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; handleInlineMediaFile('image', f) }} />
+                      <img
+                        src={p.imageUrl || buildProductSvgDataUrl(p.productCodeUser || p.code || 'SKU', p.name || 'Sản phẩm')}
+                        alt={p.name || p.code || 'Ảnh sản phẩm'}
+                        style={{ width: '100%', maxHeight: 130, objectFit: 'contain', borderRadius: 8, border: '1px solid var(--border)', background: '#f8fafc' }}
+                        onError={e => {
+                          const fb = buildProductSvgDataUrl(p.productCodeUser || p.code || 'SKU', p.name || 'Sản phẩm')
+                          if (e.currentTarget.src !== fb) e.currentTarget.src = fb
+                        }}
+                      />
+                    </div>
+                  </Field>
+                  <Field label="Video giới thiệu (MP4/WebM URL hoặc tệp)">
+                    <div style={{ display: 'grid', gap: 6 }}>
+                      <input value={activeVideoUrl} onChange={e => setInlineVideoUrl(e.target.value)} placeholder="https://.../video.mp4 hoặc chọn tệp" />
+                      <input type="file" accept="video/mp4,video/webm,video/*" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; handleInlineMediaFile('video', f) }} />
+                      <video
+                        controls
+                        preload="metadata"
+                        src={isVideoSrc(activeVideoUrl) ? activeVideoUrl : undefined}
+                        poster={p.imageUrl || buildProductSvgDataUrl(p.productCodeUser || p.code || 'SKU', p.name || 'Sản phẩm')}
+                        style={{ width: '100%', maxHeight: 130, borderRadius: 8, background: '#0f172a' }}
+                      />
+                    </div>
+                  </Field>
+                  <Field label="Tài liệu PDF / Bản vẽ (URL hoặc tệp)">
+                    <div style={{ display: 'grid', gap: 6 }}>
+                      <input value={activePdfUrl} onChange={e => setInlinePdfUrl(e.target.value)} placeholder="https://.../catalogue.pdf hoặc chọn tệp" />
+                      <input type="file" accept="application/pdf,.pdf" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; handleInlineMediaFile('pdf', f) }} />
+                      <div style={{ padding: 10, borderRadius: 8, border: '1px dashed var(--border)', background: '#f8fafc', fontSize: 12 }}>
+                        {activePdfUrl ? (
+                          <a href={activePdfUrl} target="_blank" rel="noreferrer" className="btn ghost xs">Mở / Xem PDF đính kèm ↗</a>
+                        ) : (
+                          <span className="muted">Chưa đính kèm PDF catalogue / thông số.</span>
+                        )}
+                      </div>
+                    </div>
+                  </Field>
                 </div>
               </div>
 
@@ -993,19 +1093,61 @@ export default function ProductDetailPage() {
                       </div>
                     ))}
                   </div>
+                  <div style={{ marginTop: 10 }}>
+                    <Field label="Dán nhiều URL ảnh (cách nhau bởi xuống dòng, dấu ; hoặc , — an toàn với data: URL)">
+                      <div style={{ display: 'grid', gap: 6 }}>
+                        <textarea
+                          rows={2}
+                          value={bulkImagesText}
+                          onChange={e => setBulkImagesText(e.target.value)}
+                          placeholder="https://... hoặc data:image/svg+xml;base64,..."
+                        />
+                        <div className="row" style={{ gap: 6 }}>
+                          <button
+                            type="button"
+                            className="btn ghost sm"
+                            onClick={() => {
+                              const parsed = splitMediaUrls(bulkImagesText)
+                              if (parsed.length === 0) return
+                              setImageList(Array.from(new Set([...imageList.filter(Boolean), ...parsed])).slice(0, 5))
+                              setBulkImagesText('')
+                            }}
+                          >
+                            + Nạp danh sách URL ảnh
+                          </button>
+                        </div>
+                      </div>
+                    </Field>
+                  </div>
                 </div>
 
                 <div className="card">
                   <div className="toolbar" style={{ marginBottom: 8 }}>
-                    <h3 style={{ margin: 0 }}>Bản vẽ kỹ thuật &amp; Tài liệu Catalogue</h3>
+                    <h3 style={{ margin: 0 }}>Video, Bản vẽ kỹ thuật &amp; Tài liệu PDF Catalogue</h3>
                     <div className="sp" />
                     <button type="button" className="btn ghost sm" onClick={() => setPicker('media_files')}>+ Chọn từ DAM</button>
                     <button type="button" className="btn gray sm" onClick={() => setFileList([...fileList, { name: '', path: '', type: 'PDF' }])}>+ Tệp</button>
                   </div>
-                  <Field label="Bản vẽ kỹ thuật">
-                    <div className="input-group">
-                      <input value={p.productDrawing || ''} onChange={e => up('productDrawing', e.target.value)} placeholder="URL bản vẽ CAD / PDF…" />
-                      <button type="button" className="btn ghost sm" onClick={() => setPicker('media_drawing')}>Media…</button>
+                  <Field label="Video giới thiệu sản phẩm (URL hoặc tải tệp MP4/WebM)">
+                    <div style={{ display: 'grid', gap: 6 }}>
+                      <input value={activeVideoUrl} onChange={e => setInlineVideoUrl(e.target.value)} placeholder="URL video MP4/WebM…" />
+                      <input type="file" accept="video/mp4,video/webm,video/*" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; handleInlineMediaFile('video', f) }} />
+                      <video
+                        controls
+                        preload="metadata"
+                        src={isVideoSrc(activeVideoUrl) ? activeVideoUrl : undefined}
+                        poster={p.imageUrl || buildProductSvgDataUrl(p.productCodeUser || p.code || 'SKU', p.name || 'Sản phẩm')}
+                        style={{ width: '100%', maxHeight: 160, borderRadius: 8, background: '#0f172a' }}
+                      />
+                    </div>
+                  </Field>
+                  <Field label="Bản vẽ kỹ thuật / Tài liệu PDF (URL hoặc tải PDF)">
+                    <div style={{ display: 'grid', gap: 6 }}>
+                      <div className="input-group">
+                        <input value={activePdfUrl} onChange={e => setInlinePdfUrl(e.target.value)} placeholder="URL bản vẽ CAD / PDF…" />
+                        <button type="button" className="btn ghost sm" onClick={() => setPicker('media_drawing')}>Media…</button>
+                      </div>
+                      <input type="file" accept="application/pdf,.pdf" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; handleInlineMediaFile('pdf', f) }} />
                     </div>
                   </Field>
                   {fileList.map((f, idx) => (

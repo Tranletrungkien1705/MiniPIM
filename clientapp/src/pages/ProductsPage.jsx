@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { api, fmtMoney, MASTER_BRANDS } from '../api'
+import { api, buildProductSvgDataUrl, fmtMoney, MASTER_BRANDS } from '../api'
 import {
   ApprovalStatusBadge,
   CompletenessBadge,
@@ -10,7 +10,7 @@ import {
   ProductStatusBadge,
   ProductTypeBadge
 } from '../components/UiKit'
-import { useVinaPageExport, VinaAvatar } from '../vinacore-ui/index.js'
+import { useVinaPageExport } from '../vinacore-ui/index.js'
 
 export default function ProductsPage() {
   const navigate = useNavigate()
@@ -242,7 +242,17 @@ export default function ProductsPage() {
                   title="Nhấp để mở không gian chi tiết sản phẩm toàn trang"
                 >
                   <td onClick={e => e.stopPropagation()}><input type="checkbox" checked={selectedIds.includes(p.id)} onChange={() => toggleRow(p.id)} /></td>
-                  <td><VinaAvatar src={p.imageUrl} name={p.name} size={40} shape="rounded" /></td>
+                  <td>
+                    <img
+                      src={p.imageUrl || buildProductSvgDataUrl(p.productCodeUser || p.code, p.name)}
+                      alt={p.name || p.code}
+                      style={{ width: 48, height: 34, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--border)', display: 'block', background: '#f8fafc' }}
+                      onError={e => {
+                        const fallback = buildProductSvgDataUrl(p.productCodeUser || p.code, p.name)
+                        if (e.currentTarget.src !== fallback) e.currentTarget.src = fallback
+                      }}
+                    />
+                  </td>
                   <td className="mono">
                     <span style={{ fontWeight: 700, color: 'var(--brand)' }}>{p.productCodeUser || p.code}</span>
                     {p.barcode && <div className="muted" style={{ fontSize: 11 }}>{p.barcode}</div>}

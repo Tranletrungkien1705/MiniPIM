@@ -112,7 +112,18 @@ public static class Seeder
                 LengthCm = it.prodType == "SERVICE" ? 0 : 24,
                 WidthCm = it.prodType == "SERVICE" ? 0 : 18,
                 HeightCm = it.prodType == "SERVICE" ? 0 : 14,
-                ImageUrl = it.code == "PT-THAM-SAN-5D" ? null : "/api/v1/media/content/4",
+                ImageUrl = BuildInlineSvgDataUrl(it.code, it.name, it.grp switch
+                {
+                    "PHANH" => "#0284c7",
+                    "DIEN" => "#7c3aed",
+                    "DONGCO" => "#b45309",
+                    "LOP" => "#0f766e",
+                    "GAM" => "#0369a1",
+                    "NOITHAT" => "#be123c",
+                    "NGOAITHAT" => "#a16207",
+                    "DICHVU" => "#047857",
+                    _ => "#059669"
+                }),
                 CodeGuid = Guid.NewGuid().ToString("N"),
                 CreateBy = "system", LuBy = "system", CreateDTimeUtc = DateTime.UtcNow, UpdatedAt = DateTime.Now,
                 Attributes = it.attrs.Select(a => new ProductAttribute { Name = a.k, Value = a.v }).ToList()
@@ -160,7 +171,7 @@ public static class Seeder
                 CodeGuid = Guid.NewGuid().ToString("N"),
                 ApprovalStatus = "Published",
                 WeightGram = 420, LengthCm = 14, WidthCm = 12, HeightCm = 12,
-                ImageUrl = "/api/v1/media/content/4",
+                ImageUrl = BuildInlineSvgDataUrl("PT-LOC-DAU-OEM", "Lọc dầu động cơ (OEM)", "#059669"),
                 Description = "Biến thể BASEPRD cùng dòng Lọc dầu động cơ",
                 CreateBy = "system", LuBy = "system", CreateDTimeUtc = DateTime.UtcNow, UpdatedAt = DateTime.Now,
                 Attributes = [new() { Name = "Phiên bản", Value = "OEM" }],
@@ -185,7 +196,7 @@ public static class Seeder
                 CodeGuid = Guid.NewGuid().ToString("N"),
                 ApprovalStatus = "Published",
                 WeightGram = 11500, LengthCm = 68, WidthCm = 68, HeightCm = 23,
-                ImageUrl = "/api/v1/media/content/6",
+                ImageUrl = BuildInlineSvgDataUrl("PT-LOP-BASE-18", "Lốp Michelin 225/55R18", "#0f766e"),
                 Description = "Biến thể kích thước R18 cho dòng SUV/Crossover",
                 CreateBy = "system", LuBy = "system", CreateDTimeUtc = DateTime.UtcNow, UpdatedAt = DateTime.Now,
                 Attributes = [new() { Name = "Kích thước", Value = "225/55R18" }, new() { Name = "Dòng lốp", Value = "Primacy 4" }]
@@ -206,7 +217,7 @@ public static class Seeder
                 CostPrice = 210_000, SalePrice = 350_000,
                 FlagSell = "1", FlagBuy = "1", ApprovalStatus = "Published",
                 WeightGram = 950, LengthCm = 28, WidthCm = 22, HeightCm = 14,
-                ProductOrigin = "Hàn Quốc", ProductStd = "OEM-ISO9001", ImageUrl = "/api/v1/media/content/4",
+                ProductOrigin = "Hàn Quốc", ProductStd = "OEM-ISO9001", ImageUrl = BuildInlineSvgDataUrl("SUB-BO-LOC", "Cụm bộ lọc động cơ", "#047857"),
                 Description = "Bán thành phẩm cấp 2 gồm lọc dầu + lọc gió động cơ",
                 CreateBy = "system", CreateDTimeUtc = DateTime.UtcNow, UpdatedAt = DateTime.Now,
                 Attributes = [new() { Name = "Cấp BOM", Value = "Cụm bán thành phẩm" }, new() { Name = "Hãng", Value = "VinaCore AutoParts" }],
@@ -231,7 +242,7 @@ public static class Seeder
                 CostPrice = 690_000, SalePrice = 1_190_000,
                 FlagSell = "1", FlagBuy = "0", ApprovalStatus = "Published",
                 WeightGram = 4800, LengthCm = 35, WidthCm = 28, HeightCm = 24,
-                ProductOrigin = "Hàn Quốc", ProductStd = "OEM-ISO9001", ImageUrl = "/api/v1/media/content/7",
+                ProductOrigin = "Hàn Quốc", ProductStd = "OEM-ISO9001", ImageUrl = BuildInlineSvgDataUrl("KIT-BD-PRO", "Bộ Kit bảo dưỡng Pro", "#0284c7"),
                 Description = "Kit bảo dưỡng BOM đa cấp sử dụng cụm bán thành phẩm SUB-BO-LOC và dầu nhớt 5W-30",
                 CreateBy = "system", CreateDTimeUtc = DateTime.UtcNow, UpdatedAt = DateTime.Now,
                 Attributes = [new() { Name = "Chu kỳ", Value = "10.000km" }, new() { Name = "Loại", Value = "Multi-Level BOM" }],
@@ -257,6 +268,7 @@ public static class Seeder
                 FlagSell = "1", FlagBuy = "0",
                 QtyMinSt = 0, QtyEffSt = 1, QtyMaxSt = 50,
                 Description = "Gói combo bảo dưỡng định kỳ 5.000km",
+                ImageUrl = BuildInlineSvgDataUrl("COMBO-BD1", "Gói bảo dưỡng cấp 1", "#059669"),
                 CreateBy = "system", CreateDTimeUtc = DateTime.UtcNow, UpdatedAt = DateTime.Now,
                 Bom =
                 [
@@ -281,6 +293,7 @@ public static class Seeder
                 FlagSell = "1", FlagBuy = "0",
                 QtyMinSt = 0, QtyEffSt = 1, QtyMaxSt = 40,
                 Description = "Gói bảo dưỡng cấp trung 20.000km bao gồm lọc điều hòa và bugi Iridium",
+                ImageUrl = BuildInlineSvgDataUrl("COMBO-BD2", "Gói bảo dưỡng 20.000km", "#0d9488"),
                 CreateBy = "system", CreateDTimeUtc = DateTime.UtcNow, UpdatedAt = DateTime.Now,
                 Bom =
                 [
@@ -1136,26 +1149,52 @@ public static class Seeder
             if (pubs.Count > 0) await db.SaveChangesAsync();
         }
 
-        // 13. Sinh ảnh SVG rõ nét lưu bền trong DB cho sản phẩm chưa có ImageUrl
+        // 13. Đảm bảo toàn bộ sản phẩm đều có ảnh SVG Data URL hợp lệ (không 404) & đồng bộ DAM Asset
         string[] palette = ["#0f766e", "#1d4ed8", "#b45309", "#7c3aed", "#be123c", "#047857", "#0369a1", "#a16207"];
-        var noImg = await db.Products.Where(p => p.ImageUrl == null || p.ImageUrl == "").OrderBy(p => p.Id).ToListAsync();
-        foreach (var pr in noImg)
+        var validMediaIds = (await db.MediaAssets.Where(m => !m.IsFolder).Select(m => m.Id).ToListAsync()).ToHashSet();
+        var allProdsImg = await db.Products.OrderBy(p => p.Id).ToListAsync();
+        var repairedImgs = false;
+        foreach (var pr in allProdsImg)
         {
-            var fn = $"{pr.Code}.svg";
-            var asset = await db.MediaAssets.FirstOrDefaultAsync(m => !m.IsFolder && m.ResourceType == "Images" && m.FolderPath == "/Products/" && m.FileName == fn);
-            if (asset == null)
+            var cur = pr.ImageUrl?.Trim() ?? "";
+            var needsRepair = string.IsNullOrEmpty(cur);
+            if (!needsRepair && cur.StartsWith("/api/v1/media/", StringComparison.OrdinalIgnoreCase))
             {
-                asset = CreateSeedSvgMedia("Images", "/Products/", fn, pr.Name, palette[pr.Id % palette.Length], pr.Name.Length > 22 ? pr.Name[..22] : pr.Name, pr.Code);
-                asset.ProductCode = pr.Code;
-                asset.AssetCategory = "ProductHero";
-                asset.Tags = "hero,product";
-                db.MediaAssets.Add(asset);
-                await db.SaveChangesAsync();
-                asset.UrlPath = asset.ThumbUrl = $"/api/v1/media/content/{asset.Id}";
+                if (!cur.StartsWith("/api/v1/media/content/", StringComparison.OrdinalIgnoreCase))
+                {
+                    needsRepair = true;
+                }
+                else if (int.TryParse(cur["/api/v1/media/content/".Length..], out var mid) && !validMediaIds.Contains(mid))
+                {
+                    needsRepair = true;
+                }
             }
-            pr.ImageUrl = $"/api/v1/media/{asset.Id}";
+            if (!needsRepair) continue;
+            pr.ImageUrl = BuildInlineSvgDataUrl(pr.Code, pr.Name, palette[Math.Abs(pr.Id) % palette.Length]);
+            repairedImgs = true;
         }
-        if (noImg.Count > 0) await db.SaveChangesAsync();
+        if (repairedImgs) await db.SaveChangesAsync();
+    }
+
+    private static string BuildInlineSvgDataUrl(string code, string name, string hex)
+    {
+        var shortTitle = string.IsNullOrWhiteSpace(name) ? code : (name.Length > 24 ? name[..24] : name);
+        var svg = $"""
+            <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200">
+              <defs>
+                <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="{hex}"/>
+                  <stop offset="100%" stop-color="#0f172a"/>
+                </linearGradient>
+              </defs>
+              <rect width="320" height="200" rx="14" fill="url(#g)"/>
+              <rect x="14" y="14" width="292" height="172" rx="10" fill="none" stroke="rgba(255,255,255,0.25)" stroke-width="1.5"/>
+              <text x="26" y="48" font-family="sans-serif" font-size="11" font-weight="700" fill="#a7f3d0">VINACORE PIM · SKU</text>
+              <text x="26" y="102" font-family="sans-serif" font-size="18" font-weight="800" fill="#ffffff">{System.Net.WebUtility.HtmlEncode(shortTitle)}</text>
+              <text x="26" y="132" font-family="monospace" font-size="13" fill="#e2e8f0">{System.Net.WebUtility.HtmlEncode(code)}</text>
+            </svg>
+            """;
+        return "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(svg));
     }
 
     private static MediaAsset CreateSeedSvgMedia(string resourceType, string folder, string fileName, string desc, string hex, string title, string subtitle)

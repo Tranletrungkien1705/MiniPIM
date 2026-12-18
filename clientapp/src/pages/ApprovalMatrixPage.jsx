@@ -176,13 +176,13 @@ export default function ApprovalMatrixPage() {
     onExportExcel: () => api.exportTableExcel({
       title: 'Ma trận Duyệt đa cấp — MiniPIM',
       fileName: 'MiniPIM-ApprovalMatrix.xlsx',
-      columns: ['Mã phiếu', 'Loại nghiệp vụ', 'Chứng từ', 'Tiêu đề', 'Giá trị tác động', 'Cấp duyệt', 'Người duyệt / Ủy quyền', 'Trạng thái', 'Hạn SLA'],
+      headers: ['Mã phiếu', 'Loại nghiệp vụ', 'Chứng từ', 'Tiêu đề', 'Giá trị tác động', 'Cấp duyệt', 'Người duyệt / Ủy quyền', 'Trạng thái', 'Hạn SLA'],
       rows: exportRows,
     }),
     onExportPdf: () => api.exportTablePdf({
       title: 'Ma trận Duyệt đa cấp — MiniPIM',
       fileName: 'MiniPIM-ApprovalMatrix.pdf',
-      columns: ['Mã phiếu', 'Loại nghiệp vụ', 'Chứng từ', 'Tiêu đề', 'Giá trị', 'Cấp', 'Người duyệt', 'Trạng thái', 'SLA'],
+      headers: ['Mã phiếu', 'Loại nghiệp vụ', 'Chứng từ', 'Tiêu đề', 'Giá trị', 'Cấp', 'Người duyệt', 'Trạng thái', 'SLA'],
       rows: exportRows,
     }),
   }, [exportRows])

@@ -123,7 +123,7 @@ export default function DashboardPage() {
   const structureSlices = useMemo(() => {
     const rootCount = products.filter(p => (p.productLevelSys || 'ROOTPRD') === 'ROOTPRD' && p.productType !== 'COMBO').length
     const baseCount = products.filter(p => p.productLevelSys === 'BASEPRD').length
-    const l2Count = products.reduce((sum, p) => sum + (p.unitsCount ?? (p.units || []).length ?? 0), 0)
+    const l2Count = products.reduce((sum, p) => sum + (p.unitsCount ?? (p.units ? p.units.length : Math.max(0, (p.countPrdBase ?? 1) - 1))), 0)
     const comboCount = products.filter(p => p.productType === 'COMBO').length
     const bomCount = dash?.withBom ?? products.filter(p => (p.bomCount ?? 0) > 0).length
     return [

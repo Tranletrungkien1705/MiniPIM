@@ -32,6 +32,12 @@ export default function BiReportsPage() {
     setSearchParams({ tab: next }, { replace: true })
   }
 
+  useEffect(() => {
+    const next = REPORT_TABS.includes(urlTab) ? urlTab : 'completeness'
+    setTabState((prev) => (prev === next ? prev : next))
+    setPage(1)
+  }, [urlTab])
+
   const loadAll = async () => {
     setLoading(true)
     try {

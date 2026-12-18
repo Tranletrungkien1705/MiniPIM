@@ -163,6 +163,7 @@ public class AuditTrailService(AppDbContext db) : IAuditTrailService
 
         var total = await qable.CountAsync(ct);
         var rows = await qable
+            .AsNoTracking()
             .OrderByDescending(x => x.CreatedAtUtc)
             .ThenByDescending(x => x.Id)
             .Skip((page - 1) * pageSize)

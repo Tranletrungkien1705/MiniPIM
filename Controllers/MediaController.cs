@@ -21,4 +21,17 @@ public class MediaController(IMediaConnectorService mediaSvc) : ControllerBase
         Response.Headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; img-src data:";
         return File(bytes, contentType);
     }
+
+    /// <summary>Xóa tệp hoặc thư mục rỗng trong kho Media (phục vụ VinaImageUploader &amp; Media Repository).</summary>
+    [Authorize]
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> DeleteAsset(int id)
+    {
+        var res = await mediaSvc.DeleteAssetAsync(id);
+        if (!res.Success)
+            return res.ErrorCode == "CKFinder_AssetNotFound"
+                ? NotFound(new { errorCode = res.ErrorCode, error = res.ErrorMessage })
+                : BadRequest(new { errorCode = res.ErrorCode, error = res.ErrorMessage });
+        return Ok(res.Payload);
+    }
 }

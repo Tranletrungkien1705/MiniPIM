@@ -182,19 +182,7 @@ public class ApiV1Wave5Controller(IMediaConnectorService mediaSvc, IPlatformPort
         return Ok(new { asset = res.Payload, message = "Cập nhật tài nguyên thành công!" });
     }
 
-    /// <summary>
-    /// Xóa tệp hoặc thư mục rỗng trong kho Media.
-    /// </summary>
-    [HttpDelete("media/{id:int}")]
-    public async Task<IActionResult> DeleteAsset(int id)
-    {
-        var res = await mediaSvc.DeleteAssetAsync(id);
-        if (!res.Success)
-            return res.ErrorCode == "CKFinder_AssetNotFound"
-                ? NotFound(new { errorCode = res.ErrorCode, error = res.ErrorMessage })
-                : BadRequest(new { errorCode = res.ErrorCode, error = res.ErrorMessage });
-        return Ok(res.Payload);
-    }
+    // DELETE /api/v1/media/{id:int} nằm ở MediaController.DeleteAsset để tránh trùng route.
 
     /// <summary>
     /// Trả nội dung tệp trực tiếp theo Id để hiển thị ảnh hoặc tải tài liệu.

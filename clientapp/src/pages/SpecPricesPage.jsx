@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { api, fmtMoney, MASTER_VAT_RATES } from '../api'
+import { api, fmtMoney, mapAuditEntryForDrawer, MASTER_VAT_RATES, PIM_AUDIT_FIELD_LABELS } from '../api'
 import { DetailDrawer, Field, Flash, Modal, Pagination, PopupPickerModal, StatusBadge } from '../components/UiKit'
-import { useVinaPageExport } from '../vinacore-ui/index.js'
+import { useVinaPageExport, VinaAuditDiffDrawer } from '../vinacore-ui/index.js'
 
 const EMPTY_SPEC_PRICE = () => ({
   id: 0,
@@ -41,6 +41,26 @@ export default function SpecPricesPage() {
   const [editing, setEditing] = useState(null)
   const [editingUnits, setEditingUnits] = useState([])
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [auditState, setAuditState] = useState({ open: false, title: '', subtitle: '', entries: [] })
+
+  const openPriceAuditDiff = async (row) => {
+    try {
+      let r = await api.auditTrail({ entityType: 'SpecPrice', entityId: String(row.id), page: 1, pageSize: 25 })
+      let itemsList = r.data?.items || []
+      if (itemsList.length === 0 && row.specCode) {
+        r = await api.auditTrail({ entityType: 'SpecPrice', entityId: row.specCode, page: 1, pageSize: 25 })
+        itemsList = r.data?.items || []
+      }
+      setAuditState({
+        open: true,
+        title: `Audit Diff Bảng giá: ${row.specCode} (${row.unitCode})`,
+        subtitle: row.specName || 'Lịch sử điều chỉnh giá quy cách',
+        entries: itemsList.map(mapAuditEntryForDrawer).filter(Boolean)
+      })
+    } catch (e) {
+      setMsg({ ok: false, text: e.message })
+    }
+  }
 
   const load = async () => {
     setLoading(true)
@@ -244,6 +264,7 @@ export default function SpecPricesPage() {
                   <td><span className="badge info">{r.vatRateCode || 'VAT10'}</span></td>
                   <td><StatusBadge active={r.flagActive === '1'} textOn="Đang áp dụng" textOff="Ngừng" /></td>
                   <td className="right" style={{ whiteSpace: 'nowrap' }} onClick={e => e.stopPropagation()}>
+                    <button type="button" className="btn ghost sm" onClick={() => openPriceAuditDiff(r)}>Xem Audit Diff</button>{' '}
                     <button className="btn ghost sm" onClick={() => openEditor(r)}>Sửa</button>{' '}
                     <button className="btn gray sm" onClick={() => remove(r)}>Xóa</button>
                   </td>
@@ -267,6 +288,7 @@ export default function SpecPricesPage() {
         footer={detailRow && (
           <>
             <button className="btn gray" onClick={() => setDetailRow(null)}>Đóng</button>
+            <button type="button" className="btn ghost" onClick={() => openPriceAuditDiff(detailRow)}>Xem Audit Diff</button>
             <button className="btn danger" onClick={() => remove(detailRow)}>Xóa bảng giá</button>
             <button className="btn" onClick={() => { const cur = detailRow; setDetailRow(null); openEditor(cur) }}>Chỉnh sửa</button>
           </>
@@ -416,6 +438,15 @@ export default function SpecPricesPage() {
           onClose={() => setPickerOpen(false)}
         />
       )}
+
+      <VinaAuditDiffDrawer
+        open={auditState.open}
+        onClose={() => setAuditState(s => ({ ...s, open: false }))}
+        title={auditState.title}
+        subtitle={auditState.subtitle}
+        entries={auditState.entries}
+        fieldLabels={PIM_AUDIT_FIELD_LABELS}
+      />
     </>
   )
 }

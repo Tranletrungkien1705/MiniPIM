@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { api, buildProductSvgDataUrl, fmtMoney, readFileAsDataUrl } from '../api'
+import { api, buildProductSvgDataUrl, fmtMoney, mapAuditEntryForDrawer, PIM_AUDIT_FIELD_LABELS, readFileAsDataUrl } from '../api'
 import { DetailDrawer, Field, Flash, Modal, PopupPickerModal, ProductTypeBadge } from '../components/UiKit'
-import { useVinaPageExport } from '../vinacore-ui/index.js'
+import { useVinaPageExport, VinaAuditDiffDrawer } from '../vinacore-ui/index.js'
 
 const HIERARCHY_TABS = ['tree', 'bom', 'other']
 
@@ -43,6 +43,21 @@ export default function ProductHierarchyPage() {
   // Tab 3: OtherInfo
   const [selectedOtherProdId, setSelectedOtherProdId] = useState('')
   const [otherInfo, setOtherInfo] = useState(null)
+  const [auditState, setAuditState] = useState({ open: false, title: '', subtitle: '', entries: [] })
+
+  const openBomAuditDiff = async () => {
+    if (!selectedBomProdId) return
+    const prod = allProds.find(x => String(x.id) === String(selectedBomProdId))
+    try {
+      const r = await api.auditTrail({ entityType: 'BomLine', entityId: prod?.code || String(selectedBomProdId), page: 1, pageSize: 25 })
+      setAuditState({
+        open: true,
+        title: `Audit Diff BOM: ${prod?.productCodeUser || prod?.code || selectedBomProdId}`,
+        subtitle: prod?.name || 'Lịch sử thay đổi định mức thành phần BOM',
+        entries: (r.data?.items || []).map(mapAuditEntryForDrawer).filter(Boolean)
+      })
+    } catch (e) { setMsg({ ok: false, text: e.message }) }
+  }
 
   const loadHierarchy = async (code = prcode) => {
     try {
@@ -366,7 +381,8 @@ export default function ProductHierarchyPage() {
                   {allProds.map(x => <option key={x.id} value={x.id}>{x.productCodeUser || x.code} — {x.name} ({x.productType})</option>)}
                 </select>
               </Field>
-              <div style={{ flex: 'none', alignSelf: 'flex-end', display: 'flex', gap: 6 }}>
+              <div style={{ flex: 'none', alignSelf: 'flex-end', display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button type="button" className="btn ghost sm" onClick={openBomAuditDiff} disabled={!selectedBomProdId}>Xem Audit Diff</button>
                 <button className="btn ghost sm" onClick={async () => {
                   setIngPickerOpen(true)
                   const r = await api.searchIngredients({ excludeProductId: selectedBomProdId })
@@ -685,6 +701,15 @@ export default function ProductHierarchyPage() {
           </div>
         )}
       </DetailDrawer>
+
+      <VinaAuditDiffDrawer
+        open={auditState.open}
+        onClose={() => setAuditState(s => ({ ...s, open: false }))}
+        title={auditState.title}
+        subtitle={auditState.subtitle}
+        entries={auditState.entries}
+        fieldLabels={PIM_AUDIT_FIELD_LABELS}
+      />
     </>
   )
 }

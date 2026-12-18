@@ -105,7 +105,8 @@ const SCREEN_GROUPS = [
       { file: 'MediaStandalone', desc: 'Trình quản lý thư mục & tải tệp độc lập', fields: ['Images', 'Files', 'Upload', 'CreateFolder'] },
       { file: 'MediaSinglePicker', desc: 'Hộp thoại chọn 1 tài nguyên ảnh/tệp', fields: ['UrlPath', 'ThumbUrl'] },
       { file: 'MediaMultiPicker', desc: 'Hộp thoại chọn nhiều tài nguyên ảnh/tệp', fields: ['ProductImagePathList', 'ProductFilePathList'] },
-      { file: 'ChannelSyndicationAndBI', desc: 'Báo cáo BI độ hoàn thiện, giá thành BOM & đồng bộ đa kênh', spaRoute: '/reports', apiEndpoint: '/api/v1/syndication/readiness', fields: ['CompletenessScore', 'MarginPct', 'ChannelCode', 'ReadinessStatus'] }
+      { file: 'ChannelSyndicationAndBI', desc: 'Báo cáo BI độ hoàn thiện, giá thành BOM & đồng bộ đa kênh', spaRoute: '/reports', apiEndpoint: '/api/v1/syndication/readiness', fields: ['CompletenessScore', 'MarginPct', 'ChannelCode', 'ReadinessStatus'] },
+      { file: 'AuditTrailInspector', desc: 'Nhật ký kiểm toán thay đổi cấp trường (Field Diff, Before/After JSON & Dry-Run Restore)', spaRoute: '/audit-trail', apiEndpoint: '/api/v1/audit-trail', fields: ['EntityType', 'EntityCode', 'ActionLabel', 'Actor', 'ChangedFieldCount', 'BeforeJson', 'AfterJson'] }
     ]
   },
   {

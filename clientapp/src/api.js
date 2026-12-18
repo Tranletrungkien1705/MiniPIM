@@ -254,6 +254,12 @@ export const api = {
   updateMaster: (entity, key, b) => req(`${BASE_V1}/masters/${encodeURIComponent(entity)}/${encodeURIComponent(key)}`, { method: 'PUT', body: b }),
   deleteMaster: (entity, key) => req(`${BASE_V1}/masters/${encodeURIComponent(entity)}/${encodeURIComponent(key)}`, { method: 'DELETE' }),
 
+  // Audit Trail & Field Diff
+  auditTrail: (params = {}) => req(`${BASE_V1}/audit-trail${qs(params)}`),
+  auditDiff: (entryId) => req(`${BASE_V1}/audit-trail/${entryId}/diff`),
+  auditRestorePreview: (entryId) => req(`${BASE_V1}/audit-trail/${entryId}/restore-preview`, { method: 'POST', body: {} }),
+  auditRestoreApply: (entryId) => req(`${BASE_V1}/audit-trail/${entryId}/restore`, { method: 'POST', body: {} }),
+
   // Export Excel & PDF
   exportPimExcel: () => downloadFile(`${BASE_V1}/export/pim.xlsx`, {}, 'MiniPIM-Catalog.xlsx'),
   exportPimPdf: () => downloadFile(`${BASE_V1}/export/pim.pdf`, {}, 'MiniPIM-Catalog.pdf'),
@@ -337,3 +343,84 @@ export const MASTER_VAT_RATES = [
   { code: 'VAT0', name: 'VAT 0%' },
   { code: 'KCT', name: 'Không chịu thuế' }
 ]
+
+export const PIM_AUDIT_FIELD_LABELS = {
+  Code: 'Mã SKU hệ thống',
+  ProductCodeUser: 'Mã SKU người dùng',
+  Name: 'Tên hàng hóa',
+  ProductNameEn: 'Tên tiếng Anh',
+  ProductType: 'Loại hàng hóa',
+  ProductLevelSys: 'Cấp hệ thống',
+  GroupId: 'ID Nhóm hàng',
+  BrandCode: 'Mã nhãn hiệu',
+  BrandName: 'Tên nhãn hiệu',
+  Uom: 'Đơn vị tính',
+  ValConvert: 'Hệ số quy đổi',
+  Barcode: 'Mã vạch (Barcode)',
+  VatRateCode: 'Mã thuế VAT',
+  Gtin: 'Mã GTIN',
+  CostPrice: 'Giá mua / vốn',
+  SalePrice: 'Giá bán niêm yết',
+  FlagSell: 'Cho phép bán',
+  FlagBuy: 'Cho phép mua',
+  QtyMinSt: 'Tồn tối thiểu',
+  QtyEffSt: 'Tồn tối ưu',
+  QtyMaxSt: 'Tồn tối đa',
+  FlagSerial: 'Quản lý Serial',
+  FlagLot: 'Quản lý Lô (LOT)',
+  FlagFg: 'Là thành phẩm',
+  ProductStd: 'Tiêu chuẩn chất lượng',
+  ProductExpiry: 'Hạn sử dụng',
+  ProductQuyCach: 'Quy cách đóng gói',
+  ProductOrigin: 'Xuất xứ',
+  Description: 'Mô tả sản phẩm',
+  Status: 'Trạng thái kinh doanh',
+  ApprovalStatus: 'Trạng thái phê duyệt',
+  WeightGram: 'Trọng lượng (gram)',
+  LengthCm: 'Chiều dài (cm)',
+  WidthCm: 'Chiều rộng (cm)',
+  HeightCm: 'Chiều cao (cm)',
+  CustomField1: 'Trường mở rộng 1',
+  CustomField2: 'Trường mở rộng 2',
+  CustomField3: 'Trường mở rộng 3',
+  CustomField4: 'Trường mở rộng 4',
+  CustomField5: 'Trường mở rộng 5',
+  SpecCode: 'Mã SKU bảng giá',
+  SpecName: 'Tên hàng bảng giá',
+  UnitCode: 'ĐVT quy cách',
+  AreaCode: 'Khu vực áp dụng',
+  CustomerGrpCode: 'Nhóm khách hàng',
+  BuyPrice: 'Giá nhập quy cách',
+  SellPrice: 'Giá bán quy cách',
+  CurrencyCode: 'Loại tiền tệ',
+  DiscountVnd: 'Chiết khấu (VNĐ)',
+  EffectDTimeStart: 'Hiệu lực từ ngày',
+  EffectDTimeEnd: 'Hiệu lực đến ngày',
+  Remark: 'Ghi chú bảng giá',
+  FlagActive: 'Hiệu lực áp dụng',
+  AllowBelowCostOverride: 'Ngoại lệ bán dưới giá vốn',
+  ProductCode: 'Mã thành phẩm BOM',
+  ComponentCount: 'Số thành phần BOM',
+  TotalBuyAmount: 'Tổng giá vốn BOM',
+  TotalSellAmount: 'Tổng giá bán BOM',
+  ComponentsSummary: 'Danh sách thành phần BOM',
+  SkuCode: 'Mã biến thể (SKU)',
+  Color: 'Màu sắc',
+  Size: 'Kích thước',
+  SpecLabel: 'Nhãn quy cách',
+  StockQty: 'Tồn kho biến thể'
+}
+
+export function mapAuditEntryForDrawer(entry) {
+  if (!entry) return null
+  return {
+    id: entry.id,
+    actionLabel: entry.actionLabel || entry.action || 'Cập nhật',
+    actor: entry.actor || 'Hệ thống',
+    actorRole: entry.actorRole || '',
+    timestamp: entry.createdAtUtc || entry.timestamp || '',
+    note: entry.summary || entry.note || '',
+    before: entry.before || parseJsonSafe(entry.beforeJson, {}),
+    after: entry.after || parseJsonSafe(entry.afterJson, {})
+  }
+}

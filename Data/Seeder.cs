@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using MiniPIM.Models;
+using MiniPIM.Services;
 
 namespace MiniPIM.Data;
 
@@ -15,6 +16,19 @@ public static class Seeder
     /// Chạy migration tự động (SQLite / PostgreSQL) và gieo dữ liệu mẫu doanh nghiệp chuẩn Việt Nam.
     /// </summary>
     public static async Task SeedAsync(AppDbContext db)
+    {
+        db.SuppressAuditCapture = true;
+        try
+        {
+            await SeedCoreAsync(db);
+        }
+        finally
+        {
+            db.SuppressAuditCapture = false;
+        }
+    }
+
+    private static async Task SeedCoreAsync(AppDbContext db)
     {
         await db.Database.EnsureCreatedAsync();
         await VinaCore.Data.VinaEfSchemaHealer.EnsureSchemaAsync(db);
@@ -1174,6 +1188,106 @@ public static class Seeder
             repairedImgs = true;
         }
         if (repairedImgs) await db.SaveChangesAsync();
+
+        // 14. Seed EntityAuditLogs mẫu cho SKU, BOM & Bảng giá quy cách hiện có
+        if (!await db.EntityAuditLogs.AnyAsync())
+        {
+            var orgId = db.CurrentOrgId;
+            var now = DateTime.UtcNow;
+            var seedProducts = await db.Products.Include(p => p.Bom).AsNoTracking().ToListAsync();
+            var byCode = seedProducts.ToDictionary(p => p.Code, StringComparer.OrdinalIgnoreCase);
+            var seededLogs = new List<EntityAuditLog>();
+
+            if (byCode.TryGetValue("PT-LOC-DAU", out var pLoc))
+            {
+                var snapAfter = AuditTrailService.BuildProductSnapshot(pLoc);
+                var snapBeforeInit = new Dictionary<string, object?>(snapAfter, StringComparer.Ordinal)
+                {
+                    ["CostPrice"] = 78_000m,
+                    ["SalePrice"] = 135_000m,
+                    ["ProductStd"] = "OEM-2024",
+                    ["ApprovalStatus"] = "Review"
+                };
+                seededLogs.Add(AuditTrailService.BuildAuditLogRecord(
+                    orgId, "Product", pLoc.Id.ToString(), pLoc.Code, pLoc.Name,
+                    "Create", "Tạo mới sản phẩm (SKU)", "nguyen.van.an", "Product Manager",
+                    new Dictionary<string, object?>(StringComparer.Ordinal), snapBeforeInit,
+                    now.AddDays(-5), "Khởi tạo hồ sơ SKU Lọc dầu động cơ"));
+                seededLogs.Add(AuditTrailService.BuildAuditLogRecord(
+                    orgId, "Product", pLoc.Id.ToString(), pLoc.Code, pLoc.Name,
+                    "Update", "Cập nhật thông tin SKU", "tran.thi.bich", "Merchandising",
+                    snapBeforeInit, snapAfter,
+                    now.AddDays(-2)));
+            }
+
+            if (byCode.TryGetValue("PT-MA-PHANH-TR", out var pPhanh))
+            {
+                var snapAfter = AuditTrailService.BuildProductSnapshot(pPhanh);
+                var snapBefore = new Dictionary<string, object?>(snapAfter, StringComparer.Ordinal)
+                {
+                    ["CostPrice"] = 450_000m,
+                    ["SalePrice"] = 720_000m,
+                    ["WeightGram"] = 800m,
+                    ["Description"] = "Phụ tùng chính hãng — Má phanh trước (phiên bản cũ)"
+                };
+                seededLogs.Add(AuditTrailService.BuildAuditLogRecord(
+                    orgId, "Product", pPhanh.Id.ToString(), pPhanh.Code, pPhanh.Name,
+                    "Update", "Cập nhật giá & thông số đóng gói SKU", "le.minh.tuan", "Product Manager",
+                    snapBefore, snapAfter,
+                    now.AddDays(-1).AddHours(-4)));
+            }
+
+            if (byCode.TryGetValue("PT-CAN-TRUOC-SF", out var pCan))
+            {
+                var snapAfter = AuditTrailService.BuildProductSnapshot(pCan);
+                var snapBefore = new Dictionary<string, object?>(snapAfter, StringComparer.Ordinal)
+                {
+                    ["ApprovalStatus"] = "Draft",
+                    ["SalePrice"] = 4_800_000m
+                };
+                seededLogs.Add(AuditTrailService.BuildAuditLogRecord(
+                    orgId, "Product", pCan.Id.ToString(), pCan.Code, pCan.Name,
+                    "Workflow", "Chuyển trạng thái phê duyệt SKU", "content.staff", "Merchandising",
+                    snapBefore, snapAfter,
+                    now.AddHours(-16)));
+            }
+
+            if (byCode.TryGetValue("COMBO-BD1", out var pCombo) && pCombo.Bom.Count > 0)
+            {
+                var afterBom = AuditTrailService.BuildBomSnapshot(pCombo.Code, pCombo.Bom);
+                var oldBomLines = pCombo.Bom.Take(Math.Max(1, pCombo.Bom.Count - 1)).ToList();
+                var beforeBom = AuditTrailService.BuildBomSnapshot(pCombo.Code, oldBomLines);
+                seededLogs.Add(AuditTrailService.BuildAuditLogRecord(
+                    orgId, "BomLine", pCombo.Id.ToString(), pCombo.Code, $"Định mức BOM — {pCombo.Name}",
+                    "BomUpdate", "Cập nhật định mức BOM", "kythuat.xuong", "Product Manager",
+                    beforeBom, afterBom,
+                    now.AddHours(-9)));
+            }
+
+            var firstSpec = await db.SpecPrices.AsNoTracking().OrderBy(s => s.Id).FirstOrDefaultAsync();
+            if (firstSpec != null)
+            {
+                var spAfter = AuditTrailService.BuildSpecPriceSnapshot(firstSpec);
+                var spBefore = new Dictionary<string, object?>(spAfter, StringComparer.Ordinal)
+                {
+                    ["SellPrice"] = Math.Max(0m, firstSpec.SellPrice - 15_000m),
+                    ["DiscountVnd"] = firstSpec.DiscountVnd + 5_000m,
+                    ["Remark"] = "Bảng giá niêm yết kỳ trước"
+                };
+                seededLogs.Add(AuditTrailService.BuildAuditLogRecord(
+                    orgId, "SpecPrice", firstSpec.Id.ToString(), firstSpec.SpecCode,
+                    $"{firstSpec.SpecCode} ({firstSpec.UnitCode} · {firstSpec.AreaCode ?? "ALL"})",
+                    "Update", "Cập nhật bảng giá quy cách", "pricing.lead", "Admin",
+                    spBefore, spAfter,
+                    now.AddHours(-4)));
+            }
+
+            if (seededLogs.Count > 0)
+            {
+                db.EntityAuditLogs.AddRange(seededLogs);
+                await db.SaveChangesAsync();
+            }
+        }
     }
 
     private static string BuildInlineSvgDataUrl(string code, string name, string hex)
@@ -1786,7 +1900,30 @@ public static class Seeder
                 "CreatedAtUtc" TEXT NOT NULL DEFAULT '2026-01-01 00:00:00'
             )
             """,
-            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_ProductVersions_OrgId_ProductId_VersionNo" ON "ProductVersions" ("OrgId", "ProductId", "VersionNo")"""
+            """CREATE UNIQUE INDEX IF NOT EXISTS "IX_ProductVersions_OrgId_ProductId_VersionNo" ON "ProductVersions" ("OrgId", "ProductId", "VersionNo")""",
+            """
+            CREATE TABLE IF NOT EXISTS "EntityAuditLogs" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_EntityAuditLogs" PRIMARY KEY AUTOINCREMENT,
+                "OrgId" TEXT NOT NULL,
+                "EntityType" TEXT NOT NULL DEFAULT '',
+                "EntityId" TEXT NOT NULL DEFAULT '',
+                "EntityCode" TEXT NOT NULL DEFAULT '',
+                "EntityName" TEXT NOT NULL DEFAULT '',
+                "Action" TEXT NOT NULL DEFAULT 'Update',
+                "ActionLabel" TEXT NOT NULL DEFAULT '',
+                "Actor" TEXT NOT NULL DEFAULT 'system',
+                "ActorRole" TEXT NOT NULL DEFAULT '',
+                "Summary" TEXT NOT NULL DEFAULT '',
+                "BeforeJson" TEXT NOT NULL DEFAULT '{}',
+                "AfterJson" TEXT NOT NULL DEFAULT '{}',
+                "DiffJson" TEXT NOT NULL DEFAULT '[]',
+                "ChangedFieldCount" INTEGER NOT NULL DEFAULT 0,
+                "CorrelationId" TEXT NULL,
+                "CreatedAtUtc" TEXT NOT NULL DEFAULT '2026-01-01 00:00:00'
+            )
+            """,
+            """CREATE INDEX IF NOT EXISTS "IX_EntityAuditLogs_OrgId_EntityType_EntityId" ON "EntityAuditLogs" ("OrgId", "EntityType", "EntityId")""",
+            """CREATE INDEX IF NOT EXISTS "IX_EntityAuditLogs_OrgId_CreatedAtUtc" ON "EntityAuditLogs" ("OrgId", "CreatedAtUtc")"""
         };
         var sConn = db.Database.GetDbConnection();
         if (sConn.State != System.Data.ConnectionState.Open) await sConn.OpenAsync();
@@ -1937,7 +2074,10 @@ public static class Seeder
             $"CREATE TABLE IF NOT EXISTS minipim.\"MstChannels\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"ChannelCode\" text NOT NULL DEFAULT '', \"ChannelName\" text NOT NULL DEFAULT '', \"ChannelType\" text NOT NULL DEFAULT 'Marketplace', \"MinImagePx\" integer NOT NULL DEFAULT 800, \"RequireDims\" boolean NOT NULL DEFAULT true, \"RequireVat\" boolean NOT NULL DEFAULT true, \"MinCompleteness\" integer NOT NULL DEFAULT 75, \"AutoSyncOnPublish\" boolean NOT NULL DEFAULT true, \"FlagActive\" text NOT NULL DEFAULT '1', \"UpdatedAtUtc\" timestamp NOT NULL DEFAULT now())",
             "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_MstChannels_OrgId_ChannelCode\" ON minipim.\"MstChannels\" (\"OrgId\", \"ChannelCode\")",
             $"CREATE TABLE IF NOT EXISTS minipim.\"ProductVersions\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"ProductId\" integer NOT NULL, \"ProductCode\" text NOT NULL DEFAULT '', \"VersionNo\" integer NOT NULL DEFAULT 1, \"ApprovalStatus\" text NOT NULL DEFAULT 'Published', \"SnapshotJson\" text NOT NULL DEFAULT '{{}}', \"ChangeSummary\" text NULL, \"CreatedBy\" text NULL, \"CreatedAtUtc\" timestamp NOT NULL DEFAULT now())",
-            "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_ProductVersions_OrgId_ProductId_VersionNo\" ON minipim.\"ProductVersions\" (\"OrgId\", \"ProductId\", \"VersionNo\")"
+            "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_ProductVersions_OrgId_ProductId_VersionNo\" ON minipim.\"ProductVersions\" (\"OrgId\", \"ProductId\", \"VersionNo\")",
+            "CREATE TABLE IF NOT EXISTS minipim.\"EntityAuditLogs\" (\"Id\" bigserial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '77777777-7777-7777-7777-777777777777', \"EntityType\" text NOT NULL DEFAULT '', \"EntityId\" text NOT NULL DEFAULT '', \"EntityCode\" text NOT NULL DEFAULT '', \"EntityName\" text NOT NULL DEFAULT '', \"Action\" text NOT NULL DEFAULT 'Update', \"ActionLabel\" text NOT NULL DEFAULT '', \"Actor\" text NOT NULL DEFAULT 'system', \"ActorRole\" text NOT NULL DEFAULT '', \"Summary\" text NOT NULL DEFAULT '', \"BeforeJson\" text NOT NULL DEFAULT '{}', \"AfterJson\" text NOT NULL DEFAULT '{}', \"DiffJson\" text NOT NULL DEFAULT '[]', \"ChangedFieldCount\" integer NOT NULL DEFAULT 0, \"CorrelationId\" text NULL, \"CreatedAtUtc\" timestamp NOT NULL DEFAULT now())",
+            "CREATE INDEX IF NOT EXISTS \"IX_EntityAuditLogs_OrgId_EntityType_EntityId\" ON minipim.\"EntityAuditLogs\" (\"OrgId\", \"EntityType\", \"EntityId\")",
+            "CREATE INDEX IF NOT EXISTS \"IX_EntityAuditLogs_OrgId_CreatedAtUtc\" ON minipim.\"EntityAuditLogs\" (\"OrgId\", \"CreatedAtUtc\")"
         };
         foreach (var t in tables) sql.Add($"ALTER TABLE minipim.\"{t}\" ADD COLUMN IF NOT EXISTS \"OrgId\" uuid NOT NULL DEFAULT '{def}'");
         var conn = db.Database.GetDbConnection();

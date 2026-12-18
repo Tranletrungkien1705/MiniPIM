@@ -30,8 +30,10 @@ builder.Services.AddDbContext<AppDbContext>(o =>
     if (DbUtil.IsPostgres(conn)) o.UseNpgsql(DbUtil.ToNpgsql(conn));
     else o.UseSqlite(conn);
 });
+builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ITenantContext, TenantContext>();
 builder.Services.AddScoped<IProductService, ProductService>();
+builder.Services.AddScoped<IAuditTrailService, AuditTrailService>();
 builder.Services.AddScoped<IMediaConnectorService, MediaConnectorService>();
 builder.Services.AddScoped<IPlatformPortalService, PlatformPortalService>();
 builder.Services.AddScoped<IPimExportService, PimExportService>();

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { api, buildProductSvgDataUrl, fmtDateTime, fmtMoney, MASTER_BRANDS, MASTER_UOMS, MASTER_VAT_RATES, parseJsonSafe, readFileAsDataUrl, splitMediaUrls } from '../api'
+import { api, buildProductSvgDataUrl, fmtDateTime, fmtMoney, mapAuditEntryForDrawer, MASTER_BRANDS, MASTER_UOMS, MASTER_VAT_RATES, parseJsonSafe, PIM_AUDIT_FIELD_LABELS, readFileAsDataUrl, splitMediaUrls } from '../api'
 import {
   ApprovalStatusBadge,
   CompletenessBadge,
@@ -13,7 +13,7 @@ import {
 } from '../components/UiKit'
 import MediaPickerModal from '../components/MediaPickerModal'
 import { Icon } from '../components/EnterprisePrimitives'
-import { openVinaMediaZoom, useVinaPageExport, VinaImageUploader } from '../vinacore-ui/index.js'
+import { openVinaMediaZoom, useVinaPageExport, VinaAuditDiffDrawer, VinaImageUploader } from '../vinacore-ui/index.js'
 
 const EMPTY_PRODUCT = () => ({
   id: 0,
@@ -105,6 +105,20 @@ export default function ProductDetailPage() {
   const [varSizes, setVarSizes] = useState('Tiêu chuẩn, Pro')
   const [snapshotNote, setSnapshotNote] = useState('')
   const [syncBusy, setSyncBusy] = useState(false)
+  const [auditOpen, setAuditOpen] = useState(false)
+  const [auditEntries, setAuditEntries] = useState([])
+
+  const openProductAuditDiff = async () => {
+    if (!p?.id && !p?.code) return
+    try {
+      const r = await api.auditTrail({ entityId: p.code || String(p.id), page: 1, pageSize: 30 })
+      const mapped = (r.data?.items || []).map(mapAuditEntryForDrawer).filter(Boolean)
+      setAuditEntries(mapped)
+      setAuditOpen(true)
+    } catch (e) {
+      setMsg({ ok: false, text: e.message })
+    }
+  }
 
   // Popup pickers
   const [picker, setPicker] = useState(null)
@@ -527,13 +541,22 @@ export default function ProductDetailPage() {
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {!isNew && p.id > 0 && (
-              <button
-                type="button"
-                className="btn ghost sm"
-                onClick={() => api.exportProductSpecPdf(p.id).catch(e => setMsg({ ok: false, text: e.message }))}
-              >
-                <Icon name="printer" size={14} /> In PDF Thông số &amp; BOM
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="btn ghost sm"
+                  onClick={openProductAuditDiff}
+                >
+                  Xem Audit Diff
+                </button>
+                <button
+                  type="button"
+                  className="btn ghost sm"
+                  onClick={() => api.exportProductSpecPdf(p.id).catch(e => setMsg({ ok: false, text: e.message }))}
+                >
+                  <Icon name="printer" size={14} /> In PDF Thông số &amp; BOM
+                </button>
+              </>
             )}
             <button type="button" className="btn" disabled={saving || loading} onClick={handleSave}>
               {saving ? 'Đang lưu…' : (isNew ? 'Tạo hàng hóa' : 'Lưu thay đổi')}
@@ -1254,6 +1277,12 @@ export default function ProductDetailPage() {
                     <h3 style={{ margin: 0 }}>Lịch sử Phiên bản &amp; Rollback ({versions.length})</h3>
                     <div className="muted" style={{ fontSize: 12 }}>Lưu vết thay đổi giá, mô tả, BOM và khôi phục tức thời</div>
                   </div>
+                  <div className="sp" />
+                  {!isNew && (
+                    <button type="button" className="btn ghost xs" onClick={openProductAuditDiff}>
+                      Xem Audit Diff
+                    </button>
+                  )}
                 </div>
                 {!isNew && (
                   <div className="row" style={{ marginBottom: 12, alignItems: 'flex-end' }}>
@@ -1406,6 +1435,15 @@ export default function ProductDetailPage() {
           setPicker(null)
         }}
         onClose={() => setPicker(null)}
+      />
+
+      <VinaAuditDiffDrawer
+        open={auditOpen}
+        onClose={() => setAuditOpen(false)}
+        title={`Nhật ký thay đổi SKU: ${p.productCodeUser || p.code || ''}`}
+        subtitle={p.name || 'Chi tiết Field Diff sản phẩm & BOM'}
+        entries={auditEntries}
+        fieldLabels={PIM_AUDIT_FIELD_LABELS}
       />
     </div>
   )

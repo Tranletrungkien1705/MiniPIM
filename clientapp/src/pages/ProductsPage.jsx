@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { api, buildProductSvgDataUrl, fmtMoney, MASTER_BRANDS } from '../api'
+import { api, buildProductSvgDataUrl, fmtMoney, mapAuditEntryForDrawer, MASTER_BRANDS, PIM_AUDIT_FIELD_LABELS } from '../api'
 import {
   ApprovalStatusBadge,
   CompletenessBadge,
@@ -10,7 +10,7 @@ import {
   ProductStatusBadge,
   ProductTypeBadge
 } from '../components/UiKit'
-import { useVinaPageExport } from '../vinacore-ui/index.js'
+import { useVinaPageExport, VinaAuditDiffDrawer } from '../vinacore-ui/index.js'
 
 export default function ProductsPage() {
   const navigate = useNavigate()
@@ -34,6 +34,21 @@ export default function ProductsPage() {
   const [selectedIds, setSelectedIds] = useState([])
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(15)
+  const [auditState, setAuditState] = useState({ open: false, title: '', subtitle: '', entries: [] })
+
+  const openSkuAuditDiff = async (prod) => {
+    try {
+      const r = await api.auditTrail({ entityId: prod.code || String(prod.id), page: 1, pageSize: 25 })
+      setAuditState({
+        open: true,
+        title: `Audit Diff SKU: ${prod.productCodeUser || prod.code}`,
+        subtitle: prod.name || '',
+        entries: (r.data?.items || []).map(mapAuditEntryForDrawer).filter(Boolean)
+      })
+    } catch (e) {
+      setMsg({ ok: false, text: e.message })
+    }
+  }
 
   const loadGroups = async () => {
     const r = await api.groups()
@@ -211,28 +226,24 @@ export default function ProductsPage() {
 
       <div className="card" style={{ padding: 0, overflow: 'hidden' }} data-no-row-detail="true">
         <div className="table-wrap">
-          <table data-no-row-detail="true">
+          <table data-no-row-detail="true" style={{ fontSize: 12.5 }}>
             <thead>
               <tr>
-                <th style={{ width: 36 }}><input type="checkbox" checked={allOnPageSelected} onChange={toggleAllOnPage} /></th>
-                <th style={{ width: 56 }}>Ảnh</th>
+                <th style={{ width: 32 }}><input type="checkbox" checked={allOnPageSelected} onChange={toggleAllOnPage} /></th>
+                <th style={{ width: 48 }}>Ảnh</th>
                 <th>Mã hàng (SKU)</th>
                 <th>Tên hàng hóa</th>
-                <th>Loại / Cấp</th>
-                <th>Nhóm</th>
+                <th>Loại / Nhóm</th>
                 <th>Nhãn hiệu</th>
                 <th>ĐVT</th>
-                <th className="right">Giá mua</th>
-                <th className="right">Giá bán</th>
-                <th>SL ĐVT</th>
+                <th className="right">Giá mua / bán</th>
                 <th>Phê duyệt</th>
-                <th>Độ đủ</th>
                 <th>Trạng thái</th>
                 <th className="right">Thao tác</th>
               </tr>
             </thead>
             <tbody>
-              {loading && <tr><td colSpan={15} className="muted center" style={{ padding: 24 }}>Đang tải danh sách hàng hóa…</td></tr>}
+              {loading && <tr><td colSpan={11} className="muted center" style={{ padding: 24 }}>Đang tải danh sách hàng hóa…</td></tr>}
               {!loading && pagedRows.map(p => (
                 <tr
                   key={p.id}
@@ -263,24 +274,29 @@ export default function ProductsPage() {
                   </td>
                   <td>
                     <ProductTypeBadge type={p.productType} />
-                    <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>{p.productLevelSys}</div>
+                    {p.group && <div style={{ marginTop: 2 }}><span className="pill">{p.group}</span></div>}
                   </td>
-                  <td>{p.group ? <span className="pill">{p.group}</span> : '—'}</td>
                   <td>{p.brandName || p.brandCode || '—'}</td>
-                  <td>{p.uom}</td>
-                  <td className="right">{fmtMoney(p.costPrice)}</td>
-                  <td className="right" style={{ fontWeight: 600 }}>{fmtMoney(p.salePrice)}</td>
-                  <td className="center"><span className="pill">{p.countPrdBase || 1}</span></td>
-                  <td><ApprovalStatusBadge status={p.approvalStatus} /></td>
-                  <td><CompletenessBadge score={p.completenessScore} /></td>
+                  <td>{p.uom} ({p.countPrdBase || 1})</td>
+                  <td className="right">
+                    <div className="muted" style={{ fontSize: 11 }}>{fmtMoney(p.costPrice)}</div>
+                    <div style={{ fontWeight: 600 }}>{fmtMoney(p.salePrice)}</div>
+                  </td>
+                  <td>
+                    <ApprovalStatusBadge status={p.approvalStatus} />
+                    <div style={{ marginTop: 2 }}><CompletenessBadge score={p.completenessScore} /></div>
+                  </td>
                   <td><ProductStatusBadge status={p.status} /></td>
                   <td className="right" onClick={e => e.stopPropagation()}>
-                    <button className="btn ghost sm" onClick={() => navigate(`/products/${p.id}`)}>Chi tiết / Sửa</button>
+                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                      <button type="button" className="btn ghost xs" onClick={() => openSkuAuditDiff(p)}>Audit Diff</button>
+                      <button className="btn ghost xs" onClick={() => navigate(`/products/${p.id}`)}>Chi tiết</button>
+                    </div>
                   </td>
                 </tr>
               ))}
               {!loading && pagedRows.length === 0 && (
-                <tr><td colSpan={15} className="muted center" style={{ padding: 28 }}>Không tìm thấy hàng hóa phù hợp.</td></tr>
+                <tr><td colSpan={11} className="muted center" style={{ padding: 28 }}>Không tìm thấy hàng hóa phù hợp.</td></tr>
               )}
             </tbody>
           </table>
@@ -293,6 +309,15 @@ export default function ProductsPage() {
           onPageSizeChange={s => { setPageSize(s); setPage(1) }}
         />
       </div>
+
+      <VinaAuditDiffDrawer
+        open={auditState.open}
+        onClose={() => setAuditState(s => ({ ...s, open: false }))}
+        title={auditState.title}
+        subtitle={auditState.subtitle}
+        entries={auditState.entries}
+        fieldLabels={PIM_AUDIT_FIELD_LABELS}
+      />
     </>
   )
 }

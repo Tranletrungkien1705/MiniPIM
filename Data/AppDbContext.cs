@@ -1,12 +1,27 @@
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using MiniPIM.Models;
+using MiniPIM.Services;
 
 namespace MiniPIM.Data;
 
 public class AppDbContext : DbContext
 {
     private readonly Guid _orgId;
-    public AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext tenant) : base(options) => _orgId = tenant.OrgId;
+    private readonly IHttpContextAccessor? _httpContextAccessor;
+
+    public AppDbContext(
+        DbContextOptions<AppDbContext> options,
+        ITenantContext tenant,
+        IHttpContextAccessor? httpContextAccessor = null) : base(options)
+    {
+        _orgId = tenant.OrgId;
+        _httpContextAccessor = httpContextAccessor;
+    }
+
+    public Guid CurrentOrgId => _orgId;
+    public bool SuppressAuditCapture { get; set; }
+    internal bool IsSavingAuditLogs { get; set; }
 
     public DbSet<Org> Orgs => Set<Org>();
     public DbSet<ProductGroup> Groups => Set<ProductGroup>();
@@ -32,6 +47,12 @@ public class AppDbContext : DbContext
     public DbSet<MstChannel> MstChannels => Set<MstChannel>();
     public DbSet<ProductVersion> ProductVersions => Set<ProductVersion>();
     public DbSet<ChannelSyncLog> ChannelSyncLogs => Set<ChannelSyncLog>();
+    public DbSet<EntityAuditLog> EntityAuditLogs => Set<EntityAuditLog>();
+
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+    {
+        optionsBuilder.AddInterceptors(AuditSaveChangesInterceptor.Instance);
+    }
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -189,6 +210,31 @@ public class AppDbContext : DbContext
             e.HasIndex(x => new { x.OrgId, x.ProductId, x.VersionNo }).IsUnique();
             e.HasQueryFilter(x => x.OrgId == _orgId);
         });
+        b.Entity<EntityAuditLog>(e =>
+        {
+            e.HasIndex(x => new { x.OrgId, x.EntityType, x.EntityId });
+            e.HasIndex(x => new { x.OrgId, x.CreatedAtUtc });
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
+    }
+
+    public (string Actor, string ActorRole) ResolveAuditActor()
+    {
+        var http = _httpContextAccessor?.HttpContext;
+        if (http == null) return ("system", "System");
+        var actor = PimActorAuth.ResolveActor(http);
+        if (actor.UserId != "guest")
+        {
+            var name = !string.IsNullOrWhiteSpace(actor.Email)
+                ? actor.Email!
+                : (actor.FullName ?? actor.UserId ?? "user");
+            var role = actor.Roles.Count > 0 ? string.Join(", ", actor.Roles) : "User";
+            return (name, role);
+        }
+        var identityName = http.User?.Identity?.Name;
+        return !string.IsNullOrWhiteSpace(identityName)
+            ? (identityName, "User")
+            : ("system", "System");
     }
 
     public override int SaveChanges() { StampOrg(); return base.SaveChanges(); }

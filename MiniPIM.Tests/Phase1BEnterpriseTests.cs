@@ -216,10 +216,10 @@ public class Phase1BEnterpriseTests
             }));
 
             var res2026 = Assert.IsType<OkObjectResult>(await api6.ResolveSpecPrice("PT-LOC-DAU", "cái", "MN-CT", "VIP", "2026-06-01"));
-            Assert.NotEqual("199000", ReadProp(res2026.Value, "sellPrice"));
+            Assert.NotEqual(199_000m, decimal.Parse(ReadProp(res2026.Value, "sellPrice")!, System.Globalization.CultureInfo.InvariantCulture));
 
             var res2027 = Assert.IsType<OkObjectResult>(await api6.ResolveSpecPrice("PT-LOC-DAU", "cái", "MN-CT", "VIP", "2027-06-01"));
-            Assert.Equal("199000", ReadProp(res2027.Value, "sellPrice"));
+            Assert.Equal(199_000m, decimal.Parse(ReadProp(res2027.Value, "sellPrice")!, System.Globalization.CultureInfo.InvariantCulture));
 
             // 3. Chặn trùng khoảng ngày trên cùng khóa
             var overlapErr = Assert.IsType<BadRequestObjectResult>(await api6.SaveSpecPrice(new SpecPriceReq

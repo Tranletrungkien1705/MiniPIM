@@ -100,6 +100,7 @@ public class ApiV1Wave6Controller(AppDbContext db) : ControllerBase
         var checkDate = string.IsNullOrWhiteSpace(asOfDate) ? DateTime.UtcNow.ToString("yyyy-MM-dd") : asOfDate.Trim();
 
         var candidates = await db.SpecPrices
+            .AsNoTracking()
             .Where(s => s.SpecCode == prd.Code && s.FlagActive == "1")
             .ToListAsync();
 

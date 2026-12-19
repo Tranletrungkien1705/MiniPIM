@@ -459,7 +459,13 @@ public class ApiV1Controller(IProductService svc, AppDbContext db, ICache cache,
         if (prod == null)
             return NotFound(new { errorCode = "Mst_Product_CheckDB_ProductNotFound", error = "Không tìm thấy sản phẩm." });
 
-        var actor = string.IsNullOrWhiteSpace(r.Actor) ? (User?.Identity?.Name ?? "checker.admin") : r.Actor.Trim();
+        // Ưu tiên danh tính đã xác thực trên HTTP pipeline để chặn giả mạo Actor; fallback r.Actor khi gọi nội bộ/unit test không có ClaimsPrincipal.
+        var claimActor = User?.FindFirst("email")?.Value
+            ?? User?.Identity?.Name
+            ?? User?.FindFirst("sub")?.Value;
+        var actor = !string.IsNullOrWhiteSpace(claimActor)
+            ? claimActor
+            : (string.IsNullOrWhiteSpace(r.Actor) ? "checker.admin" : r.Actor.Trim());
         var (ok, errCode, errMsg) = ProductCenterBiz.ValidateProductWorkflowTransition(
             prod.ApprovalStatus, r.TargetStatus, prod.SubmittedBy, actor);
         if (!ok)

@@ -83,11 +83,15 @@ export default function CustomersPage() {
   const [editingId, setEditingId] = useState(null)
   const [detailCust, setDetailCust] = useState(null)
 
-  const load = async () => {
+  const load = async (overrides) => {
     setLoading(true)
     try {
-      const params = { q: q.trim(), customerType, flagActive }
-      if (roleFilter) params[roleFilter] = '1'
+      const effQ = overrides?.q !== undefined ? overrides.q : q
+      const effCustomerType = overrides?.customerType !== undefined ? overrides.customerType : customerType
+      const effFlagActive = overrides?.flagActive !== undefined ? overrides.flagActive : flagActive
+      const effRoleFilter = overrides?.roleFilter !== undefined ? overrides.roleFilter : roleFilter
+      const params = { q: effQ.trim(), customerType: effCustomerType, flagActive: effFlagActive }
+      if (effRoleFilter) params[effRoleFilter] = '1'
       const r = await api.customers(params)
       setRows(r.data || [])
       setSelectedIds([])
@@ -194,8 +198,8 @@ export default function CustomersPage() {
             </select>
           </Field>
           <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6 }}>
-            <button className="btn sm" onClick={load}>Tìm kiếm</button>
-            <button className="btn gray sm" onClick={() => { setQ(''); setCustomerType(''); setRoleFilter(''); setFlagActive('') }}>Đặt lại</button>
+            <button className="btn sm" onClick={() => load()}>Tìm kiếm</button>
+            <button className="btn gray sm" onClick={() => { setQ(''); setCustomerType(''); setRoleFilter(''); setFlagActive(''); load({ q: '', customerType: '', roleFilter: '', flagActive: '' }) }}>Đặt lại</button>
           </div>
         </div>
       </div>

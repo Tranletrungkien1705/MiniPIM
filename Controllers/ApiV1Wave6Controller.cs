@@ -106,9 +106,11 @@ public class ApiV1Wave6Controller(AppDbContext db) : ControllerBase
 
         var best = candidates
             .Where(s => s.UnitCode.Equals(targetUnit, StringComparison.OrdinalIgnoreCase)
-                && ProductCenterBiz.IsSpecPriceEffectiveOnDate(s, checkDate))
-            .OrderByDescending(s => (s.AreaCode ?? "ALL").Equals(targetArea, StringComparison.OrdinalIgnoreCase) ? 2 : ((s.AreaCode ?? "ALL") == "ALL" ? 1 : 0))
-            .ThenByDescending(s => (s.CustomerGrpCode ?? "ALL").Equals(targetGrp, StringComparison.OrdinalIgnoreCase) ? 2 : ((s.CustomerGrpCode ?? "ALL") == "ALL" ? 1 : 0))
+                && ProductCenterBiz.IsSpecPriceEffectiveOnDate(s, checkDate)
+                && ((s.AreaCode ?? "ALL").Equals(targetArea, StringComparison.OrdinalIgnoreCase) || (s.AreaCode ?? "ALL").Equals("ALL", StringComparison.OrdinalIgnoreCase))
+                && ((s.CustomerGrpCode ?? "ALL").Equals(targetGrp, StringComparison.OrdinalIgnoreCase) || (s.CustomerGrpCode ?? "ALL").Equals("ALL", StringComparison.OrdinalIgnoreCase)))
+            .OrderByDescending(s => (s.AreaCode ?? "ALL").Equals(targetArea, StringComparison.OrdinalIgnoreCase) ? 2 : ((s.AreaCode ?? "ALL").Equals("ALL", StringComparison.OrdinalIgnoreCase) ? 1 : 0))
+            .ThenByDescending(s => (s.CustomerGrpCode ?? "ALL").Equals(targetGrp, StringComparison.OrdinalIgnoreCase) ? 2 : ((s.CustomerGrpCode ?? "ALL").Equals("ALL", StringComparison.OrdinalIgnoreCase) ? 1 : 0))
             .ThenByDescending(s => s.EffectDTimeStart ?? "")
             .FirstOrDefault();
 

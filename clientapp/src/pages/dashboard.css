@@ -10,7 +10,7 @@
 .gl-failed { margin: 18px 0; color: #8a2414; }
 
 .gl-cover { position: relative; display: grid; grid-template-columns: minmax(0, 4.4fr) minmax(0, 7.6fr); min-height: min(640px, calc(100vh - 130px)); margin: 0 -40px; }
-.gl-cover .gl-scene { grid-area: 1 / 2; min-height: 460px; height: auto; background: #d9cfd5; clip-path: polygon(0 0, 100% 0, 100% 100%, 9% 100%, 9% 84%, 0 84%); }
+.gl-cover .gl-scene { grid-area: 1 / 2; min-height: 460px; height: auto; background: #d9cfd5; }
 .gl-title { grid-area: 1 / 1; z-index: 1; align-self: end; padding: 0 0 44px 40px; }
 .gl-title h1 { font-size: clamp(34px, 3.9vw, 58px); line-height: 1.12; }
 .gl-title .gl-num { display: block; font-size: clamp(120px, 17vw, 236px); font-weight: 400; line-height: 0.98; letter-spacing: -0.05em; color: var(--plum); margin: 0 0 6px -0.04em; font-variant-numeric: lining-nums; }
@@ -55,7 +55,7 @@
 @media (max-width: 860px) {
   .gl { padding: 0 18px 48px; }
   .gl-cover { margin: 0 -18px; grid-template-columns: 1fr; }
-  .gl-cover .gl-scene { grid-area: 1 / 1; min-height: 300px; clip-path: none; }
+  .gl-cover .gl-scene { grid-area: 1 / 1; min-height: 300px; }
   .gl-title { grid-area: 2 / 1; padding: 18px 18px 0; }
   .gl-title .gl-num { font-size: 128px; }
   .gl-spread, .gl-flip { grid-template-columns: 1fr; margin-top: 52px; }

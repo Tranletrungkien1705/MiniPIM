@@ -24,8 +24,14 @@ function drawPicture(g, w, h, im) {
 
 function drawPlaque(g, w, h, it) {
   const m = g.createLinearGradient(0, 0, w, h); m.addColorStop(0, '#fffdf9'); m.addColorStop(1, '#efe8e2'); g.fillStyle = m; g.fillRect(0, 0, w, h);
-  g.fillStyle = '#2c1a27'; g.textBaseline = 'alphabetic'; g.textAlign = 'left'; let name = it.name || it.code; g.font = `600 40px ${FONT}`; while (g.measureText(name).width > w - 190 && name.length > 4) name = `${name.slice(0, -2).trimEnd()}…`; g.fillText(name, 26, 58);
-  g.font = `400 27px ${FONT}`; g.fillStyle = '#6d5a67'; g.fillText(it.code, 26, 98); g.textAlign = 'right'; g.fillStyle = '#7e2066'; g.font = `700 60px ${FONT}`; g.fillText(`${Math.round(it.score)}%`, w - 24, 82);
+  g.textBaseline = 'middle'; g.textAlign = 'right'; g.fillStyle = '#7e2066'; g.font = `700 ${h * 0.3}px ${FONT}`; const pct = `${Math.round(it.score)}%`; g.fillText(pct, w - 24, h * 0.43);
+  const room = w - 78 - g.measureText(pct).width; const words = String(it.name || it.code).split(/\s+/); let size = h * 0.27; let lines; // tên đầy đủ, tối đa hai dòng, dài quá thì thu chữ
+  do {
+    g.font = `600 ${size}px ${FONT}`; lines = [''];
+    for (const word of words) { const next = `${lines[lines.length - 1]} ${word}`.trim(); if (g.measureText(next).width > room && lines[lines.length - 1]) lines.push(word); else lines[lines.length - 1] = next; }
+    size -= 2;
+  } while ((lines.length > 2 || lines.some((l) => g.measureText(l).width > room)) && size > h * 0.13);
+  g.textAlign = 'left'; g.fillStyle = '#2c1a27'; lines.slice(0, 3).forEach((l, i, a) => g.fillText(l, 26, h * 0.43 + (i - (a.length - 1) / 2) * size * 1.22));
   g.fillStyle = '#e0d5dc'; g.fillRect(26, h - 26, w - 52, 9); g.fillStyle = '#7e2066'; g.fillRect(26, h - 26, (w - 52) * clamp(it.score / 100, 0, 1), 9);
 }
 
@@ -89,7 +95,7 @@ export function build({ scene, key, lamp, redraw }) {
     const g = new Group(); g.position.set(x, y, WALL + 0.03); g.userData.i = i; scene.add(g); const geo = mould(w + 0.44, h + 0.44); put(geo, frameSkins[i], g);
     put(new PlaneGeometry(w + 0.44, h + 0.44).translate(0, 0, 0.045), std({ color: '#d8d2cc', roughness: 0.95, normalMap: plasterN }), g, false); put(mergeGeometries([box(w + 0.05, 0.025, 0.02, 0, h / 2 + 0.012, 0.05), box(w + 0.05, 0.025, 0.02, 0, -h / 2 - 0.012, 0.05), box(0.025, h, 0.02, -w / 2 - 0.012, 0, 0.05), box(0.025, h, 0.02, w / 2 + 0.012, 0, 0.05)]), chrome, g, false);
     const pic = canvasTex(768, Math.round((768 * h) / w)); const art = put(new PlaneGeometry(w, h).translate(0, 0, 0.055), std({ map: pic, roughness: 0.7, color: '#c9c4c4' }), g, false);
-    const label = canvasTex(640, 148); const plate = put(new BoxGeometry(1.9, 0.44, 0.05).translate(0, -h / 2 - 0.85, 0.03), [trim, trim, trim, trim, std({ map: label, roughness: 0.6, color: '#d6d0cf' }), trim], g);
+    const label = canvasTex(1000, Math.round(920 / (w + 0.4))); const plate = put(new BoxGeometry(w + 0.4, 0.92, 0.05).translate(0, -h / 2 - 0.98, 0.09), [trim, trim, trim, trim, std({ map: label, roughness: 0.6, color: '#d6d0cf' }), trim], g);
     for (const sx of [-1, 1]) put(new CylinderGeometry(0.006, 0.006, 6.4 - y - h / 2, 6).translate(sx * w * 0.35, h / 2 + (6.4 - y - h / 2) / 2 + 0.2, 0.02), chrome, g, false);
     const twin = new Group(); twin.position.copy(g.position); mirror.add(twin); twin.add(new Mesh(geo, frameSkins[i]), new Mesh(art.geometry, new MeshBasicMaterial({ map: pic, color: '#a99aa2' })), new Mesh(plate.geometry, trim)); // mặt ngược trục y
     return { g, pic, label, twin, out: 0 };
@@ -100,9 +106,9 @@ export function build({ scene, key, lamp, redraw }) {
   const stone = noise(256, 5, 5); const marble = std({ map: pixels(256, (i) => { const v = Math.abs(stone[i] - 0.5) * 2; const d = v < 0.09 ? 60 * (1 - v / 0.09) : 0; return [238 - d, 233 - d, 236 - d]; }), roughness: 0.28 });
   put(new RoundedBoxGeometry(1.9, 1.15, 1.9, 4, 0.05).translate(0, 0.62, 0), marble, stand); put(box(2.06, 0.09, 2.06, 0, 0.045, 0), black, stand);
   const plate = new Group(); plate.position.y = 1.2; stand.add(plate); put(new LatheGeometry([[0, 0], [0.86, 0], [0.9, 0.03], [0.9, 0.09], [0.84, 0.12], [0, 0.12]].map((p) => new Vector2(...p)), 72), chrome, plate); const ticks = []; for (let i = 0; i < 48; i++) ticks.push(box(0.012, 0.05, 0.02, 0, 0.06, 0.9).rotateY((i * Math.PI) / 24)); put(mergeGeometries(ticks), black, plate, false);
-  const pkTop = std({ color: '#efe6df', roughness: 0.8 }); const pkPic = canvasTex(640, 640); const pkLabel = canvasTex(640, 148); const pkSkin = std({ map: pkPic, roughness: 0.5 });
+  const pkTop = std({ color: '#efe6df', roughness: 0.8 }); const pkPic = canvasTex(640, 640); const pkLabel = canvasTex(1000, 324); const pkSkin = std({ map: pkPic, roughness: 0.5 });
   const pack = put(new RoundedBoxGeometry(1.16, 1.16, 1.16, 3, 0.035).translate(0, 0.71, 0), pkSkin, plate); put(box(1.18, 0.012, 0.13, 0, 1.3, 0), std({ color: '#7e2066', roughness: 0.35 }), plate);
-  put(new PlaneGeometry(1.62, 0.375).translate(0, 0.66, 0.955), std({ map: pkLabel, roughness: 0.5 }), stand, false); pkTop.dispose();
+  put(new PlaneGeometry(1.79, 0.58).translate(0, 0.62, 0.955), std({ map: pkLabel, roughness: 0.5 }), stand, false); pkTop.dispose();
   const twinStand = new Group(); twinStand.position.set(px, 0, pz); mirror.add(twinStand); twinStand.add(new Mesh(new BoxGeometry(1.9, 1.15, 1.9).translate(0, 0.62, 0), marble)); const twinPack = new Mesh(new BoxGeometry(1.16, 1.16, 1.16).translate(0, 1.91, 0), new MeshBasicMaterial({ map: pkPic, color: '#b7a7ae' })); twinStand.add(twinPack);
 
   /* ---- ghế nghỉ, dây chắn, cây ---- */

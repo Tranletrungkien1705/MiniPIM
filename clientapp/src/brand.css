@@ -16,7 +16,7 @@ html:root:root {
   --vefx-brand: #7e2066;
 }
 html body .vsky-topbar, html body .vsky-shell { --vsky-brand: #7e2066; --vsky-brand-hover: #60184e; }
-html body .vsky-brand-mark, html body .vc-copilot-fab { background: #7e2066 !important; }
+html body .vc-copilot-fab { background: #7e2066 !important; }
 /* Điện thoại: nhường chỗ cho nút mở menu, nếu không thanh trên đẩy nó ra khỏi màn hình */
 @media (max-width: 560px) {
   html body .vsky-topbar-left { flex: 0 0 auto; overflow: visible; }

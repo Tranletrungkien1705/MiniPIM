@@ -281,7 +281,7 @@ export function parseJsonSafe(s, fallback) {
   try { return JSON.parse(s) } catch { return fallback }
 }
 
-const MEDIA_SPLIT_RX = /(?:\r?\n|;\s*(?=https?:|data:|\/)|,\s*(?=https?:|data:|\/))/i
+const MEDIA_SPLIT_RX = /(?:\r?\n|;\s*(?=https?:|data:|\/)|(?<!base64),\s*(?=https?:|data:|\/))/i
 
 export function splitMediaUrls(raw) {
   if (!raw) return []

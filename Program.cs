@@ -94,6 +94,7 @@ var seedTask = Task.Run(async () =>
 {
     try
     {
+        await using var startupLock = await VinaCore.Core.Data.VinaSafeMigrator.LockStartupAsync(conn, "minipim");
         using var scope = app.Services.CreateScope();
         await Seeder.SeedAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
     }

@@ -7,11 +7,11 @@
 /* Typography stack uses native/installed Vietnamese-ready sans & monospace fonts (zero external font network blocking) */
 
 :root {
-  --brand: #00703c;
-  --brand-hover: #005a30;
-  --brand-soft: #ecfdf5;
-  --brand-border: #a7f3d0;
-  --accent: #059669;
+  --brand: #7e2066;
+  --brand-hover: #611549;
+  --brand-soft: #fbf3f8;
+  --brand-border: #e3bfd6;
+  --accent: #9c3a83;
 
   --bg: #f8fafc;
   --surface: #ffffff;
@@ -598,3 +598,4 @@ label.fld-lbl { display: block; font-size: 11.5px; font-weight: 600; color: var(
 }
 
 .content-body tbody tr[title] { cursor: pointer; }
+

@@ -15,7 +15,7 @@ using VinaCore.Core.Consent;
 using VinaCore.Core.Copilot;
 
 PimUnicodeFontResolver.EnsureRegistered();
-JwtSecurityTokenHandler.DefaultMapInboundClaims = false;   // giá»¯ claim gá»‘c (role/name/tenant) tá»« MiniSSO
+JwtSecurityTokenHandler.DefaultMapInboundClaims = false;   // giữ claim gốc (role/name/tenant) từ MiniSSO
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 FleetObs.ConfigureLogger("minipim");
 
@@ -37,18 +37,17 @@ builder.Services.AddScoped<IAuditTrailService, AuditTrailService>();
 builder.Services.AddScoped<IMediaConnectorService, MediaConnectorService>();
 builder.Services.AddScoped<IPlatformPortalService, PlatformPortalService>();
 builder.Services.AddScoped<IPimExportService, PimExportService>();
-builder.Services.AddHostedService<MediaGarbageCollectorService>();
 builder.Services.AddMiniPimVinaPlatform(conn);
 builder.Services.AddHttpClient();
-// SSO chung: tin token do MiniSSO cáº¥p (OIDC RS256). Authority tá»± náº¡p discovery + JWKS.
+// SSO chung: tin token do MiniSSO cấp (OIDC RS256). Authority tự nạp discovery + JWKS.
 var ssoAuthority = Environment.GetEnvironmentVariable("SSO_AUTHORITY");
 if (string.IsNullOrWhiteSpace(ssoAuthority))
 {
     if (builder.Environment.IsDevelopment()) ssoAuthority = "http://localhost:5099";
-    else throw new InvalidOperationException("Thiáº¿u biáº¿n mĂ´i trÆ°á»ng SSO_AUTHORITY (báº¯t buá»™c á»Ÿ Production).");
+    else throw new InvalidOperationException("Thiếu biến môi trường SSO_AUTHORITY (bắt buộc ở Production).");
 }
 ssoAuthority = ssoAuthority.TrimEnd('/');
-var ssoClientSecret = Environment.GetEnvironmentVariable("SSO_CLIENT_SECRET") ?? string.Empty;   // báº¯t buá»™c cáº¥u hĂ¬nh qua biáº¿n mĂ´i trÆ°á»ng SSO_CLIENT_SECRET
+var ssoClientSecret = Environment.GetEnvironmentVariable("SSO_CLIENT_SECRET") ?? string.Empty;   // bắt buộc cấu hình qua biến môi trường SSO_CLIENT_SECRET
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
 {
     o.Authority = ssoAuthority;
@@ -70,7 +69,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
 });
 builder.Services.AddAuthorization(o =>
 {
-    // Máº·c Ä‘á»‹nh khĂ³a toĂ n bá»™ endpoint; chá»‰ route gáº¯n .AllowAnonymous() má»›i má»Ÿ.
+    // Mặc định khóa toàn bộ endpoint; chỉ route gắn .AllowAnonymous() mới mở.
     o.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
         .RequireAuthenticatedUser().Build();
 });
@@ -90,8 +89,8 @@ forwardedOpts.KnownNetworks.Clear();
 forwardedOpts.KnownProxies.Clear();
 app.UseForwardedHeaders(forwardedOpts);
 
-// Seed DB báº¥t Ä‘á»“ng bá»™ á»Ÿ ná»n Ä‘á»ƒ /healthz pháº£n há»“i 200 OK tá»©c thĂ¬ khi cold-start Render
-_ = Task.Run(async () =>
+// Seed DB bất đồng bộ ở nền để /healthz phản hồi 200 OK tức thì khi cold-start Render
+var seedTask = Task.Run(async () =>
 {
     try
     {
@@ -112,7 +111,29 @@ app.UseVinaSsoSilentRefresh();
 app.UseAuthentication();
 app.UseAuthorization();
 
-// SSO chung: endpoint xĂ¡c thá»±c báº±ng token MiniSSO (Ä‘Äƒng nháº­p 1 láº§n dĂ¹ng chung fleet).
+// Đang nạp dữ liệu lần đầu thì API chờ, không trả danh sách rỗng khiến màn hình hiện "0 sản phẩm".
+app.Use(async (ctx, next) =>
+{
+    if (!seedTask.IsCompleted && ctx.Request.Path.StartsWithSegments("/api") && !ctx.Request.Path.StartsWithSegments("/api/auth"))
+        try { await seedTask.WaitAsync(TimeSpan.FromSeconds(25), ctx.RequestAborted); }
+        catch (TimeoutException) { Log.Warning("Nạp dữ liệu lần đầu quá 25 giây, vẫn phục vụ yêu cầu."); }
+    await next();
+});
+
+// Tạo tổ chức chỉ dành cho quản trị viên.
+app.Use(async (ctx, next) =>
+{
+    if (HttpMethods.IsPost(ctx.Request.Method) && ctx.Request.Path.StartsWithSegments("/api/orgs")
+        && !ctx.User.FindAll("role").Any(c => c.Value.ToUpperInvariant() is "ADMIN" or "SUPERADMIN" or "SYSTEMTENANTADMIN"))
+    {
+        ctx.Response.StatusCode = ctx.User.Identity?.IsAuthenticated == true ? StatusCodes.Status403Forbidden : StatusCodes.Status401Unauthorized;
+        await ctx.Response.WriteAsJsonAsync(new { error = "Chỉ quản trị viên được tạo tổ chức." });
+        return;
+    }
+    await next();
+});
+
+// SSO chung: endpoint xác thực bằng token MiniSSO (đăng nhập 1 lần dùng chung fleet).
 app.MapGet("/api/whoami", (ClaimsPrincipal u) => Results.Ok(new
 {
     app = "minipim",
@@ -153,7 +174,7 @@ app.Use(async (ctx, next) =>
 app.MapGet("/healthz", () => "ok").AllowAnonymous();
 app.MapGet("/health", () => "ok").AllowAnonymous();
 
-// Catalog API â€” cáº¥p danh má»¥c sáº£n pháº©m chuáº©n cho MiniDMS/MiniWMS/MiniStamp.
+// Catalog API — cấp danh mục sản phẩm chuẩn cho MiniDMS/MiniWMS/MiniStamp.
 app.MapGet("/api/products", async (string? q, IProductService svc) =>
 {
     var list = await svc.ProductsAsync(q, null);
@@ -175,17 +196,17 @@ app.MapGet("/api/products/{code}", async (string code, IProductService svc) =>
 
 app.MapPost("/api/orgs/register", async (RegisterOrgDto dto, AppDbContext db) =>
 {
-    if (string.IsNullOrWhiteSpace(dto.Name)) return Results.BadRequest(new { error = "Cáº§n Name." });
+    if (string.IsNullOrWhiteSpace(dto.Name)) return Results.BadRequest(new { error = "Cần Name." });
     var org = new Org { Name = dto.Name.Trim(), ApiKey = "pim_" + Guid.NewGuid().ToString("N") };
     db.Orgs.Add(org);
     await db.SaveChangesAsync();
     return Results.Ok(new { orgId = org.Id, apiKey = org.ApiKey });
 }).RequireAuthorization();
 
-// Import nhĂ³m sáº£n pháº©m tháº­t (dedupe theo Code)
+// Import nhóm sản phẩm thật (dedupe theo Code)
 app.MapPost("/api/import/groups", async (List<ImportGroupDto> rows, AppDbContext db, ITenantContext tc) =>
 {
-    if (rows == null || rows.Count == 0) return Results.BadRequest(new { error = "KhĂ´ng cĂ³ dá»¯ liá»‡u." });
+    if (rows == null || rows.Count == 0) return Results.BadRequest(new { error = "Không có dữ liệu." });
     int added = 0, skipped = 0;
     var orgId = tc.OrgId;
     var existCodes = db.Groups.Where(g => g.OrgId == orgId).Select(g => g.Code).ToHashSet();
@@ -200,10 +221,10 @@ app.MapPost("/api/import/groups", async (List<ImportGroupDto> rows, AppDbContext
     return Results.Ok(new { added, skipped, total = added + skipped });
 }).RequireAuthorization();
 
-// Import sáº£n pháº©m tháº­t tá»« DB nguá»“n (dedupe theo Code)
+// Import sản phẩm thật từ DB nguồn (dedupe theo Code)
 app.MapPost("/api/import/products", async (List<ImportProdDto> rows, AppDbContext db, ITenantContext tc) =>
 {
-    if (rows == null || rows.Count == 0) return Results.BadRequest(new { error = "KhĂ´ng cĂ³ dá»¯ liá»‡u." });
+    if (rows == null || rows.Count == 0) return Results.BadRequest(new { error = "Không có dữ liệu." });
     int added = 0, skipped = 0;
     var orgId = tc.OrgId;
     var existCodes = db.Products.Where(p => p.OrgId == orgId).Select(p => p.Code).ToHashSet();
@@ -211,7 +232,7 @@ app.MapPost("/api/import/products", async (List<ImportProdDto> rows, AppDbContex
     {
         if (string.IsNullOrWhiteSpace(row.Code)) { skipped++; continue; }
         var code = row.Code.Trim();
-        if (existCodes.Contains(code)) { skipped++; continue; }
+        if (existCodes.Contains(code) || row.CostPrice < 0 || row.SalePrice < 0) { skipped++; continue; }
         int? groupId = null;
         if (!string.IsNullOrWhiteSpace(row.GroupCode))
         {
@@ -221,7 +242,7 @@ app.MapPost("/api/import/products", async (List<ImportProdDto> rows, AppDbContex
         db.Products.Add(new Product
         {
             OrgId = orgId, Code = code, Name = row.Name?.Trim() ?? code,
-            GroupId = groupId, Uom = row.Uom?.Trim() ?? "cĂ¡i",
+            GroupId = groupId, Uom = row.Uom?.Trim() ?? "cái",
             CostPrice = row.CostPrice, SalePrice = row.SalePrice,
             Status = ProductStatus.Active, UpdatedAt = DateTime.Now
         });
@@ -236,9 +257,15 @@ app.MapPost("/api/v1/auth/workspace-session", (
     HttpContext http,
     IDataProtectionProvider dp) =>
 {
+    // Ngoài Development không cho tự khai vai trò: chỉ trả vai trò thật của phiên SSO.
+    if (!app.Environment.IsDevelopment())
+    {
+        var actor = PimActorAuth.ResolveActor(http);
+        return Results.Ok(new { ok = true, userId = actor.UserId, fullName = actor.FullName, roles = actor.Roles });
+    }
     var role = string.IsNullOrWhiteSpace(req.Role) ? "Product Manager" : req.Role.Trim();
     var userId = string.IsNullOrWhiteSpace(req.UserId) ? $"pim-{role.ToLowerInvariant().Replace(" ", "-")}" : req.UserId.Trim();
-    var fullName = string.IsNullOrWhiteSpace(req.FullName) ? $"ChuyĂªn viĂªn {role}" : req.FullName.Trim();
+    var fullName = string.IsNullOrWhiteSpace(req.FullName) ? $"Chuyên viên {role}" : req.FullName.Trim();
     var token = PimActorAuth.ProtectSessionCookie(dp, userId, req.Email, fullName, role);
     http.Response.Cookies.Append(PimActorAuth.SessionCookieName, token, new CookieOptions
     {

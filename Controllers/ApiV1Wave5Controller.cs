@@ -193,6 +193,10 @@ public class ApiV1Wave5Controller(IMediaConnectorService mediaSvc, IPlatformPort
     {
         var (found, contentType, fileName, bytes) = await mediaSvc.GetContentAsync(id);
         if (!found) return NotFound(new { errorCode = "CKFinder_AssetNotFound", error = "Không tìm thấy tệp." });
+        // nosniff + CSP chặn script trong SVG/HTML người dùng tải lên (trình xem PDF cần object nên để riêng)
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        if (contentType != "application/pdf")
+            Response.Headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; media-src 'self'";
         Response.Headers["Content-Disposition"] = $"inline; filename=\"{Uri.EscapeDataString(fileName)}\"";
         return File(bytes, contentType);
     }

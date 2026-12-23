@@ -499,8 +499,8 @@ public class ApiV1Wave2Controller(AppDbContext db) : ControllerBase
         if (string.IsNullOrWhiteSpace(r.OrderPoNo))
             return BadRequest(new { errorCode = "Ord_Ord_OrderPO_InvalidOrderPONo", error = "Số đơn hàng (OrderPONo) không được trống!" });
 
-        var status = string.IsNullOrWhiteSpace(r.OrdStatus) ? "PENDING" : r.OrdStatus.Trim().ToUpperInvariant();
-        if (!ProductCenterBiz.ValidOrderPoStatuses.Contains(status))
+        var status = (r.OrdStatus ?? "").Trim().ToUpperInvariant();
+        if (status != "" && !ProductCenterBiz.ValidOrderPoStatuses.Contains(status))
             return BadRequest(new { errorCode = "Ord_Ord_OrderPO_InvalidStatus", error = "Trạng thái đơn hàng không hợp lệ (PENDING / APPROVE / DELIVERY / FINISH / CANCEL)!" });
 
         if (r.TotalValOrdActual < 0 || r.TotalValDiscountActual < 0 || r.TotalValPaid < 0)
@@ -528,9 +528,13 @@ public class ApiV1Wave2Controller(AppDbContext db) : ControllerBase
         {
             if (await db.OrderPos.AnyAsync(x => x.OrderPoNo == poNo))
                 return BadRequest(new { errorCode = "Ord_Ord_OrderPO_DuplicateOrderPONo", error = $"Số đơn hàng \"{poNo}\" đã tồn tại!" });
-            entity = new OrderPo { CreatedAt = DateTime.UtcNow, CreateBy = r.CreateBy ?? User?.Identity?.Name ?? "system" };
+            entity = new OrderPo { OrdStatus = "PENDING", CreatedAt = DateTime.UtcNow, CreateBy = r.CreateBy ?? User?.Identity?.Name ?? "system" };
             db.OrderPos.Add(entity);
         }
+        // Lưu đơn không được tự duyệt: trạng thái chỉ đổi qua /approve và /status.
+        if (status != "" && status != entity.OrdStatus)
+            return BadRequest(new { errorCode = "Ord_Ord_OrderPO_InvalidStatusTransition", error = "Không đổi trạng thái khi lưu đơn. Hãy dùng nút Phê duyệt, Giao hàng, Hoàn thành hoặc Hủy." });
+        var approvedTotal = entity.OrdStatus == "PENDING" ? (decimal?)null : entity.TotalPriceAfterDiscount;
 
         // Tự tra tên vùng nếu client chỉ gửi AreaCode
         var areaName = r.AreaName?.Trim();
@@ -546,7 +550,6 @@ public class ApiV1Wave2Controller(AppDbContext db) : ControllerBase
         entity.DealerCode = r.DealerCode?.Trim();
         entity.DealerSubName = r.DealerSubName?.Trim();
         entity.CustomerCode = r.CustomerCode?.Trim();
-        entity.OrdStatus = status;
         entity.OrderDate = string.IsNullOrWhiteSpace(r.OrderDate) ? DateTime.UtcNow.ToString("yyyy-MM-dd") : r.OrderDate.Trim();
         entity.Remark = r.Remark?.Trim();
         entity.UpdatedAt = DateTime.UtcNow;
@@ -622,6 +625,9 @@ public class ApiV1Wave2Controller(AppDbContext db) : ControllerBase
             entity.TotalValRemain = remain;
         }
 
+        if (approvedTotal is { } was && was != entity.TotalPriceAfterDiscount)
+            return BadRequest(new { errorCode = "Ord_Ord_OrderPO_LockedAfterApprove", error = $"Đơn đã duyệt với giá trị {was:N0} đ nên không đổi được tổng tiền. Chỉ cập nhật được số đã thanh toán và ghi chú." });
+
         await db.SaveChangesAsync();
         return Ok(new { id = entity.Id, order = ToOrderPoDto(entity) });
     }
@@ -640,7 +646,7 @@ public class ApiV1Wave2Controller(AppDbContext db) : ControllerBase
         var o = await db.OrderPos.Include(x => x.Items).FirstOrDefaultAsync(x => x.Id == id);
         if (o == null)
             return NotFound(new { errorCode = "Ord_Ord_OrderPO_NotFound", error = "Không tìm thấy đơn đặt hàng PO." });
-        if (o.OrdStatus is "APPROVE" or "CANCEL" or "FINISH")
+        if (o.OrdStatus != "PENDING")
             return BadRequest(new { errorCode = "Ord_Ord_OrderPO_InvalidStatusTransition", error = $"Không thể duyệt đơn hàng đang ở trạng thái {o.OrdStatus}!" });
 
         o.OrdStatus = "APPROVE";
@@ -660,8 +666,8 @@ public class ApiV1Wave2Controller(AppDbContext db) : ControllerBase
         var target = (r.OrdStatus ?? "").Trim().ToUpperInvariant();
         if (!ProductCenterBiz.ValidOrderPoStatuses.Contains(target))
             return BadRequest(new { errorCode = "Ord_Ord_OrderPO_InvalidStatus", error = "Trạng thái đích không hợp lệ!" });
-        if (o.OrdStatus == "FINISH" && target == "CANCEL")
-            return BadRequest(new { errorCode = "Ord_Ord_OrderPO_InvalidStatusTransition", error = "Đơn hàng đã hoàn thành (FINISH) không thể hủy!" });
+        if ((o.OrdStatus, target) is not (("PENDING", "APPROVE" or "CANCEL") or ("APPROVE", "DELIVERY" or "CANCEL") or ("DELIVERY", "FINISH" or "CANCEL")))
+            return BadRequest(new { errorCode = "Ord_Ord_OrderPO_InvalidStatusTransition", error = $"Không thể chuyển đơn từ {o.OrdStatus} sang {target}!" });
 
         o.OrdStatus = target;
         if (target == "APPROVE") { o.ApprovedBy = User?.Identity?.Name ?? "admin"; o.ApprovedDTimeUtc = DateTime.UtcNow; }

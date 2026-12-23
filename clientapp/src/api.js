@@ -6,6 +6,8 @@ export function getApiKey() {
 }
 
 export function setApiKey(key, orgName = '') {
+  // Thẻ <img> không gửi được header X-Api-Key: máy chủ đọc tổ chức từ cookie này.
+  document.cookie = `org_key=${encodeURIComponent(key || '')}; path=/; SameSite=Lax${key ? '' : '; max-age=0'}`
   try {
     if (key) {
       localStorage.setItem('minipim_api_key', key)

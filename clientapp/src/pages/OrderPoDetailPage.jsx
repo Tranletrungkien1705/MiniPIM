@@ -386,13 +386,7 @@ export default function OrderPoDetailPage() {
                 <Field label="Số đơn hàng PO *"><input value={po.orderPoNo || ''} onChange={e => setPo({ ...po, orderPoNo: e.target.value })} placeholder="VD: PO-2026-0099" /></Field>
                 <Field label="Ngày lập đơn"><input type="date" value={po.orderDate || ''} onChange={e => setPo({ ...po, orderDate: e.target.value })} /></Field>
                 <Field label="Trạng thái đơn">
-                  <select value={po.ordStatus} onChange={e => setPo({ ...po, ordStatus: e.target.value })}>
-                    <option value="PENDING">Chờ duyệt (PENDING)</option>
-                    <option value="APPROVE">Đã duyệt (APPROVE)</option>
-                    <option value="DELIVERY">Đang giao hàng (DELIVERY)</option>
-                    <option value="FINISH">Hoàn thành (FINISH)</option>
-                    <option value="CANCEL">Đã hủy (CANCEL)</option>
-                  </select>
+                  <OrderStatusBadge status={po.ordStatus} />
                 </Field>
               </div>
               <div className="form-grid-2" style={{ marginTop: 12 }}>

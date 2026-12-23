@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { api, buildProductSvgDataUrl, fmtDateTime, fmtMoney, mapAuditEntryForDrawer, MASTER_BRANDS, MASTER_UOMS, MASTER_VAT_RATES, parseJsonSafe, PIM_AUDIT_FIELD_LABELS, readFileAsDataUrl, splitMediaUrls } from '../api'
+import { api, buildProductSvgDataUrl, fmtDateTime, fmtMoney, mapAuditEntryForDrawer, MASTER_BRANDS, MASTER_UOMS, MASTER_VAT_RATES, parseJsonSafe, PIM_AUDIT_FIELD_LABELS, splitMediaUrls } from '../api'
 import {
   ApprovalStatusBadge,
   CompletenessBadge,
@@ -243,11 +243,12 @@ export default function ProductDetailPage() {
   const handleInlineMediaFile = async (kind, file) => {
     if (!file) return
     try {
-      const dataUrl = await readFileAsDataUrl(file)
-      if (kind === 'image') up('imageUrl', dataUrl)
-      else if (kind === 'video') setInlineVideoUrl(dataUrl)
-      else if (kind === 'pdf') setInlinePdfUrl(dataUrl)
-      setMsg({ ok: true, text: `Đã nạp tệp ${file.name} vào hồ sơ sản phẩm.` })
+      const { data } = await api.uploadMediaFile(file, kind === 'image' ? 'Images' : 'Files')
+      const url = data.asset.urlPath
+      if (kind === 'image') up('imageUrl', url)
+      else if (kind === 'video') setInlineVideoUrl(url)
+      else if (kind === 'pdf') setInlinePdfUrl(url)
+      setMsg({ ok: true, text: `Đã tải tệp ${file.name} lên. Bấm Lưu để gắn vào hồ sơ sản phẩm.` })
     } catch (err) {
       setMsg({ ok: false, text: err.message })
     }
@@ -364,7 +365,6 @@ export default function ProductDetailPage() {
         description: p.description || null,
         flagActive: p.flagActive,
         status: p.flagActive === '0' ? 1 : 0,
-        approvalStatus: p.approvalStatus || (isNew ? 'Draft' : undefined),
         weightGram: Number(p.weightGram) || 0,
         lengthCm: Number(p.lengthCm) || 0,
         widthCm: Number(p.widthCm) || 0,
@@ -379,7 +379,7 @@ export default function ProductDetailPage() {
           componentCode: b.componentCode,
           componentCodeUser: b.componentCodeUser || b.componentCode,
           componentName: b.componentName,
-          quantity: Number(b.quantity) || 1,
+          quantity: b.quantity === "" || b.quantity == null ? 1 : Number(b.quantity),
           scrapPct: Number(b.scrapPct) || 0,
           uom: b.uom || 'cái',
           upBuy: Number(b.upBuy) || 0,

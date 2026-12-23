@@ -1,40 +1,40 @@
 /**
- * DashboardPage.jsx — Bảng điều hành tổng quan ProductCenter PIM Pro.
- * Hiển thị KPI doanh nghiệp, biểu đồ cột sản phẩm theo nhóm (EnterpriseBarChart),
- * biểu đồ Donut cơ cấu ROOT/BASE/L2PRD/COMBO/BOM (EnterpriseDonutChart),
- * danh sách đơn hàng PO gần đây và trình kiểm tra Public Catalog API.
+ * DashboardPage.jsx: phòng trưng bày sản phẩm. Số lớn là số mặt hàng đủ thông tin; sáu vật trong cảnh là sáu mặt hàng đang cần bổ sung nhất.
+ * Mỗi nguồn dữ liệu tải và báo lỗi riêng, một API hỏng không làm trống cả trang.
  */
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, fmtMoney } from '../api'
-import { Flash, OrderStatusBadge } from '../components/UiKit'
-import { EnterpriseBarChart, EnterpriseDonutChart, Icon } from '../components/EnterprisePrimitives'
+import { OrderStatusBadge } from '../components/UiKit'
+import { Icon } from '../components/EnterprisePrimitives'
 import { VinaWorkflowMap, useVinaPageExport } from '../vinacore-ui/index.js'
+import { VinaScene } from '../scene/VinaScene.jsx'
+import '@fontsource-variable/fraunces/wght.css'
+import './dashboard.css'
 
-/**
- * Trang Tổng quan Điều hành PIM (Executive Dashboard).
- */
+const ENOUGH = 90 // ngưỡng "đủ thông tin" của bước kiểm định trong quy trình
+
+const SOURCES = {
+  ready: () => api.syndicationReadiness(),
+  products: () => api.products(),
+  approvals: () => api.approvalsCenter(),
+  orders: () => api.orderPos(),
+  outbox: () => api.syndicationOutbox({ limit: 200 }),
+  prices: () => api.specPrices({ flagActive: '1' }),
+  media: () => api.mediaList({ includeFolders: false }),
+  dash: () => api.dashboard()
+}
+
+function Part({ of, height, children }) {
+  if (of.failed) return <p className="gl-failed" role="alert">Không tải được phần này. <button type="button" className="gl-link" onClick={of.retry}>Thử lại</button></p>
+  if (!of.data) return <div className="vc-skel" style={{ height }} role="status" aria-label="Đang tải" />
+  return children
+}
+
 export default function DashboardPage() {
   const nav = useNavigate()
-  const [dash, setDash] = useState(null)
-  const [cache, setCache] = useState('')
-  const [products, setProducts] = useState([])
-  const [customers, setCustomers] = useState([])
-  const [orders, setOrders] = useState({ items: [], count: 0, totals: {} })
-  const [areas, setAreas] = useState([])
-  const [mediaCount, setMediaCount] = useState(0)
-  const [pipeStats, setPipeStats] = useState({
-    specPricesCount: 0,
-    pendingApprovalCount: 0,
-    outboxTotal: 0,
-    outboxFailedCount: 0,
-    readySkus: 0,
-    avgCompleteness: 0,
-    marginAlertCount: 0
-  })
-  const [err, setErr] = useState('')
-  const [catalogCode, setCatalogCode] = useState('PT-LOC-DAU')
-  const [catalogData, setCatalogData] = useState(null)
+  const [data, setData] = useState({})
+  const [failed, setFailed] = useState({})
 
   useVinaPageExport({
     title: 'Bảng điều hành Quản trị Danh mục (PIM)',
@@ -42,385 +42,131 @@ export default function DashboardPage() {
     onExportPdf: () => api.exportPimPdf()
   }, [])
 
-  const load = async () => {
-    setErr('')
-    try {
-      const [dRes, pRes, cRes, oRes, aRes, mRes] = await Promise.all([
-        api.dashboard(),
-        api.products(),
-        api.customers(),
-        api.orderPos(),
-        api.areas(),
-        api.mediaList({ includeFolders: false })
-      ])
-      setDash(dRes.data)
-      setCache(dRes.cache || '')
-      setProducts(pRes.data || [])
-      setCustomers(cRes.data || [])
-      setOrders(oRes.data || { items: [], count: 0, totals: {} })
-      setAreas(aRes.data || [])
-      setMediaCount(mRes.data?.count || (mRes.data?.items || []).length || 0)
+  const load = useCallback((key) => {
+    setFailed(f => ({ ...f, [key]: false }))
+    // Máy chủ vừa thức dậy trả lỗi 5xx vài giây đầu: thử lại ngầm rồi mới báo. Lỗi quyền (4xx) báo ngay.
+    const attempt = (left) => SOURCES[key]().then(r => setData(d => ({ ...d, [key]: r.data || {} }))).catch(e => (left && !(e.status < 500) ? setTimeout(() => attempt(left - 1), 2500) : setFailed(f => ({ ...f, [key]: true }))))
+    attempt(8)
+  }, [])
+  useEffect(() => { Object.keys(SOURCES).forEach(load) }, [load])
+  const part = (key) => ({ data: data[key], failed: failed[key], retry: () => load(key) })
 
-      const [spRes, appRes, rdRes, obRes, biRes] = await Promise.allSettled([
-        api.specPrices({ flagActive: '1' }),
-        api.approvalsCenter(),
-        api.syndicationReadiness(),
-        api.syndicationOutbox({ limit: 50 }),
-        api.pimBiReport()
-      ])
-      const val = (r) => (r.status === 'fulfilled' ? r.value?.data : null)
-      const spData = val(spRes)
-      const appData = val(appRes)
-      const rdData = val(rdRes)
-      const obData = val(obRes)
-      const biData = val(biRes)
+  const rows = useMemo(() => data.ready?.items || [], [data.ready])
+  const images = useMemo(() => new Map((Array.isArray(data.products) ? data.products : []).map(p => [p.code, p.imageUrl])), [data.products])
+  const enough = rows.filter(r => r.completenessScore >= ENOUGH).length
+  const weakest = useMemo(() => [...rows].sort((a, b) => a.completenessScore - b.completenessScore || a.code.localeCompare(b.code)).slice(0, 6), [rows])
+  const works = useMemo(() => (data.ready && (data.products || failed.products) ? weakest.map(r => ({ code: r.code, name: r.name, score: r.completenessScore, image: images.get(r.code) })) : undefined), [data.ready, data.products, failed.products, weakest, images])
 
-      const obItems = obData?.items || []
-      const outboxFailedCount = obItems.filter(x => x.readinessStatus === 'BLOCKED' || x.readinessStatus === 'FAILED').length
-      const pendingApprovalCount = (appData?.pendingProducts?.length || 0) + (appData?.pendingOrders?.length || 0)
-      const marginAlertCount = (biData?.skuRows || []).filter(x => x.marginErosionAlert).length
+  const missing = useMemo(() => {
+    const n = new Map()
+    rows.forEach(r => (r.missingFields || []).forEach(f => n.set(f, (n.get(f) || 0) + 1)))
+    return [...n].sort((a, b) => b[1] - a[1]).slice(0, 6)
+  }, [rows])
+  const groups = useMemo(() => {
+    const g = new Map()
+    rows.forEach(r => { const x = g.get(r.groupName) || { sum: 0, n: 0 }; x.sum += r.completenessScore; x.n += 1; g.set(r.groupName, x) })
+    return [...g].map(([name, x]) => ({ name: name === '—' ? 'Chưa phân nhóm' : name, n: x.n, avg: Math.round(x.sum / x.n) })).sort((a, b) => a.avg - b.avg)
+  }, [rows])
 
-      setPipeStats({
-        specPricesCount: spData?.activeCount ?? spData?.count ?? (spData?.items?.length || 0),
-        pendingApprovalCount,
-        outboxTotal: obData?.count ?? obItems.length,
-        outboxFailedCount,
-        readySkus: rdData?.summary?.readySkus ?? 0,
-        avgCompleteness: rdData?.summary?.avgCompleteness ?? 0,
-        marginAlertCount
-      })
-    } catch (e) {
-      setErr(e.message)
-    }
-  }
+  const sum = data.approvals?.summary
+  const blocked = (data.outbox?.items || []).filter(x => ['BLOCKED', 'FAILED'].includes(x.readinessStatus)).length
+  const todos = [
+    sum && { n: sum.reviewProducts, label: 'hồ sơ hàng hóa chờ duyệt', to: '/approvals' },
+    sum && { n: sum.draftProducts, label: 'hồ sơ còn là bản nháp', to: '/approvals' },
+    sum && { n: sum.pendingOrders, label: 'đơn đại lý chờ duyệt', to: '/orders' },
+    sum && { n: sum.priceAlerts, label: 'bảng giá thấp hơn giá vốn', to: '/spec-prices' },
+    data.outbox && { n: blocked, label: 'lượt gửi kênh bán bị chặn', to: '/reports?tab=syndication' }
+  ].filter(t => t && t.n > 0)
 
-  useEffect(() => { load() }, [])
-
-  const inspectCatalog = async (code) => {
-    try {
-      const r = await api.publicProduct(code || catalogCode)
-      setCatalogData(r.data)
-    } catch (e) {
-      setCatalogData({ error: e.message })
-    }
-  }
-
-  // Dữ liệu biểu đồ cột: Sản phẩm theo nhóm hàng
-  const groupBarData = useMemo(() => {
-    const map = new Map()
-    products.forEach(p => {
-      const g = p.group || 'Chưa phân nhóm'
-      map.set(g, (map.get(g) || 0) + 1)
-    })
-    const palette = ['#059669', '#10b981', '#0284c7', '#0d9488', '#d97706', '#6366f1', '#14b8a6', '#0f766e']
-    return Array.from(map.entries())
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 8)
-      .map(([label, value], i) => ({ label, value, color: palette[i % palette.length] }))
-  }, [products])
-
-  // Dữ liệu biểu đồ Donut: Cơ cấu ROOT / BASE / L2PRD / COMBO / BOM
-  const structureSlices = useMemo(() => {
-    const rootCount = products.filter(p => (p.productLevelSys || 'ROOTPRD') === 'ROOTPRD' && p.productType !== 'COMBO').length
-    const baseCount = products.filter(p => p.productLevelSys === 'BASEPRD').length
-    const l2Count = products.reduce((sum, p) => sum + (p.unitsCount ?? (p.units ? p.units.length : Math.max(0, (p.countPrdBase ?? 1) - 1))), 0)
-    const comboCount = products.filter(p => p.productType === 'COMBO').length
-    const bomCount = dash?.withBom ?? products.filter(p => (p.bomCount ?? 0) > 0).length
-    return [
-      { label: 'ROOT (ROOTPRD)', value: rootCount, color: '#059669' },
-      { label: 'BASE (BASEPRD)', value: baseCount, color: '#0284c7' },
-      { label: 'L2PRD (ĐVT phụ)', value: l2Count, color: '#10b981' },
-      { label: 'COMBO (Gói)', value: comboCount, color: '#d97706' },
-      { label: 'BOM (Có định mức)', value: bomCount, color: '#6366f1' }
-    ]
-  }, [products, dash])
-
-  const activePct = (dash?.products || products.length) > 0
-    ? Math.round(((dash?.active ?? 0) / (dash?.products ?? products.length)) * 100)
-    : 0
-
-  const workflowSteps = [
-    {
-      id: 'b1',
-      stepNo: 1,
-      phase: 'input',
-      title: 'Thương hiệu, ĐVT, VAT & Danh mục',
-      subtitle: `${dash?.groups ?? 0} nhóm sản phẩm · ${areas.length} địa bàn & danh mục Master nền`,
-      role: 'Quản trị',
-      count: (dash?.groups ?? 0) + areas.length,
-      countLabel: 'danh mục',
-      status: 'ok',
-      to: '/groups?tab=groups'
-    },
-    {
-      id: 'b2',
-      stepNo: 2,
-      phase: 'input',
-      title: 'Khởi tạo SKU & Định mức BOM',
-      subtitle: `${dash?.products ?? products.length} SKU chuẩn hóa · ${dash?.withBom ?? 0} SKU có cấu trúc BOM`,
-      role: 'Sản phẩm',
-      count: dash?.products ?? products.length,
-      countLabel: 'SKU',
-      status: 'ok',
-      to: '/products'
-    },
-    {
-      id: 'b3',
-      stepNo: 3,
-      phase: 'process',
-      title: 'Làm giàu Nội dung & Kho ảnh DAM',
-      subtitle: `${mediaCount} tài nguyên DAM · Độ hoàn thiện TB ${pipeStats.avgCompleteness}%`,
-      role: 'Content',
-      count: mediaCount,
-      countLabel: 'tài nguyên',
-      status: 'ok',
-      to: '/media'
-    },
-    {
-      id: 'b4',
-      stepNo: 4,
-      phase: 'approve',
-      title: 'Kiểm định Độ hoàn thiện >=90% & ECO',
-      subtitle: `${pipeStats.pendingApprovalCount} hồ sơ SKU / PO đang chờ duyệt ECO`,
-      role: 'Kiểm soát',
-      count: pipeStats.pendingApprovalCount,
-      pendingCount: pipeStats.pendingApprovalCount,
-      countLabel: 'chờ duyệt',
-      status: pipeStats.pendingApprovalCount > 0 ? 'warn' : 'ok',
-      to: '/approvals',
-      passLabel: 'Bảng giá SpecPrice',
-      passRoute: '/spec-prices',
-      failLabel: 'Bổ sung SKU / DAM',
-      failRoute: '/products'
-    },
-    {
-      id: 'b5',
-      stepNo: 5,
-      phase: 'process',
-      title: 'Phiên bản hóa & Bảng giá SpecPrice',
-      subtitle: `${pipeStats.specPricesCount} bảng giá quy cách hiệu lực theo ĐVT & khu vực`,
-      role: 'Pricing',
-      count: pipeStats.specPricesCount,
-      countLabel: 'bảng giá',
-      status: 'ok',
-      to: '/spec-prices'
-    },
-    {
-      id: 'b6',
-      stepNo: 6,
-      phase: 'finance',
-      title: 'Đồng bộ Đa kênh Outbox & DLQ Retry',
-      subtitle: `${pipeStats.outboxTotal} lượt đồng bộ Shopee/TikTok/Web · ${pipeStats.outboxFailedCount} lỗi DLQ`,
-      role: 'Vận hành',
-      count: pipeStats.outboxTotal,
-      pendingCount: pipeStats.outboxFailedCount,
-      countLabel: pipeStats.outboxFailedCount > 0 ? 'lỗi DLQ' : 'outbox',
-      status: pipeStats.outboxFailedCount > 0 ? 'danger' : 'ok',
-      to: '/reports?tab=syndication',
-      passLabel: 'Scorecard BI',
-      passRoute: '/reports?tab=completeness',
-      failLabel: 'Xem lỗi Outbox DLQ',
-      failRoute: '/reports?tab=syndication'
-    },
-    {
-      id: 'b7',
-      stepNo: 7,
-      phase: 'done',
-      title: 'Scorecard Độ phủ & Biên lợi nhuận BOM',
-      subtitle: `${pipeStats.readySkus || (dash?.active ?? 0)} SKU đạt chuẩn kênh · ${pipeStats.marginAlertCount} cảnh báo biên LN`,
-      role: 'Quản lý',
-      count: pipeStats.readySkus || (dash?.active ?? 0),
-      countLabel: 'SKU đạt chuẩn',
-      status: 'ok',
-      to: '/reports?tab=completeness'
-    }
+  const orders = data.orders?.items || []
+  const dash = data.dash
+  const n = (v) => (v === undefined || v === null ? '…' : v)
+  const steps = [
+    { id: 'b1', stepNo: 1, phase: 'input', title: 'Danh mục nền', subtitle: 'Nhóm hàng, thương hiệu, đơn vị tính, thuế', role: 'Quản trị', count: n(dash?.groups), countLabel: 'nhóm', status: 'ok', to: '/groups?tab=groups' },
+    { id: 'b2', stepNo: 2, phase: 'input', title: 'Tạo hàng hóa và định mức', subtitle: `${n(dash?.withBom)} mặt hàng có định mức`, role: 'Sản phẩm', count: n(dash?.products), countLabel: 'mặt hàng', status: 'ok', to: '/products' },
+    { id: 'b3', stepNo: 3, phase: 'process', title: 'Bổ sung nội dung và ảnh', subtitle: 'Ảnh, tài liệu, thông số', role: 'Nội dung', count: n(data.media?.count), countLabel: 'tệp', status: 'ok', to: '/media' },
+    { id: 'b4', stepNo: 4, phase: 'approve', title: `Kiểm định đủ ${ENOUGH}% và duyệt`, subtitle: 'Người duyệt khác người trình', role: 'Kiểm soát', count: n(sum?.reviewProducts), pendingCount: sum?.reviewProducts || undefined, countLabel: 'chờ duyệt', status: sum?.reviewProducts > 0 ? 'warn' : 'ok', to: '/approvals', passLabel: 'Bảng giá', passRoute: '/spec-prices', failLabel: 'Bổ sung hồ sơ', failRoute: '/products' },
+    { id: 'b5', stepNo: 5, phase: 'process', title: 'Đặt giá theo quy cách', subtitle: 'Theo đơn vị tính và khu vực', role: 'Giá bán', count: n(data.prices?.activeCount ?? data.prices?.count ?? data.prices?.items?.length), countLabel: 'bảng giá', status: 'ok', to: '/spec-prices' },
+    { id: 'b6', stepNo: 6, phase: 'finance', title: 'Gửi sang kênh bán', subtitle: 'Sàn, website và app bán hàng', role: 'Vận hành', count: n(data.outbox?.count), pendingCount: blocked || undefined, countLabel: 'lượt gửi', status: blocked > 0 ? 'danger' : 'ok', to: '/reports?tab=syndication', failLabel: 'Xem lượt bị chặn', failRoute: '/reports?tab=syndication' },
+    { id: 'b7', stepNo: 7, phase: 'done', title: 'Đo độ đủ và biên lợi nhuận', subtitle: 'Theo mặt hàng và định mức', role: 'Quản lý', count: data.ready ? enough : '…', countLabel: 'mặt hàng đủ', status: 'ok', to: '/reports?tab=completeness' }
   ]
 
   return (
-    <>
-      <div className="toolbar">
-        <div>
-          <h1 style={{ margin: 0 }}>Bảng điều hành Quản trị Danh mục (PIM)</h1>
-          <div className="muted">Quản trị tập trung SKU, đơn vị quy đổi, định mức BOM, bảng giá, khách hàng &amp; đơn đặt hàng đại lý</div>
+    <div className="gl" data-dash="tap-chi">
+      <section className="gl-cover">
+        <VinaScene className="gl-scene" load={() => import('../scene/gallery.js')} data={works} label="Sáu mặt hàng cần bổ sung thông tin nhất"
+          items={weakest.map(r => ({ label: r.name, note: `đủ ${r.completenessScore}%` }))} onPick={(i) => weakest[i] && nav(`/products/${weakest[i].id}`)} />
+        <div className="gl-title">
+          <Part of={part('ready')} height={190}>
+            <h1><span className="gl-num">{enough}</span> trên {rows.length} sản phẩm đủ thông tin</h1>
+            <p>{rows.length === 0 ? 'Chưa có mặt hàng nào trong danh mục.' : `Trung bình mỗi hồ sơ đạt ${Number(data.ready?.summary?.avgCompleteness ?? 0).toLocaleString('vi-VN')}%.`}</p>
+          </Part>
+          <button type="button" className="gl-cta" onClick={() => nav('/products/new')}>Thêm hàng hóa</button>
         </div>
-        <div className="sp" />
-        {cache && <span className="pill">Bộ nhớ đệm: {cache}</span>}
-        <button className="btn ghost sm" onClick={load}><Icon name="refresh" size={14} /> Làm mới</button>
-        <button className="btn sm" onClick={() => nav('/products')}><Icon name="plus" size={14} /> Quản lý hàng hóa</button>
-      </div>
+      </section>
 
-      {err && <Flash msg={{ ok: false, text: err }} />}
-      {!dash && !err && <p className="muted">Đang tải dữ liệu tổng quan hệ thống PIM…</p>}
-      {(dash || err) && (
-        <>
-      <VinaWorkflowMap
-        title="Luồng Quản trị Danh mục & Phân phối Đa kênh PIM (7 Bước Đầu – Cuối)"
-        subtitle="Từ Danh mục nền & Khởi tạo SKU/BOM → Làm giàu DAM → Kiểm định >=90% & ECO → SpecPrice → Outbox Đa kênh & Scorecard BOM."
-        steps={workflowSteps}
-        activeStepId={pipeStats.outboxFailedCount > 0 ? 'b6' : pipeStats.pendingApprovalCount > 0 ? 'b4' : 'b2'}
-        onSelectStep={(step) => {
-          const target = step?.route || step?.to
-          if (target) nav(target)
-        }}
-      />
+      <section className="gl-spread">
+        <div className="gl-todo">
+          <h2>Cần làm ngay</h2>
+          <Part of={part('approvals')} height={220}>
+            {todos.length === 0 ? <p className="gl-quiet">Không còn việc nào chờ xử lý.</p> : (
+              <ol>{todos.map(t => <li key={t.label}><button type="button" onClick={() => nav(t.to)}><b>{t.n}</b><span>{t.label}</span><Icon name="chevronRight" size={16} /></button></li>)}</ol>
+            )}
+          </Part>
+        </div>
+        <div className="gl-miss">
+          <h2>Thông tin hay bị thiếu</h2>
+          <Part of={part('ready')} height={220}>
+            {missing.length === 0 ? <p className="gl-quiet">Mọi hồ sơ đều đủ thông tin.</p> : (
+              <ul>{missing.map(([f, c]) => <li key={f}><span>{f}</span><i style={{ '--w': `${(c / rows.length) * 100}%` }} /><b>{c}</b></li>)}</ul>
+            )}
+          </Part>
+        </div>
+      </section>
 
-      <div className="kpi-grid">
-        <div className="kpi">
-          <div className="kpi-top">
-            <span className="kpi-label">Tổng hàng hóa (SKU)</span>
-            <span className="kpi-icon"><Icon name="package" /></span>
+      <section className="gl-room">
+        <header><h2>Sáu hồ sơ cần bổ sung</h2><button type="button" className="gl-link" onClick={() => nav('/reports?tab=completeness')}>Xem cả danh mục</button></header>
+        <Part of={part('ready')} height={420}>
+          <div className="gl-hang">
+            {weakest.map(r => (
+              <button type="button" key={r.id} onClick={() => nav(`/products/${r.id}`)}>
+{images.get(r.code) ? <img src={images.get(r.code)} alt={r.name} loading="lazy" onError={(e) => { e.currentTarget.replaceWith(Object.assign(document.createElement('span'), { className: 'gl-noimg', textContent: 'Ảnh không mở được' })) }} /> : <span className="gl-noimg">Chưa có ảnh</span>}
+                <strong>{r.name}</strong>
+                <span className="gl-score">{r.completenessScore}%</span>
+                <span className="gl-lack">{(r.missingFields || []).length ? `Thiếu ${(r.missingFields || []).slice(0, 2).join(', ')}${r.missingFields.length > 2 ? ` và ${r.missingFields.length - 2} mục khác` : ''}` : 'Đã đủ thông tin'}</span>
+              </button>
+            ))}
           </div>
-          <div className="kpi-val">{dash?.products ?? products.length}</div>
-          <div className="kpi-sub">
-            <span>Đang kinh doanh: <b>{dash?.active ?? 0}</b></span>
-            <span className="delta-up">{activePct}% Hoạt động</span>
-          </div>
-        </div>
+        </Part>
+      </section>
 
-        <div className="kpi">
-          <div className="kpi-top">
-            <span className="kpi-label">Nhóm &amp; Định mức BOM</span>
-            <span className="kpi-icon"><Icon name="layers" /></span>
-          </div>
-          <div className="kpi-val">{dash?.groups ?? 0}</div>
-          <div className="kpi-sub">
-            <span>Sản phẩm có BOM: <b>{dash?.withBom ?? 0}</b></span>
-            <span className="pill">Chuẩn hóa</span>
-          </div>
+      <section className="gl-spread gl-flip">
+        <div className="gl-groups">
+          <h2>Độ đủ theo nhóm hàng</h2>
+          <Part of={part('ready')} height={300}>
+            <ul>{groups.map(g => <li key={g.name}><span>{g.name}<small>{g.n} mặt hàng</small></span><i style={{ '--w': `${g.avg}%` }} /><b>{g.avg}%</b></li>)}</ul>
+          </Part>
         </div>
+        <div className="gl-orders">
+          <header><h2>Đơn đại lý mới</h2><button type="button" className="gl-link" onClick={() => nav('/orders')}>Tất cả đơn</button></header>
+          <Part of={part('orders')} height={300}>
+            {orders.length === 0 ? <p className="gl-quiet">Chưa có đơn nào.</p> : (
+              <>
+                <ul>{orders.slice(0, 5).map(o => (
+                  <li key={o.id}><button type="button" onClick={() => nav(`/order-pos/${o.id}`)}>
+                    <span><strong>{o.dealerSubName || o.dealerCode || o.orderPoNo}</strong><small>{o.orderPoNo}</small></span>
+                    <OrderStatusBadge status={o.ordStatus} />
+                    <span className="gl-money"><b>{fmtMoney(o.totalPriceAfterDiscount)}</b><small>{o.totalValRemain > 0 ? `còn ${fmtMoney(o.totalValRemain)}` : 'đã trả đủ'}</small></span>
+                  </button></li>
+                ))}</ul>
+                <p className="gl-quiet">Tổng {fmtMoney(data.orders?.totals?.ttotalPriceAfterDiscount)}, đã thu {fmtMoney(data.orders?.totals?.ttotalValPaid)}.</p>
+              </>
+            )}
+          </Part>
+        </div>
+      </section>
 
-        <div className="kpi">
-          <div className="kpi-top">
-            <span className="kpi-label">Khách hàng &amp; Đối tác</span>
-            <span className="kpi-icon"><Icon name="users" /></span>
-          </div>
-          <div className="kpi-val">{customers.length}</div>
-          <div className="kpi-sub">
-            <span>Địa bàn hoạt động: <b>{areas.length}</b></span>
-            <span className="delta-up">3 miền</span>
-          </div>
-        </div>
-
-        <div className="kpi">
-          <div className="kpi-top">
-            <span className="kpi-label">Đơn đặt hàng đại lý (PO)</span>
-            <span className="kpi-icon"><Icon name="order" /></span>
-          </div>
-          <div className="kpi-val">{orders.count ?? 0}</div>
-          <div className="kpi-sub">
-            <span>Sau CK: <b>{fmtMoney(orders.totals?.ttotalPriceAfterDiscount)}</b></span>
-            <button type="button" className="btn xs ghost" onClick={() => nav('/orders')}>Chi tiết</button>
-          </div>
-        </div>
-
-        <div className="kpi">
-          <div className="kpi-top">
-            <span className="kpi-label">Kho Media &amp; Tài liệu</span>
-            <span className="kpi-icon"><Icon name="image" /></span>
-          </div>
-          <div className="kpi-val">{mediaCount}</div>
-          <div className="kpi-sub">
-            <span>Ảnh &amp; Tài liệu kỹ thuật</span>
-            <button type="button" className="btn xs ghost" onClick={() => nav('/media')}>Mở kho</button>
-          </div>
-        </div>
-      </div>
-
-      <div className="charts-grid">
-        <div className="card" style={{ marginBottom: 0 }}>
-          <div className="card-header">
-            <div>
-              <h2 className="card-title">Phân bổ sản phẩm theo Nhóm hàng</h2>
-              <div className="muted">Số lượng SKU chuẩn hóa theo từng nhóm sản phẩm</div>
-            </div>
-            <button className="btn xs ghost" onClick={() => nav('/groups')}>Quản lý nhóm</button>
-          </div>
-          {groupBarData.length === 0 ? (
-            <p className="muted">Chưa có dữ liệu nhóm sản phẩm.</p>
-          ) : (
-            <EnterpriseBarChart data={groupBarData} height={225} />
-          )}
-        </div>
-
-        <div className="card" style={{ marginBottom: 0 }}>
-          <div className="card-header">
-            <div>
-              <h2 className="card-title">Cơ cấu phân cấp &amp; loại hàng</h2>
-              <div className="muted">Sản phẩm gốc · Biến thể · ĐVT quy đổi · Combo · BOM</div>
-            </div>
-            <button className="btn xs ghost" onClick={() => nav('/hierarchy')}>Xem cây</button>
-          </div>
-          <EnterpriseDonutChart slices={structureSlices} centerLabel="Cấu trúc SP" />
-        </div>
-      </div>
-
-      <div className="card" style={{ marginTop: 18 }}>
-        <div className="card-header">
-          <div>
-            <h2 className="card-title">Đơn đặt hàng đại lý gần đây</h2>
-            <div className="muted">Tổng sau CK: <b>{fmtMoney(orders.totals?.ttotalPriceAfterDiscount)}</b> · Đã thu: <b>{fmtMoney(orders.totals?.ttotalValPaid)}</b> · Còn phải thu: <b>{fmtMoney(orders.totals?.ttotalValRemain)}</b></div>
-          </div>
-          <button className="btn ghost sm" onClick={() => nav('/orders')}>Quản lý tất cả đơn PO</button>
-        </div>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Số PO</th>
-                <th>Đại lý / Khách hàng</th>
-                <th>Khu vực</th>
-                <th>Sản phẩm đại diện</th>
-                <th className="right">TT sau CK</th>
-                <th className="right">Còn lại</th>
-                <th>Trạng thái</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(orders.items || []).slice(0, 6).map(o => (
-                <tr key={o.id} className="tr-click" onClick={() => nav('/orders')}>
-                  <td className="mono"><b>{o.orderPoNo}</b></td>
-                  <td>{o.dealerSubName || o.dealerCode || '—'}</td>
-                  <td>{o.areaName || o.areaCode || '—'}</td>
-                  <td>{o.productName || o.productCode || '—'}</td>
-                  <td className="right tnum">{fmtMoney(o.totalPriceAfterDiscount)}</td>
-                  <td className="right tnum">{fmtMoney(o.totalValRemain)}</td>
-                  <td><OrderStatusBadge status={o.ordStatus} /></td>
-                </tr>
-              ))}
-              {(orders.items || []).length === 0 && (
-                <tr><td colSpan={7} className="muted center">Chưa có đơn hàng PO.</td></tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <div className="card">
-        <div className="card-header">
-          <div>
-            <h2 className="card-title">Tra cứu nhanh Catalog Sản phẩm</h2>
-            <div className="muted">Kiểm tra thông tin SKU, thuộc tính và thành phần BOM theo mã hàng</div>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <input
-              style={{ width: 210 }}
-              value={catalogCode}
-              onChange={e => setCatalogCode(e.target.value)}
-              placeholder="Nhập mã SP (VD: PT-LOC-DAU)"
-            />
-            <button className="btn sm" onClick={() => inspectCatalog(catalogCode)}>Tra cứu mã SKU</button>
-          </div>
-        </div>
-        {catalogData ? (
-          <pre style={{ background: '#0f172a', color: '#e2e8f0', padding: 14, borderRadius: 10, overflowX: 'auto', fontSize: 12.5, margin: 0 }}>
-            {JSON.stringify(catalogData, null, 2)}
-          </pre>
-        ) : (
-          <div className="muted">Nhập mã sản phẩm bất kỳ và nhấn <b>Kiểm tra</b> để xem payload JSON chuẩn Public Catalog API.</div>
-        )}
-      </div>
-        </>
-      )}
-    </>
+      <VinaWorkflowMap title="Đường đi của một mặt hàng" subtitle="" steps={steps} activeStepId={blocked > 0 ? 'b6' : sum?.reviewProducts > 0 ? 'b4' : 'b2'} onSelectStep={(s) => { const to = s?.route || s?.to; if (to) nav(to) }} />
+    </div>
   )
 }

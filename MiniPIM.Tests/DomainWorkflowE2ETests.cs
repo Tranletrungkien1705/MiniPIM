@@ -221,6 +221,14 @@ public sealed class DomainWorkflowE2ETests
         var publishJson = await publishRes.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("Published", publishJson.GetProperty("approvalStatus").GetString());
 
+        // Lưu hồ sơ không được tự phát hành
+        var bypass = await host.Client.SendAsync(AuthReq(HttpMethod.Post, "/api/v1/products", "maker.pim", "Product Manager", new
+        {
+            code = "PIM-E2E-BYPASS", name = "Tự phát hành", productGrpCode = "PHANH", approvalStatus = "Published"
+        }));
+        bypass.EnsureSuccessStatusCode();
+        Assert.Equal("Draft", (await bypass.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("product").GetProperty("approvalStatus").GetString());
+
         // 5. Channel Readiness & Syndication Outbox Publish
         var readinessRes = await host.Client.SendAsync(AuthReq(HttpMethod.Get, "/api/v1/syndication/readiness?q=PIM-E2E-001", "checker.pim", "Admin"));
         readinessRes.EnsureSuccessStatusCode();

@@ -227,6 +227,9 @@ public class ApiV1Controller(IProductService svc, AppDbContext db, ICache cache,
                 return BadRequest(new { errorCode = "Mst_Product_Create_InvalidGTIN", error = $"Mã GTIN \"{gtin}\" đã tồn tại ở hàng hóa khác!" });
         }
 
+        if (r.CostPrice < 0 || r.SalePrice < 0 || (r.Units ?? []).Any(u => u.UpBuy < 0 || u.UpSell < 0))
+            return BadRequest(new { errorCode = "Mst_Product_InvalidPrice", error = "Giá mua và giá bán không được âm!" });
+
         // Guard 6: Định mức tồn kho hợp lệ
         if (r.QtyMinSt < 0 || r.QtyEffSt < 0 || r.QtyMaxSt < 0)
             return BadRequest(new { errorCode = "Mst_Product_InvalidStockQty", error = "Định mức tồn kho (Min/Eff/Max) không được âm!" });
@@ -262,6 +265,8 @@ public class ApiV1Controller(IProductService svc, AppDbContext db, ICache cache,
 
         // Guard 8: Luật COMBO & Prd_BOM (Mst_Product.js:49-59, zTemp.cs:2534-2658)
         var bomInput = (r.Bom ?? []).Where(b => !string.IsNullOrWhiteSpace(b.ComponentName) || !string.IsNullOrWhiteSpace(b.ComponentCode)).ToList();
+        if (bomInput.Any(b => b.Quantity <= 0))
+            return BadRequest(new { errorCode = "Mst_Product_InvalidBomQty", error = "Số lượng định mức của hàng thành phần phải > 0!" });
         var compProductMap = new Dictionary<string, Product>(StringComparer.OrdinalIgnoreCase);
         var compCodes = bomInput.Where(b => !string.IsNullOrWhiteSpace(b.ComponentCode)).Select(b => b.ComponentCode!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (compCodes.Count > 0)
@@ -301,10 +306,8 @@ public class ApiV1Controller(IProductService svc, AppDbContext db, ICache cache,
             ? (r.FlagActive == "0" ? ProductStatus.Inactive : ProductStatus.Active)
             : (ProductStatus)r.Status;
 
-        var approval = !string.IsNullOrWhiteSpace(r.ApprovalStatus)
-            ? ProductCenterBiz.NormalizeApprovalStatus(r.ApprovalStatus)
-            : "";
-        if (string.IsNullOrEmpty(approval) && r.Id == 0) approval = "Draft";
+        // Phát hành chỉ đi qua /workflow (người duyệt khác người trình): lưu hồ sơ không được tự đổi trạng thái duyệt.
+        var approval = r.Id == 0 ? "Draft" : "";
 
         var p = new Product
         {
@@ -445,6 +448,17 @@ public class ApiV1Controller(IProductService svc, AppDbContext db, ICache cache,
                 errorCode = "Mst_Product_Delete_InvalidDTimeUsed",
                 error = $"Hàng hóa \"{used.ProductCodeUser ?? used.Code}\" đã phát sinh giao dịch (DTimeUsed) không thể xóa!"
             });
+        var codes = rows.Select(p => p.Code).ToList();
+        var parent = await db.BomLines.FirstOrDefaultAsync(b => codes.Contains(b.ComponentCode) && !r.Ids.Contains(b.ProductId));
+        if (parent != null)
+            return BadRequest(new
+            {
+                errorCode = "Mst_Product_Delete_UsedInBom",
+                error = $"Hàng hóa \"{parent.ComponentCode}\" đang là thành phần định mức của \"{parent.ProductCodeParent}\", không thể xóa!"
+            });
+        var ordered = await db.OrderPos.Where(o => codes.Contains(o.ProductCode!) || o.Items.Any(i => codes.Contains(i.ProductCode))).Select(o => o.OrderPoNo).FirstOrDefaultAsync();
+        if (ordered != null)
+            return BadRequest(new { errorCode = "Mst_Product_Delete_UsedInOrder", error = $"Hàng hóa đang nằm trong đơn {ordered}, không thể xóa. Hãy dùng Ngừng kinh doanh." });
         db.Products.RemoveRange(rows);
         await db.SaveChangesAsync();
         return Ok(new { deleted = rows.Count });
@@ -957,6 +971,8 @@ public class ApiV1Controller(IProductService svc, AppDbContext db, ICache cache,
                 errorCode = "Mst_Customer_Delete_InvalidDtimeUsedNotNull",
                 error = $"Khách hàng \"{c.CustomerCode}\" đã phát sinh giao dịch (DTimeUsed) không thể xóa!"
             });
+        if (await OrderOfCustomerAsync([c.CustomerCode]) is { } po)
+            return BadRequest(new { errorCode = "Mst_Customer_Delete_UsedInOrder", error = $"Khách hàng \"{c.CustomerCode}\" đang có đơn {po}, không thể xóa." });
         db.Customers.Remove(c);
         await db.SaveChangesAsync();
         return Ok(new { deleted = 1 });
@@ -974,10 +990,15 @@ public class ApiV1Controller(IProductService svc, AppDbContext db, ICache cache,
                 errorCode = "Mst_Customer_Delete_InvalidDtimeUsedNotNull",
                 error = $"Khách hàng \"{used.CustomerCode}\" đã phát sinh giao dịch (DTimeUsed) không thể xóa!"
             });
+        if (await OrderOfCustomerAsync(rows.Select(c => c.CustomerCode).ToList()) is { } po)
+            return BadRequest(new { errorCode = "Mst_Customer_Delete_UsedInOrder", error = $"Có khách hàng đang có đơn {po}, không thể xóa." });
         db.Customers.RemoveRange(rows);
         await db.SaveChangesAsync();
         return Ok(new { deleted = rows.Count });
     }
+
+    private Task<string?> OrderOfCustomerAsync(List<string> codes) =>
+        db.OrderPos.Where(o => codes.Contains(o.CustomerCode!) || codes.Contains(o.DealerCode!)).Select(o => o.OrderPoNo).FirstOrDefaultAsync();
 
     private static IEnumerable<Customer> ApplyRemainingCustomerFilters(
         IEnumerable<Customer> rows,

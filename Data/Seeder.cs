@@ -54,11 +54,13 @@ public static class Seeder
             ("NGOAITHAT", "Ngoại thất & Thân vỏ"),
             ("DICHVU", "Dịch vụ kỹ thuật Garage")
         };
+        // Dữ liệu mẫu chỉ gieo khi chưa có hàng hóa nào: hàng mẫu người dùng đã xóa không được tự quay lại sau khi khởi động.
+        var firstRun = !await db.Products.AnyAsync();
         var existGroupCodes = (await db.Groups.Select(g => g.Code).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var addedGroups = false;
         foreach (var (code, name) in seedGroups)
         {
-            if (existGroupCodes.Add(code))
+            if (firstRun && existGroupCodes.Add(code))
             {
                 db.Groups.Add(new ProductGroup { Code = code, Name = name });
                 addedGroups = true;
@@ -99,7 +101,7 @@ public static class Seeder
         var addedProducts = false;
         foreach (var it in rootItems)
         {
-            if (!existProdCodes.Add(it.code)) continue;
+            if (!firstRun || !existProdCodes.Add(it.code)) continue;
             addedProducts = true;
             var p = new Product
             {
@@ -168,7 +170,7 @@ public static class Seeder
         }
 
         // Các biến thể BASEPRD (phục vụ LoadData.cshtml & Tab Hàng hóa cùng loại theo ProductCodeRoot)
-        if (existProdCodes.Add("PT-LOC-DAU-OEM"))
+        if (firstRun && existProdCodes.Add("PT-LOC-DAU-OEM"))
         {
             addedProducts = true;
             db.Products.Add(new Product
@@ -193,7 +195,7 @@ public static class Seeder
             });
         }
 
-        if (existProdCodes.Add("PT-LOP-BASE-18"))
+        if (firstRun && existProdCodes.Add("PT-LOP-BASE-18"))
         {
             addedProducts = true;
             db.Products.Add(new Product
@@ -218,7 +220,7 @@ public static class Seeder
         }
 
         // Các sản phẩm COMBO & BOM đa cấp (ProductIngredient / GetBOM / Multi-Level BOM Rollup)
-        if (existProdCodes.Add("SUB-BO-LOC"))
+        if (firstRun && existProdCodes.Add("SUB-BO-LOC"))
         {
             addedProducts = true;
             db.Products.Add(new Product
@@ -243,7 +245,7 @@ public static class Seeder
             });
         }
 
-        if (existProdCodes.Add("KIT-BD-PRO"))
+        if (firstRun && existProdCodes.Add("KIT-BD-PRO"))
         {
             addedProducts = true;
             db.Products.Add(new Product
@@ -268,7 +270,7 @@ public static class Seeder
             });
         }
 
-        if (existProdCodes.Add("COMBO-BD1"))
+        if (firstRun && existProdCodes.Add("COMBO-BD1"))
         {
             addedProducts = true;
             db.Products.Add(new Product
@@ -293,7 +295,7 @@ public static class Seeder
             });
         }
 
-        if (existProdCodes.Add("COMBO-BD2"))
+        if (firstRun && existProdCodes.Add("COMBO-BD2"))
         {
             addedProducts = true;
             db.Products.Add(new Product
@@ -320,7 +322,7 @@ public static class Seeder
             });
         }
 
-        if (existProdCodes.Add("COMBO-PHANH"))
+        if (firstRun && existProdCodes.Add("COMBO-PHANH"))
         {
             addedProducts = true;
             db.Products.Add(new Product
@@ -1163,31 +1165,11 @@ public static class Seeder
             if (pubs.Count > 0) await db.SaveChangesAsync();
         }
 
-        // 13. Đảm bảo toàn bộ sản phẩm đều có ảnh SVG Data URL hợp lệ (không 404) & đồng bộ DAM Asset
-        string[] palette = ["#0f766e", "#1d4ed8", "#b45309", "#7c3aed", "#be123c", "#047857", "#0369a1", "#a16207"];
-        var validMediaIds = (await db.MediaAssets.Where(m => !m.IsFolder).Select(m => m.Id).ToListAsync()).ToHashSet();
-        var allProdsImg = await db.Products.OrderBy(p => p.Id).ToListAsync();
-        var repairedImgs = false;
-        foreach (var pr in allProdsImg)
-        {
-            var cur = pr.ImageUrl?.Trim() ?? "";
-            var needsRepair = string.IsNullOrEmpty(cur);
-            if (!needsRepair && cur.StartsWith("/api/v1/media/", StringComparison.OrdinalIgnoreCase))
-            {
-                if (!cur.StartsWith("/api/v1/media/content/", StringComparison.OrdinalIgnoreCase))
-                {
-                    needsRepair = true;
-                }
-                else if (int.TryParse(cur["/api/v1/media/content/".Length..], out var mid) && !validMediaIds.Contains(mid))
-                {
-                    needsRepair = true;
-                }
-            }
-            if (!needsRepair) continue;
-            pr.ImageUrl = BuildInlineSvgDataUrl(pr.Code, pr.Name, palette[Math.Abs(pr.Id) % palette.Length]);
-            repairedImgs = true;
-        }
-        if (repairedImgs) await db.SaveChangesAsync();
+        // 13. Thay ảnh chữ của bản cũ bằng hình minh họa. Ảnh người dùng tải lên và ô ảnh trống giữ nguyên.
+        var oldCards = (await db.Products.Where(p => p.ImageUrl != null && p.ImageUrl.StartsWith("data:image/svg+xml;base64,")).ToListAsync())
+            .Where(p => IsOldTextCard(p.ImageUrl!)).ToList();
+        foreach (var pr in oldCards) pr.ImageUrl = BuildInlineSvgDataUrl(pr.Code, pr.Name, "#7e2066");
+        if (oldCards.Count > 0) await db.SaveChangesAsync();
 
         // 14. Seed EntityAuditLogs mẫu cho SKU, BOM & Bảng giá quy cách hiện có
         if (!await db.EntityAuditLogs.AnyAsync())
@@ -1290,23 +1272,46 @@ public static class Seeder
         }
     }
 
+    private static bool IsOldTextCard(string dataUrl)
+    {
+        try { return Encoding.UTF8.GetString(Convert.FromBase64String(dataUrl[(dataUrl.IndexOf(',') + 1)..])).Contains("VINACORE PIM · SKU"); }
+        catch (FormatException) { return false; }
+    }
+
+    /// <summary>Hình minh họa hàng mẫu, vẽ theo loại phụ tùng (đoán từ mã hàng).</summary>
     private static string BuildInlineSvgDataUrl(string code, string name, string hex)
     {
-        var shortTitle = string.IsNullOrWhiteSpace(name) ? code : (name.Length > 24 ? name[..24] : name);
+        static string Spokes(int n, string shape) => string.Concat(Enumerable.Range(0, n).Select(i => $"<g transform='rotate({(360.0 / n * i).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)})'>{shape}</g>"));
+        var c = code.ToUpperInvariant();
+        const string Disc = "<circle r='150' fill='url(#m)' stroke='#5c6773' stroke-width='3'/><circle r='126' fill='none' stroke='#8d99a5' stroke-width='2'/><circle r='66' fill='#59636e'/><circle r='56' fill='url(#m)'/><circle r='25' fill='#2b323a'/>";
+        const string Filter = "<rect x='-78' y='-112' width='156' height='220' rx='16' fill='url(#a)'/><rect x='-78' y='-60' width='156' height='92' fill='#fff' opacity='.9'/><path d='M-52 -30h104M-52 -8h70M-52 12h88' stroke='#2b323a' stroke-width='8'/><ellipse cy='-112' rx='78' ry='22' fill='url(#m)'/><ellipse cy='-114' rx='26' ry='8' fill='#2b323a'/><rect x='-86' y='96' width='172' height='26' rx='8' fill='url(#m)'/>";
+        const string Bottle = "<path d='M-86 -60 Q-86 -96 -50 -100 L-34 -100 V-136 H30 V-100 Q86 -96 86 -40 V112 Q86 130 68 130 H-68 Q-86 130 -86 112Z' fill='url(#a)'/><rect x='-40' y='-158' width='76' height='34' rx='6' fill='#2b323a'/><rect x='-64' y='-26' width='128' height='110' rx='8' fill='#fff' opacity='.92'/><path d='M0 -8 Q34 34 0 62 Q-34 34 0 -8Z' fill='#d99a2b'/>";
+        var pic =
+            c.Contains("LOP") && !c.Contains("COMBO") ? "<circle r='155' fill='#23282e'/>" + Spokes(36, "<path d='M-7 -154 L0 -132 L7 -154' fill='none' stroke='#5a636d' stroke-width='4'/>") + "<circle r='108' fill='#14181c'/><circle r='98' fill='url(#m)'/><circle r='84' fill='#3a434c'/>" + Spokes(5, "<path d='M-17 0 L-11 -90 H11 L17 0Z' fill='url(#m)'/>") + "<circle r='24' fill='url(#m)' stroke='#59636e' stroke-width='4'/>"
+            : c.Contains("DIA-PHANH") || c.Contains("COMBO-PHANH") ? Disc + Spokes(30, "<circle cx='-6' cy='-138' r='4' fill='#4a545e'/><circle cx='4' cy='-100' r='4' fill='#4a545e'/>") + Spokes(5, "<circle cy='-42' r='7' fill='#2b323a'/>") + (c.Contains("COMBO") ? "<path d='M88 -96 Q170 0 88 96 L128 124 Q214 0 128 -124Z' fill='url(#a)'/>" : "")
+            : c.Contains("MA-PHANH") ? "<path d='M-160 40 Q0 -130 160 40 L132 104 Q0 -32 -132 104Z' fill='#59636e'/><path d='M-140 34 Q0 -104 140 34 L118 80 Q0 -34 -118 80Z' fill='url(#a)'/><path d='M0 -46V22' stroke='#2b323a' stroke-width='9'/><g transform='translate(0 74) scale(.8)'><path d='M-160 40 Q0 -130 160 40 L132 104 Q0 -32 -132 104Z' fill='#7a8691'/></g>"
+            : c.Contains("DAU-NHOT") || c.Contains("DAU-PHANH") ? Bottle
+            : c.Contains("LOC-GIO") || c.Contains("DIEUHOA") ? "<rect x='-165' y='-105' width='330' height='210' rx='14' fill='#2b323a'/><rect x='-148' y='-88' width='296' height='176' fill='#f2ead9'/>" + string.Concat(Enumerable.Range(0, 18).Select(i => $"<path d='M{-140 + i * 16} -88V88' stroke='#c9b48c' stroke-width='6'/>")) + "<rect x='-165' y='-105' width='330' height='210' rx='14' fill='none' stroke='url(#a)' stroke-width='10'/>"
+            : c.Contains("LOC") || c.Contains("BD") ? (c.Contains("KIT") || c.Contains("COMBO") ? $"<g transform='translate(-92 8) scale(.82)'>{Filter}</g><g transform='translate(92 0) scale(.84)'>{Bottle}</g>" : Filter)
+            : c.Contains("BUGI") ? "<rect x='-16' y='-160' width='32' height='40' rx='6' fill='url(#m)'/><path d='M-26 -120H26L34 -10H-34Z' fill='#fbfbf9' stroke='#c9d0d6' stroke-width='3'/><path d='M-29 -86H29M-31 -62H31M-33 -38H33' stroke='#c9d0d6' stroke-width='5'/><path d='M-58 -10H58L64 40H-64Z' fill='url(#m)'/><rect x='-36' y='40' width='72' height='74' fill='#7a8691'/><path d='M-36 54H36M-36 70H36M-36 86H36M-36 102H36' stroke='#3a434c' stroke-width='5'/><path d='M0 114V132M30 114V146H-6' stroke='#3a434c' stroke-width='9' fill='none'/>"
+            : c.Contains("ACQUY") ? "<rect x='-155' y='-70' width='310' height='180' rx='12' fill='#2b323a'/><rect x='-165' y='-94' width='330' height='46' rx='10' fill='url(#a)'/><rect x='-120' y='-124' width='46' height='34' rx='5' fill='url(#m)'/><rect x='74' y='-124' width='46' height='34' rx='5' fill='url(#m)'/><rect x='-112' y='-20' width='224' height='96' rx='8' fill='#fff' opacity='.93'/><path d='M12 -12L-26 34H2L-10 70L30 20H2Z' fill='#d99a2b'/>"
+            : c.Contains("DEN") ? "<path d='M-60 -30 Q-60 -146 0 -152 Q60 -146 60 -30Z' fill='#fdf6df' stroke='#c9b48c' stroke-width='4'/><path d='M-18 -34V-92Q0 -118 18 -92V-34' fill='none' stroke='#d99a2b' stroke-width='6'/><path d='M-92 -30H92L74 14H-74Z' fill='url(#m)'/><rect x='-52' y='14' width='104' height='58' fill='#59636e'/><path d='M-30 72V122M0 72V122M30 72V122' stroke='url(#m)' stroke-width='15'/>"
+            : c.Contains("CUROA") ? "<path d='M-90 -100 A100 100 0 0 0 -90 100 L100 66 A66 66 0 0 0 100 -66Z' fill='none' stroke='#23282e' stroke-width='34'/><path d='M-90 -100 A100 100 0 0 0 -90 100 L100 66 A66 66 0 0 0 100 -66Z' fill='none' stroke='#6b7682' stroke-width='4' stroke-dasharray='5 9'/><circle cx='-90' r='62' fill='url(#m)'/><circle cx='100' r='34' fill='url(#a)'/>"
+            : c.Contains("BOM") ? "<rect x='-118' y='-62' width='190' height='134' rx='26' fill='url(#m)'/><rect x='-150' y='-34' width='40' height='78' rx='8' fill='#59636e'/><rect x='66' y='-26' width='84' height='40' rx='8' fill='url(#a)'/><rect x='-66' y='-120' width='70' height='62' rx='10' fill='url(#a)'/><circle cx='-22' cy='6' r='42' fill='#3a434c'/><circle cx='-22' cy='6' r='24' fill='url(#m)'/>"
+            : c.Contains("XOC") ? "<g transform='rotate(24)'><rect x='-13' y='-160' width='26' height='150' fill='url(#m)'/><rect x='-33' y='0' width='66' height='140' rx='14' fill='#2b323a'/>" + string.Concat(Enumerable.Range(0, 7).Select(i => $"<path d='M-58 {-122 + i * 30} L58 {-104 + i * 30}' stroke='url(#a)' stroke-width='15' stroke-linecap='round'/>")) + "<circle cy='-160' r='24' fill='url(#m)'/><circle cy='146' r='24' fill='url(#m)'/></g>"
+            : c.Contains("ROTUYN") ? "<g transform='rotate(-18)'><rect x='-160' y='-15' width='210' height='30' rx='9' fill='url(#m)'/><path d='M-150 -15V15M-136 -15V15M-122 -15V15M-108 -15V15M-94 -15V15' stroke='#59636e' stroke-width='5'/><circle cx='84' r='56' fill='#2b323a'/><circle cx='84' r='34' fill='url(#a)'/><rect x='72' y='-128' width='24' height='82' rx='5' fill='url(#m)'/></g>"
+            : c.Contains("THAM") ? "<path d='M-150 -120H-20V60Q-20 120 -80 120H-130Q-164 120 -160 70Z' fill='#2b323a'/><path d='M150 -120H20V60Q20 120 80 120H130Q164 120 160 70Z' fill='#2b323a'/><path d='M-132 -90L-40 0M-132 -40L-44 50M-136 10L-60 88M132 -90L40 0M132 -40L44 50M136 10L60 88' stroke='#7e2066' stroke-width='6'/>"
+            : c.Contains("CAM") ? "<rect x='-140' y='-66' width='280' height='150' rx='26' fill='#23282e'/><circle cx='40' cy='8' r='62' fill='url(#m)'/><circle cx='40' cy='8' r='46' fill='#14181c'/><circle cx='40' cy='8' r='28' fill='url(#a)'/><circle cx='28' cy='-6' r='9' fill='#fff'/><rect x='-112' y='-36' width='62' height='44' rx='6' fill='#4a545e'/><circle cx='-100' cy='50' r='8' fill='#c8372d'/><path d='M-20 -66V-112H36V-66' fill='#59636e'/>"
+            : c.Contains("GAT") ? "<g transform='rotate(-24)'><path d='M-170 34H170' stroke='#14181c' stroke-width='14'/><path d='M-160 20Q0 -56 160 20' fill='none' stroke='url(#m)' stroke-width='16'/><rect x='-28' y='-50' width='56' height='40' rx='8' fill='url(#a)'/><path d='M0 -30L110 -120' stroke='#2b323a' stroke-width='15'/></g>"
+            : c.Contains("CAN-") ? "<path d='M-172 -44Q0 -112 172 -44L150 66Q0 112 -150 66Z' fill='url(#a)'/><path d='M-92 -10H92L74 44H-74Z' fill='#23282e'/><path d='M-84 6H84M-80 22H80' stroke='#59636e' stroke-width='5'/><circle cx='-122' cy='22' r='18' fill='#fdf6df' stroke='#59636e' stroke-width='5'/><circle cx='122' cy='22' r='18' fill='#fdf6df' stroke='#59636e' stroke-width='5'/>"
+            : "<g transform='rotate(45)'><path d='M-24 -40V130Q0 156 24 130V-40' fill='url(#m)'/><path d='M-56 -150V-86Q-56 -40 0 -34Q56 -40 56 -86V-150L26 -132V-90H-26V-132Z' fill='url(#m)'/></g><g transform='rotate(-45)'><rect x='-13' y='-150' width='26' height='150' fill='url(#m)'/><rect x='-28' y='0' width='56' height='140' rx='18' fill='url(#a)'/></g>";
         var svg = $"""
-            <svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200">
-              <defs>
-                <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stop-color="{hex}"/>
-                  <stop offset="100%" stop-color="#0f172a"/>
-                </linearGradient>
-              </defs>
-              <rect width="320" height="200" rx="14" fill="url(#g)"/>
-              <rect x="14" y="14" width="292" height="172" rx="10" fill="none" stroke="rgba(255,255,255,0.25)" stroke-width="1.5"/>
-              <text x="26" y="48" font-family="sans-serif" font-size="11" font-weight="700" fill="#a7f3d0">VINACORE PIM · SKU</text>
-              <text x="26" y="102" font-family="sans-serif" font-size="18" font-weight="800" fill="#ffffff">{System.Net.WebUtility.HtmlEncode(shortTitle)}</text>
-              <text x="26" y="132" font-family="monospace" font-size="13" fill="#e2e8f0">{System.Net.WebUtility.HtmlEncode(code)}</text>
-            </svg>
+            <svg xmlns="http://www.w3.org/2000/svg" width="640" height="480" viewBox="0 0 640 480"><title>{System.Net.WebUtility.HtmlEncode(name)}</title>
+            <defs><linearGradient id="b" x2="0" y2="1"><stop stop-color="#fbfafb"/><stop offset=".72" stop-color="#ebe7ea"/><stop offset=".73" stop-color="#d9d2d7"/><stop offset="1" stop-color="#f0ecef"/></linearGradient>
+            <linearGradient id="m" x2="1" y2="1"><stop stop-color="#f3f6f8"/><stop offset=".45" stop-color="#a9b4be"/><stop offset=".6" stop-color="#dfe5ea"/><stop offset="1" stop-color="#7a8691"/></linearGradient>
+            <linearGradient id="a" x2="1" y2="1"><stop stop-color="{hex}" stop-opacity=".82"/><stop offset="1" stop-color="{hex}"/></linearGradient>
+            <radialGradient id="s"><stop stop-color="#2b1f29" stop-opacity=".42"/><stop offset="1" stop-color="#2b1f29" stop-opacity="0"/></radialGradient></defs>
+            <rect width="640" height="480" fill="url(#b)"/><ellipse cx="320" cy="402" rx="230" ry="26" fill="url(#s)"/><g transform="translate(320 236)">{pic}</g></svg>
             """;
         return "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(svg));
     }

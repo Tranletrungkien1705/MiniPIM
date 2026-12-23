@@ -246,14 +246,6 @@ const MODULES = [
         label: 'Cổng Kết nối & Hỗ trợ',
         icon: 'code',
         keywords: 'about ket noi tich hop lien he ho tro'
-      },
-      {
-        to: '/screens-catalog',
-        path: '/screens-catalog',
-        label: 'Tất cả màn hình',
-        icon: 'layers',
-        end: true,
-        keywords: 'tat ca man hinh react spa schema'
       }
     ]
   }
@@ -478,7 +470,7 @@ function Layout({ orgTick }) {
       {
         id: 'master',
         label: 'Danh mục Master',
-        items: MASTER_SIDEBAR_ITEMS.map(it => ({
+        items: MASTER_SIDEBAR_ITEMS.filter(it => !MODULES.some(m => m.items.some(x => x.to === it.to))).map(it => ({
           id: `master-${it.to}`,
           label: it.label,
           to: it.to,

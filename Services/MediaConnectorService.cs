@@ -25,8 +25,8 @@ public sealed class MediaConnectorService(AppDbContext db) : IMediaConnectorServ
     private static readonly HashSet<string> FileExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         "7z", "bmp", "csv", "doc", "docx", "gif", "gz", "htm", "html", "jpeg", "jpg",
-        "mdb", "ods", "odt", "pdf", "png", "pps", "ppsx", "ppt", "pptx", "psd",
-        "rar", "rtf", "svg", "txt", "webp", "xls", "xlsx", "xml", "zip"
+        "mdb", "mp4", "ods", "odt", "pdf", "png", "pps", "ppsx", "ppt", "pptx", "psd",
+        "rar", "rtf", "svg", "txt", "webm", "webp", "xls", "xlsx", "xml", "zip"
     };
 
     private static readonly HashSet<string> DangerousMiddleExtensions = new(StringComparer.OrdinalIgnoreCase)
@@ -434,6 +434,20 @@ public sealed class MediaConnectorService(AppDbContext db) : IMediaConnectorServ
                 return new MediaOpResult(false, "CKFinder_FolderNotEmpty", $"Thư mục \"{entity.FileName}\" đang chứa tệp hoặc thư mục con, không thể xóa!");
         }
 
+        else
+        {
+            string[] urls = [$"/api/v1/media/{id}", $"/api/v1/media/content/{id}", entity.UrlPath ?? ""];
+            var usedBy = (await db.Products.AsNoTracking()
+                    .Where(p => urls.Contains(p.ImageUrl) || urls.Contains(p.ProductDrawing) || urls.Contains(p.ProductMnfUrl)
+                        || (p.ProductImagePathList != null && urls.Any(u => u != "" && p.ProductImagePathList.Contains(u)))
+                        || (p.ProductFilePathList != null && urls.Any(u => u != "" && p.ProductFilePathList.Contains(u))))
+                    .Select(p => new { p.Code, Refs = p.ImageUrl + "\n" + p.ProductDrawing + "\n" + p.ProductMnfUrl + "\n" + p.ProductImagePathList + "\n" + p.ProductFilePathList })
+                    .ToListAsync())
+                .FirstOrDefault(p => urls.Any(u => u != "" && Regex.IsMatch(p.Refs, Regex.Escape(u) + @"(?!\d)")));
+            if (usedBy != null)
+                return new MediaOpResult(false, "CKFinder_AssetInUse", $"Tệp \"{entity.FileName}\" đang dùng ở hàng hóa {usedBy.Code}. Hãy gỡ khỏi hàng hóa trước khi xóa.");
+        }
+
         if (CloudflareR2EdgeUploader.IsCloudflareR2Url(entity.UrlPath))
             await CloudflareR2EdgeUploader.TryDeleteAsync(entity.UrlPath);
 
@@ -497,6 +511,8 @@ public sealed class MediaConnectorService(AppDbContext db) : IMediaConnectorServ
         "svg" => "image/svg+xml",
         "bmp" => "image/bmp",
         "pdf" => "application/pdf",
+        "mp4" => "video/mp4",
+        "webm" => "video/webm",
         "txt" or "csv" => "text/plain; charset=utf-8",
         "html" or "htm" => "text/html; charset=utf-8",
         "xml" => "application/xml",

@@ -1,0 +1,25 @@
+/* Màu riêng của MiniPIM: tím mận phòng tranh. */
+html:root:root {
+  --vc-brand: #7e2066;
+  --vc-brand-dk: #60184e;
+  --vc-brand-soft: #fbf3f9;
+  --vc-tint: #fbf3f9;
+  --vc-canvas: #fbf9fb;
+  --vc-line: #ece2e9;
+  --vc-line-strong: #dccbd8;
+  --brand: #7e2066;
+  --brand-hover: #60184e;
+  --brand-soft: #fbf3f9;
+  --brand-border: #e3bfda;
+  --vsky-brand: #7e2066;
+  --vsky-brand-hover: #60184e;
+  --vefx-brand: #7e2066;
+}
+html body .vsky-topbar, html body .vsky-shell { --vsky-brand: #7e2066; --vsky-brand-hover: #60184e; }
+html body .vsky-brand-mark, html body .vc-copilot-fab { background: #7e2066 !important; }
+/* Điện thoại: nhường chỗ cho nút mở menu, nếu không thanh trên đẩy nó ra khỏi màn hình */
+@media (max-width: 560px) {
+  html body .vsky-topbar-left { flex: 0 0 auto; overflow: visible; }
+  html body .vsky-topbar :is(.vefx-trigger-btn, .vrbac-btn, .vsky-brand-name, .vsky-brand-sub) { display: none !important; }
+}
+html body .vc-wf-chain-node.done .vc-wf-chain-no { background: #f5e5f1; }

@@ -822,7 +822,7 @@ public class AuditTrailService(AppDbContext db) : IAuditTrailService
         if (snap.ContainsKey("ProductOrigin")) p.ProductOrigin = Str("ProductOrigin");
         if (snap.ContainsKey("Description")) p.Description = Str("Description");
         if (Enum.TryParse<ProductStatus>(Str("Status"), true, out var st)) p.Status = st;
-        if (!string.IsNullOrWhiteSpace(Str("ApprovalStatus"))) p.ApprovalStatus = Str("ApprovalStatus")!;
+        // Không khôi phục ApprovalStatus: trạng thái duyệt chỉ đổi qua quy trình trình duyệt.
         p.WeightGram = Dec("WeightGram", p.WeightGram);
         p.LengthCm = Dec("LengthCm", p.LengthCm);
         p.WidthCm = Dec("WidthCm", p.WidthCm);

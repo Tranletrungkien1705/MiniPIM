@@ -236,7 +236,7 @@ public class Wave1AndWave2Tests
     [Fact]
     public async Task OrderPo_Formula_Approve_And_Guards()
     {
-        var (_, _, api2, conn) = await NewEnvAsync();
+        var (db, _, api2, conn) = await NewEnvAsync();
         using (conn)
         {
             // Công thức chuẩn BindDataOrd_Ord_OrderPO.cshtml:99,104
@@ -264,6 +264,16 @@ public class Wave1AndWave2Tests
 
             Assert.IsType<OkObjectResult>(await api2.ApproveOrderPo(id));
 
+            // Lưu đơn không được tự đổi trạng thái, cũng không đổi được tổng tiền sau khi duyệt; tiền đã trả thì cập nhật được
+            OrderPoReq Edit(decimal total, decimal paid, string? st) => new() { Id = id, OrderPoNo = "PO-TEST-99", TotalValOrdActual = total, TotalValDiscountActual = 2_000_000, TotalValPaid = paid, OrdStatus = st };
+            Assert.Equal("Ord_Ord_OrderPO_InvalidStatusTransition", ReadJsonProp(Assert.IsType<BadRequestObjectResult>(await api2.SaveOrderPo(Edit(20_000_000, 0, "FINISH"))).Value, "errorCode"));
+            Assert.Equal("Ord_Ord_OrderPO_LockedAfterApprove", ReadJsonProp(Assert.IsType<BadRequestObjectResult>(await api2.SaveOrderPo(Edit(90_000_000, 0, null))).Value, "errorCode"));
+            db.ChangeTracker.Clear();
+            Assert.IsType<OkObjectResult>(await api2.SaveOrderPo(Edit(20_000_000, 18_000_000, null)));
+            var paid = await db.OrderPos.AsNoTracking().FirstAsync(o => o.Id == id);
+            Assert.Equal(("APPROVE", 0m), (paid.OrdStatus, paid.TotalValRemain));
+            Assert.IsType<BadRequestObjectResult>(await api2.ChangeOrderPoStatus(id, new OrderStatusReq { OrdStatus = "FINISH" }));
+
             // Duyệt lần 2 -> 400
             var badReApprove = Assert.IsType<BadRequestObjectResult>(await api2.ApproveOrderPo(id));
             Assert.Equal("Ord_Ord_OrderPO_InvalidStatusTransition", ReadJsonProp(badReApprove.Value, "errorCode"));
@@ -271,6 +281,35 @@ public class Wave1AndWave2Tests
             // Xóa đơn đã duyệt -> 400
             var badDel = Assert.IsType<BadRequestObjectResult>(await api2.DeleteOrderPo(id));
             Assert.Equal("Ord_Ord_OrderPO_CannotDeleteApproved", ReadJsonProp(badDel.Value, "errorCode"));
+        }
+    }
+
+    [Fact]
+    public async Task Delete_BlockedWhenUsedInOrder_AndSeedNeverRevivesOrRepaints()
+    {
+        var (db, api1, api2, conn) = await NewEnvAsync();
+        using (conn)
+        {
+            var sku = await db.Products.FirstAsync(p => p.Code == "PT-GAT-MUA-24");
+            var cust = await db.Customers.FirstAsync(c => c.DTimeUsed == null);
+            var po = Assert.IsType<OkObjectResult>(await api2.SaveOrderPo(new OrderPoReq { OrderPoNo = "PO-DEL-1", CustomerCode = cust.CustomerCode, Items = [new() { ProductCode = sku.Code, Qty = 1, UnitPrice = 100_000 }] }));
+            Assert.Equal("Mst_Product_Delete_UsedInOrder", ReadJsonProp(Assert.IsType<BadRequestObjectResult>(await api1.DeleteProducts(new IdListReq { Ids = [sku.Id] })).Value, "errorCode"));
+            Assert.Equal("Mst_Customer_Delete_UsedInOrder", ReadJsonProp(Assert.IsType<BadRequestObjectResult>(await api1.DeleteCustomer(cust.Id)).Value, "errorCode"));
+
+            // Khởi động lại: hàng mẫu đã xóa không quay lại, ảnh người dùng tải lên và ô ảnh trống giữ nguyên
+            Assert.IsType<OkObjectResult>(await api2.DeleteOrderPo(int.Parse(ReadJsonProp(po.Value, "id")!)));
+            db.OrderPos.RemoveRange(db.OrderPos.Where(x => x.ProductCode == sku.Code || x.Items.Any(i => i.ProductCode == sku.Code)));
+            db.BomLines.RemoveRange(db.BomLines.Where(x => x.ComponentCode == sku.Code));
+            await db.SaveChangesAsync();
+            Assert.IsType<OkObjectResult>(await api1.DeleteProducts(new IdListReq { Ids = [sku.Id] }));
+            var two = await db.Products.OrderBy(p => p.Id).Take(2).ToListAsync();
+            two[0].ImageUrl = "/api/v1/media/123"; two[1].ImageUrl = null;
+            await db.SaveChangesAsync();
+            await Seeder.SeedAsync(db);
+            db.ChangeTracker.Clear();
+            Assert.False(await db.Products.AnyAsync(p => p.Code == "PT-GAT-MUA-24"));
+            Assert.Equal("/api/v1/media/123", (await db.Products.FirstAsync(p => p.Id == two[0].Id)).ImageUrl);
+            Assert.Null((await db.Products.FirstAsync(p => p.Id == two[1].Id)).ImageUrl);
         }
     }
 

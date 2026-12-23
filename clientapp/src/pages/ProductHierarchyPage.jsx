@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { api, buildProductSvgDataUrl, fmtMoney, mapAuditEntryForDrawer, PIM_AUDIT_FIELD_LABELS, readFileAsDataUrl } from '../api'
+import { api, buildProductSvgDataUrl, fmtMoney, mapAuditEntryForDrawer, PIM_AUDIT_FIELD_LABELS } from '../api'
 import { DetailDrawer, Field, Flash, Modal, PopupPickerModal, ProductTypeBadge } from '../components/UiKit'
 import { useVinaPageExport, VinaAuditDiffDrawer } from '../vinacore-ui/index.js'
 
@@ -128,7 +128,7 @@ export default function ProductHierarchyPage() {
         componentCode: b.componentCode || b.productCode,
         componentCodeUser: b.productCodeUser || b.componentCode,
         componentName: b.componentName || b.productName,
-        quantity: Number(b.qty ?? b.quantity) || 1,
+        quantity: (b.qty ?? b.quantity ?? "") === "" ? 1 : Number(b.qty ?? b.quantity),
         scrapPct: Number(b.scrapPct) || 0,
         uom: b.uom || 'cái',
         upBuy: Number(b.upBuy) || 0,
@@ -532,10 +532,10 @@ export default function ProductHierarchyPage() {
                         const file = e.target.files?.[0]
                         if (!file) return
                         try {
-                          const dataUrl = await readFileAsDataUrl(file)
-                          setOtherInfo(prev => ({ ...prev, productMnfUrl: dataUrl }))
+                          const { data } = await api.uploadMediaFile(file, 'Files')
+                          setOtherInfo(prev => ({ ...prev, productMnfUrl: data.asset.urlPath }))
                         } catch (err) {
-                          setMsg({ ok: false, text: err?.message || 'Không thể đọc tệp video đã chọn.' })
+                          setMsg({ ok: false, text: err?.message || 'Không tải được tệp video lên.' })
                         }
                         e.target.value = ''
                       }}
@@ -556,10 +556,10 @@ export default function ProductHierarchyPage() {
                         const file = e.target.files?.[0]
                         if (!file) return
                         try {
-                          const dataUrl = await readFileAsDataUrl(file)
-                          setOtherInfo(prev => ({ ...prev, productDrawing: dataUrl }))
+                          const { data } = await api.uploadMediaFile(file, 'Files')
+                          setOtherInfo(prev => ({ ...prev, productDrawing: data.asset.urlPath }))
                         } catch (err) {
-                          setMsg({ ok: false, text: err?.message || 'Không thể đọc tệp tài liệu đã chọn.' })
+                          setMsg({ ok: false, text: err?.message || 'Không tải được tệp tài liệu lên.' })
                         }
                         e.target.value = ''
                       }}

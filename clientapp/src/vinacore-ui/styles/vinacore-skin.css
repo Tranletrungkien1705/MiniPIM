@@ -239,3 +239,6 @@ html body .vsky-main:not(.is-flush) { padding-bottom: 84px; }
   html body .vsky-topbar .vsky-topbar-right > :first-child { margin-left: auto; }
   html body .vc-pop { position: fixed; top: 62px; left: 12px; right: 12px; width: auto; max-width: none; max-height: calc(100dvh - 80px); overflow-y: auto; }
 }
+
+/* The account label clips with overflow: hidden, so its line must be tall enough for the dot under a Vietnamese vowel (ị, ệ, ạ). */
+html body .vsky-topbar :is([class*="user-label"], [class*="user-text"], [class*="user-name"], [class*="user-top-label"], [class*="user-pill-text"]) { line-height: 1.6; }

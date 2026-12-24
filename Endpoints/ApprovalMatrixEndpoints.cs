@@ -24,7 +24,8 @@ public static class ApprovalMatrixEndpoints
         string? Status = null,
         string? ActedBy = null,
         string? ActedAtUtc = null,
-        string? Comment = null);
+        string? Comment = null,
+        string? ActedById = null);
 
     public sealed record ApprovalRuleDto(
         long Id,
@@ -111,6 +112,8 @@ public static class ApprovalMatrixEndpoints
             var code = string.IsNullOrWhiteSpace(req.RuleCode)
                 ? $"PIM-RULE-{DateTime.UtcNow:yyyyMMddHHmmss}"
                 : req.RuleCode.Trim().ToUpperInvariant();
+            if ((await LoadRulesAsync(conn, ct)).Any(r => string.Equals(r.RuleCode, code, StringComparison.OrdinalIgnoreCase)))
+                return Results.Conflict(new { error = $"Mã quy tắc '{code}' đã có. Hãy dùng mã khác." });
 
             var id = await InsertRuleAsync(conn, isPg, code, req.DocType.Trim().ToUpperInvariant(),
                 req.Name.Trim(), req.MinAmount, req.MaxAmount, steps,
@@ -272,10 +275,10 @@ WHERE RuleId = @RuleId AND AppCode = @AppCode AND Status IN ('Pending', 'Escalat
                 ?? rules.First();
 
             var now = DateTime.UtcNow;
-            var steps = matched.Steps.Select(s => s with { Status = "Pending", ActedBy = null, ActedAtUtc = null, Comment = null }).ToList();
+            var steps = matched.Steps.Select(s => s with { Status = "Pending", ActedBy = null, ActedAtUtc = null, Comment = null, ActedById = null }).ToList();
             var first = steps[0];
             var reqCode = $"APR-PIM-{now:yyMMdd}-{Random.Shared.Next(100, 999)}";
-            var actor = ResolveActorName(user, req.RequesterName);
+            var actor = ResolveActorName(user);
             var docNo = string.IsNullOrWhiteSpace(req.DocNo) ? $"SKU-{now:HHmmss}" : req.DocNo.Trim();
             var slaDeadline = now.AddHours(first.SlaHours > 0 ? first.SlaHours : matched.SlaHours).ToString("O");
 
@@ -296,7 +299,8 @@ WHERE RuleId = @RuleId AND AppCode = @AppCode AND Status IN ('Pending', 'Escalat
                     ["currentApproverRole"] = first.Role,
                     ["currentApproverName"] = first.ApproverName,
                     ["amount"] = req.Amount,
-                    ["slaDeadlineUtc"] = slaDeadline
+                    ["slaDeadlineUtc"] = slaDeadline,
+                    [RequesterIdKey] = ResolveActorId(user)
                 },
                 now.ToString("O"), ct);
 
@@ -324,8 +328,12 @@ WHERE RuleId = @RuleId AND AppCode = @AppCode AND Status IN ('Pending', 'Escalat
             if (target.Status is "Approved" or "Rejected")
                 return Results.BadRequest(new { error = $"Hồ sơ {target.RequestCode} đã kết thúc ở trạng thái {target.Status}." });
 
-            var actor = ResolveActorName(user, payload.Actor);
-            var actorRole = ResolveActorRole(user, payload.ActorRole, target.CurrentApproverRole);
+            var (denied, byAdmin) = await CheckApproverAsync(conn, tx, target, action, user, ct);
+            if (denied is not null)
+                return Results.Json(new { error = denied }, statusCode: StatusCodes.Status403Forbidden);
+
+            var actor = ResolveActorName(user);
+            var actorRole = ResolveActorRole(user);
             var comment = string.IsNullOrWhiteSpace(payload.Comment)
                 ? action switch
                 {
@@ -334,8 +342,9 @@ WHERE RuleId = @RuleId AND AppCode = @AppCode AND Status IN ('Pending', 'Escalat
                     _ => "Leo thang vượt cấp do cận/quá hạn SLA kiểm duyệt."
                 }
                 : payload.Comment.Trim();
+            if (byAdmin) comment += AdminOverrideNote;
 
-            var updated = await ApplyDecisionAsync(conn, tx, target, ruleById.GetValueOrDefault(target.RuleId), action, comment, actor, actorRole, isBatch: false, ct);
+            var updated = await ApplyDecisionAsync(conn, tx, target, ruleById.GetValueOrDefault(target.RuleId), action, comment, actor, ResolveActorId(user), actorRole, isBatch: false, ct);
             await tx.CommitAsync(ct);
 
             return Results.Ok(new { ok = true, item = updated });
@@ -356,13 +365,14 @@ WHERE RuleId = @RuleId AND AppCode = @AppCode AND Status IN ('Pending', 'Escalat
             var allReqs = await LoadRequestsAsync(conn, ruleById, ct, tx);
             var reqMap = allReqs.ToDictionary(r => r.Id);
 
-            var actor = ResolveActorName(user, payload.Actor);
+            var actor = ResolveActorName(user);
             var comment = string.IsNullOrWhiteSpace(payload.Comment)
                 ? "Phê duyệt hàng loạt từ hàng đợi Ma trận Duyệt đa cấp PIM."
                 : payload.Comment.Trim();
 
             var updatedItems = new List<ApprovalRequestRow>();
             var skippedIds = new List<long>();
+            string? skippedReason = null;
 
             foreach (var id in ids)
             {
@@ -371,15 +381,25 @@ WHERE RuleId = @RuleId AND AppCode = @AppCode AND Status IN ('Pending', 'Escalat
                     skippedIds.Add(id);
                     continue;
                 }
-                var actorRole = ResolveActorRole(user, payload.ActorRole, target.CurrentApproverRole);
-                var updated = await ApplyDecisionAsync(conn, tx, target, ruleById.GetValueOrDefault(target.RuleId), "approve", comment, actor, actorRole, isBatch: true, ct);
+                var (denied, byAdmin) = await CheckApproverAsync(conn, tx, target, "approve", user, ct);
+                if (denied is not null)
+                {
+                    skippedIds.Add(id);
+                    skippedReason ??= denied;
+                    continue;
+                }
+                var actorRole = ResolveActorRole(user);
+                var updated = await ApplyDecisionAsync(conn, tx, target, ruleById.GetValueOrDefault(target.RuleId), "approve", byAdmin ? comment + AdminOverrideNote : comment, actor, ResolveActorId(user), actorRole, isBatch: true, ct);
                 updatedItems.Add(updated);
             }
 
             await tx.CommitAsync(ct);
+            if (updatedItems.Count == 0 && skippedReason is not null)
+                return Results.Json(new { error = skippedReason }, statusCode: StatusCodes.Status403Forbidden);
             return Results.Ok(new
             {
                 ok = true,
+                skippedReason,
                 approvedCount = updatedItems.Count,
                 skippedCount = skippedIds.Count,
                 items = updatedItems
@@ -466,6 +486,44 @@ ORDER BY Id DESC";
         string CreatedAtUtc,
         string UpdatedAtUtc);
 
+    private const string RequesterIdKey = "requesterId";
+    private const string AdminOverrideNote = " (Quản trị viên duyệt thay)";
+
+    /// <summary>
+    /// Luật tối thiểu: phải có vai trò nghiệp vụ; người lập không tự duyệt; một người không duyệt hai cấp liền nhau.
+    /// Quản trị viên được làm thay và nhật ký ghi rõ. Cấp nào ứng với vai nào thì chưa ràng buộc.
+    /// </summary>
+    private static async Task<(string? Denied, bool ByAdmin)> CheckApproverAsync(
+        DbConnection conn, DbTransaction tx, ApprovalRequestRow target, string action, ClaimsPrincipal user, CancellationToken ct)
+    {
+        if (VinaCore.Core.Security.VinaScreenRbacEndpoints.ExtractRoles(user).All(r => r.ToUpperInvariant() is "USER" or "VIEWER" or "GUEST"))
+            return ("Tài khoản chưa có vai trò nghiệp vụ nên không được xử lý hồ sơ phê duyệt. Hãy nhờ quản trị viên cấp vai trò.", false);
+        if (action != "approve") return (null, false);
+
+        string? requesterId = null;
+        await using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = "SELECT AfterJson FROM VinaApprovalAudit WHERE RequestId = @RequestId ORDER BY Id LIMIT 1";
+            AddParam(cmd, "@RequestId", target.Id);
+            if (await cmd.ExecuteScalarAsync(ct) is string json && JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json, JsonOpts) is { } first
+                && first.TryGetValue(RequesterIdKey, out var saved))
+                requesterId = saved.GetString();
+        }
+
+        // Hồ sơ cũ chưa lưu mã người dùng thì so theo tên.
+        var (me, myName) = (ResolveActorId(user), ResolveActorName(user));
+        bool IsMe(string? id, string? name) => string.IsNullOrEmpty(id)
+            ? string.Equals(name, myName, StringComparison.OrdinalIgnoreCase)
+            : string.Equals(id, me, StringComparison.OrdinalIgnoreCase);
+        var previous = target.Steps.ElementAtOrDefault(target.CurrentLevel - 2);
+
+        var reason = IsMe(requesterId, target.RequesterName) ? (string.IsNullOrEmpty(requesterId) ? "Tên người lập hồ sơ trùng với tên của bạn" : "Bạn là người lập hồ sơ này") + " nên không tự duyệt được. Hãy nhờ người khác hoặc quản trị viên duyệt."
+            : previous?.ActedBy is not null && IsMe(previous.ActedById, previous.ActedBy) ? "Bạn đã xử lý cấp trước của hồ sơ này; cấp tiếp theo phải do người khác duyệt. Hãy nhờ người khác hoặc quản trị viên duyệt."
+            : null;
+        return reason is not null && VinaCore.Core.Security.VinaScreenRbacEndpoints.IsAdminPrincipal(user) ? (null, true) : (reason, false);
+    }
+
     private static async Task<ApprovalRequestRow> ApplyDecisionAsync(
         DbConnection conn,
         DbTransaction tx,
@@ -474,6 +532,7 @@ ORDER BY Id DESC";
         string action,
         string comment,
         string actor,
+        string actorId,
         string actorRole,
         bool isBatch,
         CancellationToken ct)
@@ -511,6 +570,7 @@ ORDER BY Id DESC";
                 {
                     Status = "Approved",
                     ActedBy = actor,
+                    ActedById = actorId,
                     ActedAtUtc = nowStr,
                     Comment = comment
                 };
@@ -544,6 +604,7 @@ ORDER BY Id DESC";
                 {
                     Status = "Rejected",
                     ActedBy = actor,
+                    ActedById = actorId,
                     ActedAtUtc = nowStr,
                     Comment = comment
                 };
@@ -560,6 +621,7 @@ ORDER BY Id DESC";
                 {
                     Status = "Escalated",
                     ActedBy = actor,
+                    ActedById = actorId,
                     ActedAtUtc = nowStr,
                     Comment = comment
                 };
@@ -1250,19 +1312,21 @@ ORDER BY CASE Status WHEN 'Escalated' THEN 0 WHEN 'Pending' THEN 1 WHEN 'Approve
 
     private static string? TrimOrNull(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
-    private static string ResolveActorName(ClaimsPrincipal user, string? fallback)
+    // Người và vai ghi vào nhật ký phê duyệt lấy từ phiên đăng nhập, không lấy từ dữ liệu client gửi lên.
+    private static string ResolveActorName(ClaimsPrincipal user)
     {
-        if (!string.IsNullOrWhiteSpace(fallback)) return fallback.Trim();
         return user.FindFirst("name")?.Value
             ?? user.Identity?.Name
             ?? user.FindFirst("email")?.Value
             ?? "Quản lý Danh mục PIM";
     }
 
-    private static string ResolveActorRole(ClaimsPrincipal user, string? fallback, string stepRole)
+    private static string ResolveActorId(ClaimsPrincipal user) =>
+        user.FindFirst("sub")?.Value ?? user.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? user.FindFirst("email")?.Value ?? "";
+
+    private static string ResolveActorRole(ClaimsPrincipal user)
     {
-        if (!string.IsNullOrWhiteSpace(fallback)) return fallback.Trim();
         var roles = user.FindAll("role").Concat(user.FindAll(ClaimTypes.Role)).Select(c => c.Value).Distinct().ToList();
-        return roles.Count > 0 ? string.Join(", ", roles) : stepRole;
+        return roles.Count > 0 ? string.Join(", ", roles) : "Chưa có vai trò";
     }
 }

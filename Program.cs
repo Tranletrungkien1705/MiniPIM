@@ -111,6 +111,7 @@ app.UseStaticFiles();
 app.UseVinaSsoSilentRefresh();
 app.UseAuthentication();
 app.UseAuthorization();
+app.Use(MiniPIM.Services.AccessRules.Run);
 
 // Đang nạp dữ liệu lần đầu thì API chờ, không trả danh sách rỗng khiến màn hình hiện "0 sản phẩm".
 app.Use(async (ctx, next) =>
@@ -202,7 +203,7 @@ app.MapPost("/api/orgs/register", async (RegisterOrgDto dto, AppDbContext db) =>
     db.Orgs.Add(org);
     await db.SaveChangesAsync();
     return Results.Ok(new { orgId = org.Id, apiKey = org.ApiKey });
-}).RequireAuthorization();
+}).RequireAuthorization(p => p.RequireRole("Admin", "SuperAdmin"));
 
 // Import nhóm sản phẩm thật (dedupe theo Code)
 app.MapPost("/api/import/groups", async (List<ImportGroupDto> rows, AppDbContext db, ITenantContext tc) =>

@@ -102,14 +102,14 @@ export function build({ scene, key, lamp, redraw }) {
   });
 
   /* ---- bục xoay ---- */
-  const px = 3.4; const pz = 1.7; const stand = new Group(); stand.position.set(px, 0, pz); stand.userData.i = 5; scene.add(stand);
+  const px = 3.48; const pz = 1.7; const stand = new Group(); stand.position.set(px, 0, pz); stand.scale.setScalar(0.76); stand.userData.i = 5; scene.add(stand);
   const stone = noise(256, 5, 5); const marble = std({ map: pixels(256, (i) => { const v = Math.abs(stone[i] - 0.5) * 2; const d = v < 0.09 ? 60 * (1 - v / 0.09) : 0; return [238 - d, 233 - d, 236 - d]; }), roughness: 0.28 });
   put(new RoundedBoxGeometry(1.9, 1.15, 1.9, 4, 0.05).translate(0, 0.62, 0), marble, stand); put(box(2.06, 0.09, 2.06, 0, 0.045, 0), black, stand);
   const plate = new Group(); plate.position.y = 1.2; stand.add(plate); put(new LatheGeometry([[0, 0], [0.86, 0], [0.9, 0.03], [0.9, 0.09], [0.84, 0.12], [0, 0.12]].map((p) => new Vector2(...p)), 72), chrome, plate); const ticks = []; for (let i = 0; i < 48; i++) ticks.push(box(0.012, 0.05, 0.02, 0, 0.06, 0.9).rotateY((i * Math.PI) / 24)); put(mergeGeometries(ticks), black, plate, false);
   const pkTop = std({ color: '#efe6df', roughness: 0.8 }); const pkPic = canvasTex(640, 640); const pkLabel = canvasTex(1000, 324); const pkSkin = std({ map: pkPic, roughness: 0.5 });
   const pack = put(new RoundedBoxGeometry(1.16, 1.16, 1.16, 3, 0.035).translate(0, 0.71, 0), pkSkin, plate); put(box(1.18, 0.012, 0.13, 0, 1.3, 0), std({ color: '#7e2066', roughness: 0.35 }), plate);
   put(new PlaneGeometry(1.79, 0.58).translate(0, 0.62, 0.955), std({ map: pkLabel, roughness: 0.5 }), stand, false); pkTop.dispose();
-  const twinStand = new Group(); twinStand.position.set(px, 0, pz); mirror.add(twinStand); twinStand.add(new Mesh(new BoxGeometry(1.9, 1.15, 1.9).translate(0, 0.62, 0), marble)); const twinPack = new Mesh(new BoxGeometry(1.16, 1.16, 1.16).translate(0, 1.91, 0), new MeshBasicMaterial({ map: pkPic, color: '#b7a7ae' })); twinStand.add(twinPack);
+  const twinStand = new Group(); twinStand.position.set(px, 0, pz); twinStand.scale.setScalar(0.76); mirror.add(twinStand); twinStand.add(new Mesh(new BoxGeometry(1.9, 1.15, 1.9).translate(0, 0.62, 0), marble)); const twinPack = new Mesh(new BoxGeometry(1.16, 1.16, 1.16).translate(0, 1.91, 0), new MeshBasicMaterial({ map: pkPic, color: '#b7a7ae' })); twinStand.add(twinPack);
 
   /* ---- ghế nghỉ, dây chắn, cây ---- */
   const bench = new Group(); bench.position.set(-3.3, 0, 1.5); scene.add(bench); const leather = std({ color: '#7e2066', roughness: 0.48, normalMap: normalsOf(noise(128, 24, 2), 128, 1.2, { repeat: [5, 2] }) });

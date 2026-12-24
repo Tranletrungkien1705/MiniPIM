@@ -56,6 +56,13 @@ public sealed class CopilotAndConsentTests
                 await Seeder.SeedAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
             }
 
+            // Đăng nhập giả cho test: header X-Test-User là mã người dùng.
+            app.Use((http, next) =>
+            {
+                if (http.Request.Headers.TryGetValue("X-Test-User", out var sub))
+                    http.User = new(new System.Security.Claims.ClaimsIdentity([new("sub", sub.ToString()), new("email", $"{sub}@minipim.vn")], "Test"));
+                return next(http);
+            });
             app.MapPost("/api/v1/auth/workspace-session", (WorkspaceReq req, HttpContext http, IDataProtectionProvider dp) =>
             {
                 var token = PimActorAuth.ProtectSessionCookie(dp, req.UserId, null, req.UserId, req.Role);
@@ -103,10 +110,14 @@ public sealed class CopilotAndConsentTests
         });
         Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
 
+        // Khách không tải được dữ liệu của người khác chỉ bằng mã tài khoản.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await host.Client.GetAsync("/api/v1/consent/export?userId=pm-01")).StatusCode);
+
+        host.Client.DefaultRequestHeaders.Add("X-Test-User", "pm-01");
         var ok = await host.Client.PostAsJsonAsync("/api/v1/consent/accept", new
         {
             userId = "pm-01",
-            email = "pm@minipim.vn",
+            email = "pm-01@minipim.vn",
             fullName = "Nguyễn Thu Hà",
             role = "Product Manager",
             consentProfileAndLogin = true,

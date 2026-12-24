@@ -11,8 +11,8 @@
 
 .gl-cover { position: relative; display: grid; grid-template-columns: minmax(0, 4.4fr) minmax(0, 7.6fr); min-height: min(640px, calc(100vh - 130px)); margin: 0 -40px; }
 .gl-cover .gl-scene { grid-area: 1 / 2; min-height: 460px; height: auto; background: #d9cfd5; }
-.gl-title { grid-area: 1 / 1; z-index: 1; align-self: end; padding: 0 0 44px 40px; }
-.gl-title h1 { font-size: clamp(34px, 3.9vw, 58px); line-height: 1.12; }
+.gl-title { grid-area: 1 / 1; z-index: 1; align-self: end; padding: 0 32px 44px 40px; }
+.gl-title h1 { font-size: clamp(28px, 3.4vw, 50px); line-height: 1.12; }
 .gl-title .gl-num { display: block; font-size: clamp(120px, 17vw, 236px); font-weight: 400; line-height: 0.98; letter-spacing: 0; color: var(--plum); margin: 0 0 6px -0.04em; font-variant-numeric: lining-nums; }
 .gl-title p { margin: 16px 0 26px; font-size: 16px; color: var(--soft); }
 .gl .gl-cta { border: 0; border-radius: 2px; background: var(--plum); color: #fff; padding: 13px 24px; font-weight: 600; transition: background 0.2s; }

@@ -163,6 +163,7 @@ app.Use(async (ctx, next) =>
     }
     await next();
 });
+app.Use(MiniPIM.Services.SessionTenant.InvokeAsync);
 
 app.Use(async (ctx, next) =>
 {

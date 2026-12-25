@@ -55,6 +55,7 @@ public sealed class ApprovalMatrixTests
             var connStr = $"Data Source={dbPath}";
 
             var builder = WebApplication.CreateBuilder();
+            builder.Services.AddScoped<MiniPIM.Data.ITenantContext, MiniPIM.Data.TenantContext>();
             builder.WebHost.UseUrls("http://127.0.0.1:0");
             builder.Services.AddAuthentication("TestScheme")
                 .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>("TestScheme", _ => { });

@@ -20,6 +20,7 @@ public sealed class ApprovalGuardTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         var builder = WebApplication.CreateBuilder();
+        builder.Services.AddScoped<MiniPIM.Data.ITenantContext, MiniPIM.Data.TenantContext>();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Services.AddAuthentication("Test").AddCookie("Test");
         builder.Services.AddAuthorization();
